@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "version": "rf24b4389c6b089bb80a1",
+  "version": "rd87389b69a49c5dc2f26",
   "workerHash": "e6113328911026127c7b936a2bc671e2eddf4a68cf7f6168b1138fb7daa1e923",
   "files": {
     "app.html": "b685545586d2e04359dc7cb8931b5b7384dfba6446e1fbfa4b79e272ed33340d",
@@ -35,7 +35,7 @@
     "modules/galaxy/combat.js": "51f6f6d2c5dfb1420edc3390ebf7bb3bd07ed4e33eb416e83add250e3a6a9733",
     "modules/galaxy/context.js": "636ea843471aa3dc5021168606c87c13d556f9b9f1c161dcec5568521fca93ff",
     "modules/galaxy/fleet-arrivals.js": "c1b5b035a737d2ad278d7683ce30e3588079f7debdbf1019632b9eec419efc8b",
-    "modules/galaxy/fleet-dispatch.js": "1d4851fe2e21dd7c573693f84f67fb4ff38ca8f8acdaf3d18af1896cc718933b",
+    "modules/galaxy/fleet-dispatch.js": "1ceb5a15786297c54361f13d37b9dcbbfe6d7cd558444052d19b5605264b245e",
     "modules/galaxy/fleet-tick.js": "4e76b34444398d064788f6da99d3c3ea47a37df4306739baa882e5fff0d8ec2e",
     "modules/galaxy/generation.js": "e5bb6a62b4a595b32360f303e6aa010d5482bedb318016f24e5025606378e1de",
     "modules/galaxy/hangars.js": "6558b79577beecc6e1143ed00d0b97d675aba8cc3e920156caffd06186fed660",

@@ -16,7 +16,7 @@ const select=(u,f,d,p,m='transport')=>G.getFleetSpeedAndFuel(u,f,d,p,{planetaryM
 function trip(u,mode,fleet,coords,cargo,options={},mission='transport'){
  return mode==='direct'?G.launchFleet(u,0,coords,mission,fleet,cargo,options):S.launchEnhancedFleet(u,0,coords,mission,fleet,cargo,options);
 }
-for(const row of matrix){const {fleet,tech,distance,speed,pct,durationSec,fuelCost,capacity,minSpeed}=row;
+for(const row of matrix){const {fleet,tech,distance,speed,pct,fuelCost,capacity,minSpeed}=row;const durationSec=Math.max(10,row.durationSec);
  const u=fixture(fleet,tech,speed);
  eq(G.calculateDistance(origin,target),distance,'same distance');
  const q=select(u,fleet,distance,pct);
@@ -37,18 +37,20 @@ console.log('54/54 frozen F-MOV-A cases; 162 previews, 108 real offline engine l
 const tech={combustionDrive:6,impulseDrive:4,hyperspaceDrive:4,computerTech:10,expeditionTech:4};
 const ids=Object.keys(D.SHIPS).filter(id=>!['solarSatellite','invictus','crepuscolo','hephaestusForge','prometheusOracle'].includes(id));
 const fleets=[...ids.map(id=>({[id]:1})),...ids.map(id=>({[id]:1000})),{cruiser:1,battleship:1,recycler:1},{espionageProbe:1000,deathStar:1},{lightFighter:1000,bomber:10},{smallCargo:1,largeCargo:1}];
-let sweep=0,under5=0,blocked=0,legacyCarriers=0;
+let sweep=0,under5=0,under10=0,changed=0,blocked=0,legacyCarriers=0;
 for(const fleet of fleets)for(const d of [5,1005,1075,2795,10000,39374,39375,50010,20000,160000])for(const speed of [1,2,5,10,100,1000])for(const pct of [10,20,30,40,50,60,70,80,90,100]){
  const model=proposed(specsFromCatalog(D,fleet,tech),d,pct/100,speed),u={speed,researches:tech};
  const q=calc(u,fleet,d,pct);sweep++;
- eq([q.durationSec,q.fuelCost,q.minSpeed],[model.guarded,model.robust,model.v],'actual shared calculator vs independent model');
- ok(Number.isSafeInteger(q.fuelCost)&&Number.isSafeInteger(q.durationSec)&&q.durationSec>=5,'safe results');
+ eq([q.durationSec,q.fuelCost,q.minSpeed],[Math.max(10,model.round),model.robust,model.v],'actual shared calculator vs independent model');
+ ok(Number.isSafeInteger(q.fuelCost)&&Number.isSafeInteger(q.durationSec)&&q.durationSec>=10,'safe results');
  if(model.round<5)under5++;
+ if(model.round<10)under10++;
+ if(q.durationSec!==model.guarded)changed++;
  if(q.fuelCost>q.capacity)blocked++;
  if(fleet.mothership){legacyCarriers++;eq(G.usesOrdinaryTravel(u,fleet,'transport'),false,'carrier routing is legacy B');}
  else eq(select(u,fleet,d,pct),q,'production selection');
 }
-eq(sweep,18000,'sweep count');eq(under5,974,'min clamp count');eq(blocked,2928,'capacity count');
+eq(sweep,18000,'sweep count');eq(under5,974,'historical min clamp count');eq(changed,under10,'only results below new floor change');console.log('B1 duration changed='+changed+'; fuel identical on 18000 cases');eq(blocked,2928,'capacity count');
 console.log('18,000/18,000 production calculator vs independent reference; '+legacyCarriers+' carrier-only math comparisons (carrier dispatch legacy), '+blocked+' over capacity');
 const base=fixture({smallCargo:1},tech,5),q=select(base,{smallCargo:1},2795,50),f=q.fuelCost;
 for(const mode of ['direct','enhanced']){
@@ -88,6 +90,16 @@ const c=fixture({smallCargo:1},tech,5,true);eq(G.getFleetSpeedAndFuel(c,{smallCa
 for(const [fleet,mission] of [[{invictus:1},'attack'],[{crepuscolo:1},'attack'],[{mothership:1},'transport'],[{hephaestusForge:1},'deploy'],[{prometheusOracle:1,smallCargo:1},'deploy'],[{deathStar:1},'destroyGalattica'],[{smallCargo:1},'embargo'],[{smallCargo:1},'occupy'],[{mothership:1},'incursion']]){
  const v=fixture(fleet,tech,5);eq(select(v,fleet,2795,50,mission),G.getFleetSpeedAndFuel(v,fleet,2795,50),'explicit legacy path '+mission);
 }
+// B1: minimum applies to both legs of new ordinary flights only, without fuel changes.
+for(const mode of ['direct','enhanced','online'])for(const [fleet,mission,fuel] of [[{espionageProbe:2},'spy',1],[{lightFighter:1},'attack',3]]){
+ const v=fixture(fleet,tech,1000);v.planets[0].coords={g:1,s:1,p:2};const dest={g:1,s:1,p:3},d=G.calculateDistance(v.planets[0].coords,dest);
+ const q=C.getAdjustedFlightStats(v,fleet,d,100,1,mission,mode);eq(q.durationSec,10,'B1 short preview');eq(q.fuelCost,fuel,'B1 fuel unchanged');
+ if(mode==='online')continue;
+ const flight=trip(v,mode,fleet,dest,{}, {fuelPercent:100,expectedFlightStats:q},mission);
+ eq([flight.arrivalTime-flight.departureTime,flight.returnTime-flight.arrivalTime],[10000,10000],'B1 short legs');eq(v.planets[0].resources.deuterium,1e12-fuel,'B1 unchanged debit');
+}
+const oldShort={id:'old5',mission:'spy',status:'outbound',departureTime:clock-1000,arrivalTime:clock+4000,returnTime:clock+9000};
+const oldWorld=fixture({espionageProbe:2},tech,1000);oldWorld.fleetsInFlight=[plain(oldShort)];eq(oldWorld.fleetsInFlight[0],oldShort,'old five second mission unchanged');eq(C.getRecallDurationMs(oldShort,clock),2000,'existing short recall unchanged');
 // A stale preview after turbo expiry cannot debit with an unreviewed new ETA.
 for(const mode of ['direct','enhanced']){
  const v=fixture({smallCargo:1},tech,5);v.turboUntil=clock+1000;

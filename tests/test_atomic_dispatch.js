@@ -106,12 +106,20 @@ async function runTests(fleetSource,syncSource,universesSource,galatticheSource)
     const target={g:1,s:2,p:1};f.p.fleet={...row.fleet};f.p.mothershipHangars=[];f.p.resources={metal:1e12,crystal:1e12,deuterium:1e12};
     f.store.set(f.planets+origin,cp(f.p));
     const q=f.W.UniversumGalaxy.getFleetSpeedAndFuel(f.u,row.fleet,row.distance,row.pct,{planetaryMission:'transport'});
-    eq([q.durationSec,q.fuelCost,q.capacity],[row.durationSec,row.fuelCost,row.capacity],'frozen matrix');
+    eq([q.durationSec,q.fuelCost,q.capacity],[Math.max(10,row.durationSec),row.fuelCost,row.capacity],'frozen matrix');
     const load=row.capacity-row.fuelCost;
     const d=await r10(f,{metal:load},row.fleet,{fuelPercent:row.pct},target,'transport');
-    eq([d.arrivalTime-d.departureTime,d.returnTime-d.arrivalTime],[row.durationSec*1000,row.durationSec*1000],'actual ETA');
+    eq([d.arrivalTime-d.departureTime,d.returnTime-d.arrivalTime],[Math.max(10,row.durationSec)*1000,Math.max(10,row.durationSec)*1000],'actual ETA');
     eq(f.state().remote.resources,{metal:1e12-load,crystal:1e12,deuterium:1e12-row.fuelCost},'actual debit');
     eq([f.mode.commits,f.state().created,f.state().flights],[1,1,1],'atomic');
+  });
+  // B1 uses the existing real dispatch path, never a new transaction protocol.
+  for(const [fleet,mission,fuel] of [[{espionageProbe:2},'spy',1],[{lightFighter:1},'attack',3]]) await test('F-MOV-B1 min 10 and fixed debit '+mission,async()=>{
+    const f=fixture({realCatalog:true});f.u.speed=1000;f.u.researches={combustionDrive:6,impulseDrive:4,hyperspaceDrive:4,computerTech:10};
+    f.p.fleet={...fleet};f.p.mothershipHangars=[];f.store.set(f.planets+origin,cp(f.p));
+    const target={g:1,s:1,p:3},d=await r10(f,{},fleet,{fuelPercent:100},target,mission);
+    eq([d.arrivalTime-d.departureTime,d.returnTime-d.arrivalTime],[10000,10000],'new minimum');
+    eq(f.state().remote.resources.deuterium,100000-fuel,'same fuel');eq([f.mode.commits,f.state().created,f.state().flights],[1,1,1],'atomic');
   });
   const bFixture=()=>{const f=fixture({realCatalog:true});f.u.speed=5;return f;};
   await test('F-MOV-B P01/P02 capacity -1 and +1',async()=>{const a=bFixture();await r10(a,{metal:141});eq(a.state().remote.resources.deuterium,99992,'actual fuel');const b=bFixture();await r10Reject(b,()=>r10(b,{metal:143}));});

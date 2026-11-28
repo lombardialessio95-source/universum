@@ -21,6 +21,7 @@
 
   // Only new ordinary planetary departures opt in. Existing callers, including
   // returns, Galattiche, siege and Suprema, retain the historical helper.
+  const ORDINARY_MIN_TRAVEL_SEC = 10;
   const ORDINARY_MISSIONS = new Set(['attack','transport','deploy','spy','colonize','recycle','destroyMoon','explore','expedition']);
   const SPECIAL_SHIPS = new Set(['invictus','crepuscolo','hephaestusForge','prometheusOracle','mothership']);
   function usesOrdinaryTravel(universe, fleet, mission) {
@@ -51,7 +52,7 @@
       classes.push({n,vi,b});
     }
     if (!classes.length) return {ordinary:true,minSpeed:0,durationSec:0,fuelCost:0,capacity:0}; // empty UI selection only
-    const durationSec=Math.max(5,Math.round((10+(3500/pct)*Math.sqrt(10*distance/minSpeed))/sm));
+    const durationSec=Math.max(ORDINARY_MIN_TRAVEL_SEC,Math.round((10+(3500/pct)*Math.sqrt(10*distance/minSpeed))/sm));
     let sum=0;
     for (const {n,vi,b} of classes) {
       const q=pct*Math.sqrt(minSpeed/vi);
@@ -72,7 +73,7 @@
     const load=cargo.metal+cargo.crystal+cargo.deuterium;
     const occupied=load+stats.fuelCost+holdFuel, debit=cargo.deuterium+stats.fuelCost+holdFuel+extra;
     if (![cargo.metal,cargo.crystal,cargo.deuterium,load,occupied,debit,extra,hold,holdFuel,
-      now+(2*stats.durationSec+hold)*1000].every(n=>Number.isSafeInteger(n)&&n>=0) || stats.durationSec<5)
+      now+(2*stats.durationSec+hold)*1000].every(n=>Number.isSafeInteger(n)&&n>=0) || stats.durationSec<ORDINARY_MIN_TRAVEL_SEC)
       throw Error('Preventivo di viaggio non rappresentabile.');
     if (occupied>stats.capacity) throw Error('Capacità di carico delle navi insufficiente per risorse + carburante.');
   }
