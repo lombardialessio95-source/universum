@@ -55,9 +55,13 @@
       const validQty = Math.min(getShipAvail(sid), Math.max(0, Math.floor(Number(quantity) || 0)));
       return sum + validQty * Number(Data.SHIPS[sid]?.cargo || 0);
     }, 0);
-    const flightStats = MCore
-      ? MCore.getAdjustedFlightStats(uni, st.fleetSelection, dist, st.fleetFuelPercent, st.fleetExploreHours, st.fleetMission)
-      : Galaxy.getFleetSpeedAndFuel(uni, st.fleetSelection, dist);
+    let flightStats, flightError='';
+    try {
+      const path=st.isMultiplayerMode ? 'online' : Siege?.launchEnhancedFleet ? 'enhanced' : 'direct';
+      flightStats = MCore
+        ? MCore.getAdjustedFlightStats(uni, st.fleetSelection, dist, st.fleetFuelPercent, st.fleetExploreHours, st.fleetMission,path)
+        : Galaxy.getFleetSpeedAndFuel(uni, st.fleetSelection, dist,st.fleetFuelPercent,{planetaryMission:st.fleetMission});
+    } catch (e) {flightError=e.message; flightStats={durationSec:0,fuelCost:0};}
 
     // Il carburante occupa spazio in Galaxy.launchFleet: riservarlo anche
     // nel caricamento assistito evita di suggerire spedizioni non valide.
@@ -69,8 +73,10 @@
     const ordinaryFuel = invictusSelected > 0
       ? Galaxy.getFleetSpeedAndFuel(uni, st.fleetSelection, dist, st.fleetFuelPercent).fuelCost
       : flightStats.fuelCost;
-    const fuelReserved = Math.max(0, Math.ceil(Number(ordinaryFuel) || 0) + invictusJumpFuel);
+    const holdFuelCost=flightStats.holdFuelCost || 0;
+    const fuelReserved = Math.max(0, Math.ceil(Number(ordinaryFuel) || 0) + invictusJumpFuel + holdFuelCost);
     const cargoUsable = Math.max(0, Math.floor(cargoCapacity - fuelReserved));
+    if (flightStats.ordinary && fuelReserved>cargoCapacity) flightError='Capacità di carico insufficiente anche per il solo carburante.';
     const cargoLoaded = ['metal', 'crystal', 'deuterium'].reduce((n, key) =>
       n + Math.max(0, Math.floor(Number(st.fleetCargo[key]) || 0)), 0);
     const embargoHours = (st.fleetMission === 'embargo' && MCore)
@@ -153,7 +159,7 @@
               <strong id="flt-fuel-pct-label" class="font-display text-deuterium">${st.fleetFuelPercent}%</strong>
             </div>
             <input type="range" id="flt-fuel-slider" min="10" max="100" step="10" value="${st.fleetFuelPercent}" style="width:100%; height:28px;">
-            <div class="text-muted" style="font-size:0.8rem;">Riduci la spinta per risparmiare fino all'80% di Deuterio (aumenta il tempo di volo).</div>
+            <div class="text-muted" style="font-size:0.8rem;">${flightStats.ordinary ? 'Riduci la spinta per risparmiare Deuterio (aumenta il tempo di volo).' : "Riduci la spinta per risparmiare fino all'80% di Deuterio (aumenta il tempo di volo)."}</div>
           </div>
 
           <div class="form-group">
@@ -244,7 +250,7 @@
           <div style="background:rgba(0,0,0,0.4); padding:12px; border-radius:8px; margin-bottom:14px; display:flex; justify-content:space-between; flex-wrap:wrap; gap:8px;">
             <span>Distanza: <strong>${formatNum(dist)}</strong></span>
             <span>Viaggio: <strong class="text-crystal">${formatDuration(flightStats.durationSec)}</strong></span>
-            <span>Carburante: <strong class="text-deuterium">${formatNum(fuelReserved)} D</strong>${invictusJumpFuel ? ` <small>(viaggio ${formatNum(ordinaryFuel)} + salto ${formatNum(invictusJumpFuel)})</small>` : ''}</span>
+            <span>Carburante: <strong class="text-deuterium">${formatNum(fuelReserved)} D</strong>${invictusJumpFuel ? ` <small>(viaggio ${formatNum(ordinaryFuel)} + salto ${formatNum(invictusJumpFuel)})</small>` : ''}${holdFuelCost ? ` <small>(viaggio ${formatNum(ordinaryFuel)} + permanenza ${formatNum(holdFuelCost)})</small>` : ''}</span>
           </div>
 
           ${st.fleetMission==='incursion' ? `<div class="glass-panel" style="padding:10px; margin-bottom:10px;">
@@ -255,7 +261,8 @@
             <div>Bottino teorico massimo: <strong>${formatNum(raidManifest.reduce((n,h)=>n+h.fighters,0)*1000)}</strong> risorse, soggetto a stiva e protezione nemica.</div>
             ${raidError?`<div class="text-danger">Requisiti mancanti: ${escapeHTML(raidError)}</div>`:''}
           </div>` : ''}
-          <button type="button" id="btn-launch-fleet" class="btn btn-green" style="width:100%;" ${usedSlots >= maxSlots || (st.fleetMission==='incursion' && raidError) ? 'disabled' : ''}>
+          ${flightError ? `<div class="text-danger">${escapeHTML(flightError)}</div>` : ''}
+          <button type="button" id="btn-launch-fleet" class="btn btn-green" style="width:100%;" ${flightError || usedSlots >= maxSlots || (st.fleetMission==='incursion' && raidError) ? 'disabled' : ''}>
             ${svgIcon('rocket')} ${usedSlots >= maxSlots ? `SLOT FLOTTA PIENI (${usedSlots}/${maxSlots})` : 'INVIA FLOTTA IN MISSIONE'}
           </button>
         </div>
@@ -427,6 +434,9 @@
           targetGalatticaId: viewport.querySelector('#gal-target')?.value,
           blackHole: st.fleetBlackHole,
           fuelPercent: st.fleetFuelPercent,
+          ...(flightStats.ordinary ? {expectedFlightStats:{durationSec:flightStats.durationSec,
+            fuelCost:flightStats.fuelCost,capacity:flightStats.capacity,
+            holdDurationSec:flightStats.holdDurationSec || 0,holdFuelCost}} : {}),
           exploreHours: st.fleetExploreHours,
           ransom: st.fleetRansom,
           carrierIds: st.fleetHangarIds?.length===Math.floor(Number(st.fleetSelection.mothership)||0) ? st.fleetHangarIds.slice() : null
@@ -475,6 +485,7 @@
         UI.toast(`Flotta inviata verso [${missionObj.targetCoords.g}:${missionObj.targetCoords.s}:${missionObj.targetCoords.p}]!`, 'success');
         UI.switchView('movements');
       } catch (err) {
+        if (err.code==='flight-quote-changed') UI.renderCurrentView();
         UI.playSound('error');
         UI.toast(err.message, 'error');
       }

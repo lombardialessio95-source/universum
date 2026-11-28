@@ -162,7 +162,7 @@
 
       for (const [sid, rawQty] of Object.entries(fleetSelection || {})) {
         const qty = Math.max(0, Math.floor(Number(rawQty) || 0));
-        if (qty <= 0) continue;
+        if (qty <= 0 || (sid==='solarSatellite' && Galaxy.usesOrdinaryTravel?.(universe,fleetSelection,mission))) continue;
         const dock = planet.bacinoSpaziale;
         const avail = sid === 'invictus' ? Number(dock?.invictusActive || 0)
           : sid === 'crepuscolo' ? Number(dock?.crepuscolo?.status === 'active')
@@ -195,8 +195,11 @@
 
       const stats = MCore
         ? MCore.getAdjustedFlightStats(universe, ships, dist, fuelPercent, exploreHours, mission)
-        : Galaxy.getFleetSpeedAndFuel(universe, ships, dist);
+        : Galaxy.usesOrdinaryTravel?.(universe,ships,mission)
+          ? Galaxy.getFleetSpeedAndFuel(universe, ships, dist, fuelPercent,{planetaryMission:mission})
+          : Galaxy.getFleetSpeedAndFuel(universe, ships, dist);
 
+      if (options.expectedFlightStats) Galaxy.validateExpectedFlightQuote(stats,stats.holdDurationSec || 0,stats.holdFuelCost || 0,options.expectedFlightStats);
       // 5. Controllo Carico e Riserva Deuterio per Embargo/Occupazione
       const loadM = Math.max(0, Math.floor(Number(cargo.metal) || 0));
       const loadC = Math.max(0, Math.floor(Number(cargo.crystal) || 0));
@@ -204,7 +207,7 @@
       const totalLoad = loadM + loadC + loadD;
 
       if (specialistTransfer) window.UniversumServices.settlePlanet(universe,planet);
-      if (totalLoad > (specialistTransfer ? Math.max(0,totalCargoCapacity-stats.fuelCost) : totalCargoCapacity)) {
+      if (!stats.ordinary && totalLoad > (specialistTransfer ? Math.max(0,totalCargoCapacity-stats.fuelCost) : totalCargoCapacity)) {
         throw new Error(`CapacitÃ  stiva superata (${totalLoad.toLocaleString('it-IT')} / ${totalCargoCapacity.toLocaleString('it-IT')}).`);
       }
 
@@ -216,7 +219,11 @@
       if (ships.invictus && targetCoords.g !== planet.coords.g) throw Error("L'Invictus non può saltare tra galassie.");
       const jumpFuel = ships.invictus ? Galaxy.getInvictusJumpCost(planet.coords,targetCoords,ships.invictus) : 0;
       const carrierHangars = ships.mothership ? window.UniversumHangars.select(planet,ships.mothership,options.carrierIds) : [];
-      const totalDeutNeeded = stats.fuelCost + loadD + blackHoleExtra + jumpFuel;
+      const ordinaryDepartureTime=stats.ordinary ? Date.now() : null;
+      const extraFuel = blackHoleExtra + jumpFuel;
+      const holdFuel = stats.holdFuelCost || 0;
+      if (stats.ordinary) Galaxy.validateOrdinaryFlight(stats,{metal:loadM,crystal:loadC,deuterium:loadD},extraFuel,stats.holdDurationSec || 0,ordinaryDepartureTime,holdFuel);
+      const totalDeutNeeded = stats.fuelCost + loadD + extraFuel + holdFuel;
 
       if (!universe.creativeMode) {
         if ((planet.resources.metal || 0) < loadM ||
@@ -237,7 +244,7 @@
         else planet.fleet[sid] = Math.max(0, (planet.fleet[sid] || 0) - qty);
       }
 
-      const now = Date.now();
+      const now = ordinaryDepartureTime ?? Date.now();
       if (specialistTransfer) window.UniversumServices.settlePlanet(universe,planet);
       const timeline = mission === 'explore' && MCore?.buildExplorationTimeline
         ? MCore.buildExplorationTimeline(now, stats.durationSec, stats.holdDurationSec || 0)

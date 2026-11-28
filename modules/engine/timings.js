@@ -12,6 +12,12 @@
   }
 
 
+  // F-MOV-B: separate accessor, intentionally identical policy for existing universes.
+  // militarySpeed is reserved for the Suprema; no settings or migration here.
+  function getEffectiveMilitarySpeed(universe, now = Date.now()) {
+    return getEffectiveSpeed(universe, now);
+  }
+
   // =========================================================
   // CALCOLO TEMPI PROGRESSIVI
   // =========================================================
@@ -93,6 +99,6 @@
       deuterium: Math.floor(unit.cost.deuterium * mult)
     };
   }
-  Object.assign(G, { getEffectiveSpeed, getBuildingBuildTime, getTotalLabLevel, getResearchTime, getSingleUnitTime, getUnitCostAdjusted });
+  Object.assign(G, { getEffectiveSpeed, getEffectiveMilitarySpeed, getBuildingBuildTime, getTotalLabLevel, getResearchTime, getSingleUnitTime, getUnitCostAdjusted });
 
 })();

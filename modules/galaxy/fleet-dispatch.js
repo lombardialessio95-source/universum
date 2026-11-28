@@ -19,7 +19,67 @@
   }
 
 
+  // Only new ordinary planetary departures opt in. Existing callers, including
+  // returns, Galattiche, siege and Suprema, retain the historical helper.
+  const ORDINARY_MISSIONS = new Set(['attack','transport','deploy','spy','colonize','recycle','destroyMoon','explore','expedition']);
+  const SPECIAL_SHIPS = new Set(['invictus','crepuscolo','hephaestusForge','prometheusOracle','mothership']);
+  function usesOrdinaryTravel(universe, fleet, mission) {
+    return !universe.creativeMode && ORDINARY_MISSIONS.has(mission) &&
+      !Object.entries(fleet || {}).some(([id,n])=>SPECIAL_SHIPS.has(id) && Number(n)>0);
+  }
+  function effectiveShipSpeed(universe, spec) {
+    const driveLv = Number(universe.researches?.[spec.driveType] || 0);
+    const bonus = spec.driveType === 'impulseDrive' ? 0.2 : spec.driveType === 'hyperspaceDrive' ? 0.3 : 0.1;
+    return spec.speed * (1 + driveLv * bonus);
+  }
+  function ordinaryFlightStats(universe, fleet, distance, speedPct = 100) {
+    const Data = window.UniversumData;
+    const pct = Math.min(100, Math.max(10, Number(speedPct) || 100)) / 100;
+    const sm = window.UniversumEngine.getEffectiveMilitarySpeed(universe);
+    if (!Number.isFinite(distance) || distance<=0 || !Number.isFinite(sm) || sm<=0) throw Error('Parametri di viaggio non validi.');
+    let minSpeed=Infinity, capacity=0;
+    const classes=[];
+    for (const [id, raw] of Object.entries(fleet || {})) {
+      const n=Math.max(0, Math.floor(Number(raw)||0));
+      if (!n || id==='solarSatellite') continue;
+      const spec=Data.SHIPS[id];
+      if (!spec || !Number.isSafeInteger(n)) throw Error('Quantità o classe di navi non valida.');
+      const vi=effectiveShipSpeed(universe,spec), b=Data.getShipFuelConsumption(id);
+      if (!Number.isFinite(vi)||vi<=0||!Number.isFinite(b)||b<0) throw Error('Statistiche di viaggio non valide.');
+      minSpeed=Math.min(minSpeed,vi);
+      capacity+=n*spec.cargo;
+      classes.push({n,vi,b});
+    }
+    if (!classes.length) return {ordinary:true,minSpeed:0,durationSec:0,fuelCost:0,capacity:0}; // empty UI selection only
+    const durationSec=Math.max(5,Math.round((10+(3500/pct)*Math.sqrt(10*distance/minSpeed))/sm));
+    let sum=0;
+    for (const {n,vi,b} of classes) {
+      const q=pct*Math.sqrt(minSpeed/vi);
+      sum+=n*b*distance/35000*(1+q)**2;
+    }
+    const fuelCost=1+Math.round(sum);
+    if (![durationSec,fuelCost,capacity].every(n=>Number.isSafeInteger(n)&&n>=0) ||
+        !Number.isSafeInteger(durationSec*2000)) throw Error('Preventivo di viaggio non rappresentabile.');
+    return {ordinary:true,minSpeed,durationSec,fuelCost,capacity};
+  }
+  function validateExpectedFlightQuote(stats, hold, holdFuel, expected) {
+    if (expected && (!stats.ordinary || stats.durationSec!==expected.durationSec ||
+        stats.fuelCost!==expected.fuelCost || stats.capacity!==expected.capacity ||
+        hold!==expected.holdDurationSec || holdFuel!==expected.holdFuelCost))
+      throw Object.assign(Error('Preventivo di viaggio cambiato. Controlla la durata e il carburante prima di inviare.'),{code:'flight-quote-changed'});
+  }
+  function validateOrdinaryFlight(stats, cargo, extra=0, hold=0, now=Date.now(), holdFuel=0) {
+    const load=cargo.metal+cargo.crystal+cargo.deuterium;
+    const occupied=load+stats.fuelCost+holdFuel, debit=cargo.deuterium+stats.fuelCost+holdFuel+extra;
+    if (![cargo.metal,cargo.crystal,cargo.deuterium,load,occupied,debit,extra,hold,holdFuel,
+      now+(2*stats.durationSec+hold)*1000].every(n=>Number.isSafeInteger(n)&&n>=0) || stats.durationSec<5)
+      throw Error('Preventivo di viaggio non rappresentabile.');
+    if (occupied>stats.capacity) throw Error('Capacità di carico delle navi insufficiente per risorse + carburante.');
+  }
   function getFleetSpeedAndFuel(universe, fleet, distance, speedPct = 100, options = {}) {
+    if (usesOrdinaryTravel(universe,fleet,options.planetaryMission))
+      return ordinaryFlightStats(universe,fleet,distance,speedPct);
+    // Legacy path: deliberately unchanged for all callers without opt-in.
     const Data = window.UniversumData;
     let minSpeed = Infinity;
     let totalFuelPerDist = 0;
@@ -30,13 +90,8 @@
       const spec = options.shipSpecs?.[shipId] || Data.SHIPS[shipId];
       if (!spec) continue;
 
-      const driveLv = Number(universe.researches?.[spec.driveType] || 0);
-      let bonusPerLv = 0.1;
-      if (spec.driveType === 'impulseDrive') bonusPerLv = 0.2;
-      else if (spec.driveType === 'hyperspaceDrive') bonusPerLv = 0.3;
-
-      const effectiveShipSpeed = spec.speed * (1 + driveLv * bonusPerLv);
-      if (effectiveShipSpeed < minSpeed) minSpeed = effectiveShipSpeed;
+      const shipSpeed = effectiveShipSpeed(universe,spec);
+      if (shipSpeed < minSpeed) minSpeed = shipSpeed;
       totalFuelPerDist += (options.shipSpecs?.[shipId]?.fuel ?? Data.getShipFuelConsumption(shipId)) * cnt;
     }
 
@@ -176,7 +231,8 @@
     }
 
     const distance = calculateDistance(originCoords, targetCoords);
-    const fleetStats = getFleetSpeedAndFuel(universe, cleanFleet, distance, options.fuelPercent || 100);
+    const fleetStats = getFleetSpeedAndFuel(universe, cleanFleet, distance, options.fuelPercent || 100,
+      {planetaryMission:isGalatticaOrigin ? null : mission});
     const durationSec = fleetStats.durationSec;
     const fuelCost = fleetStats.fuelCost + invictusJumpFuel;
     const MCore = window.UniversumMissionsCore;
@@ -191,10 +247,16 @@
 
     const blackHoleFee = (!universe.creativeMode && mission === 'explore' && options.blackHole) ? 50000 : 0;
 
+    const holdDurationSec=fleetStats.ordinary && mission==='explore' && MCore?.getExplorationHoldDurationSec
+      ? MCore.getExplorationHoldDurationSec(universe,exploreHours) : 0;
+    validateExpectedFlightQuote(fleetStats,holdDurationSec,0,options.expectedFlightStats);
+    const ordinaryDepartureTime=fleetStats.ordinary ? Date.now() : null;
+    if (fleetStats.ordinary) validateOrdinaryFlight(fleetStats,{metal:loadM,crystal:loadC,deuterium:loadD},blackHoleFee,holdDurationSec,ordinaryDepartureTime);
+
     // Una specialista a stiva zero può partire scarica, pagando comunque il viaggio.
     if (specialistTransfer) window.UniversumServices.settlePlanet(universe,originP);
     const emptyTransfer = specialistTransfer && loadM+loadC+loadD===0;
-    if (!emptyTransfer && loadM + loadC + loadD + fuelCost > totalCargoCap && !universe.creativeMode) {
+    if (!fleetStats.ordinary && !emptyTransfer && loadM + loadC + loadD + fuelCost > totalCargoCap && !universe.creativeMode) {
       throw new Error('Capacità di carico delle navi insufficiente per risorse + carburante.');
     }
 
@@ -227,10 +289,10 @@
       }
     }
 
-    const now = Date.now();
+    const now = ordinaryDepartureTime ?? Date.now();
     const timeline = mission === 'explore' && MCore?.buildExplorationTimeline
       ? MCore.buildExplorationTimeline(now, durationSec,
-          MCore.getExplorationHoldDurationSec(universe, exploreHours))
+          fleetStats.ordinary ? holdDurationSec : MCore.getExplorationHoldDurationSec(universe,exploreHours))
       : null;
     if (specialistTransfer) window.UniversumServices.settlePlanet(universe,originP);
     const missionObj = {
@@ -244,7 +306,7 @@
       fleet: cleanFleet,
       cargo: { metal: loadM, crystal: loadC, deuterium: loadD },
       carrierHangars,
-      options,
+      options: options.expectedFlightStats ? Object.fromEntries(Object.entries(options).filter(([key])=>key!=='expectedFlightStats')) : options,
       status: 'outbound',
       departureTime: now,
       startTime: now,
@@ -264,6 +326,6 @@
     return missionObj;
   }
 
-  Object.assign(G, { calculateDistance, getFleetSpeedAndFuel, findEmbargoAt, launchFleet });
+  Object.assign(G, { calculateDistance, getFleetSpeedAndFuel, ordinaryFlightStats, usesOrdinaryTravel, validateOrdinaryFlight, validateExpectedFlightQuote, findEmbargoAt, launchFleet });
 
 })();

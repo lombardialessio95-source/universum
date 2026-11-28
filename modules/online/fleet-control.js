@@ -495,7 +495,7 @@
     const expeditionHours = Math.min(MCore?.getMaxExploreHours(universeObj) || 1,
       Math.max(1, Math.floor(Number(options.exploreHours || options.expeditionHours) || 1)));
     const dist = window.UniversumGalaxy.calculateDistance(planet.coords, targetCoords);
-    const flightStats = window.UniversumGalaxy.getFleetSpeedAndFuel(universeObj, cleanShips, dist, speedPct);
+    const flightStats = window.UniversumGalaxy.getFleetSpeedAndFuel(universeObj, cleanShips, dist, speedPct,{planetaryMission:mission});
 
     const dockDispatch=Boolean(cleanShips.invictus || cleanShips.crepuscolo);
     if (cleanShips.invictus) {
@@ -506,6 +506,11 @@
     const cargoC = Math.max(0, Math.floor(Number(cargo.crystal) || 0));
     const cargoD = Math.max(0, Math.floor(Number(cargo.deuterium) || 0));
     const blackHoleExtra = (normalizedMission === 'expedition' && options.blackHole) ? 50000 : 0;
+    const ordinaryHold=flightStats.ordinary && normalizedMission==='expedition'
+      ? MCore.getExplorationHoldDurationSec(universeObj,expeditionHours) : 0;
+    if (options.expectedFlightStats) window.UniversumGalaxy.validateExpectedFlightQuote(flightStats,ordinaryHold,0,options.expectedFlightStats);
+    if (flightStats.ordinary) window.UniversumGalaxy.validateOrdinaryFlight(flightStats,
+      {metal:cargoM,crystal:cargoC,deuterium:cargoD},blackHoleExtra,ordinaryHold);
 
     if (planet.resources.metal < cargoM || planet.resources.crystal < cargoC || planet.resources.deuterium < cargoD + flightStats.fuelCost + blackHoleExtra) {
       throw new Error('Risorse o Deuterio per il carburante insufficienti.');
@@ -515,7 +520,7 @@
     if (specialist) {
       const capacity = Object.entries(cleanShips).reduce((n,[id,q])=>n + q*(window.UniversumData.SHIPS[id]?.cargo || 0),0);
       if (cargoM+cargoC+cargoD > Math.max(0,capacity-flightStats.fuelCost)) throw Error('Capacità della stiva superata.');
-    } else if (!dockDispatch && !carrierHangars.length) {
+    } else if (!flightStats.ordinary && !dockDispatch && !carrierHangars.length) {
       // R10: ordinary planetary departures must reserve travel fuel in the
       // same cargo capacity as the offline engine. The black-hole fee is
       // a separate resource debit, not transported cargo.
@@ -540,7 +545,7 @@
     }
 
     const now = Date.now();
-    const holdDurationSec = normalizedMission === 'expedition'
+    const holdDurationSec = flightStats.ordinary ? ordinaryHold : normalizedMission === 'expedition'
       ? MCore.getExplorationHoldDurationSec(universeObj, expeditionHours)
       : 0;
     const timeline = normalizedMission === 'expedition'
@@ -548,6 +553,7 @@
       : null;
     const arrivalTime = timeline ? timeline.arrivalTime : now + flightStats.durationSec * 1000;
     const returnTime = timeline ? timeline.returnTime : arrivalTime + flightStats.durationSec * 1000;
+    if (flightStats.ordinary && !Number.isSafeInteger(returnTime)) throw Error('Preventivo di viaggio non rappresentabile.');
 
     const ransom = options.ransom ? {
       metal: Math.max(0, Math.floor(Number(options.ransom.metal) || 0)),

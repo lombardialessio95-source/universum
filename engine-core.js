@@ -5,6 +5,7 @@
  window.UniversumEngine = {
   _internal: {getData:G.getData, normalizePlanet:G.normalizePlanet},
   getEffectiveSpeed:G.getEffectiveSpeed,
+  getEffectiveMilitarySpeed:G.getEffectiveMilitarySpeed,
   getBuildingBuildTime:G.getBuildingBuildTime,
   getResearchTime:G.getResearchTime,
   getTotalLabLevel:G.getTotalLabLevel,
