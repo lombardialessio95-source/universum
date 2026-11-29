@@ -25,8 +25,15 @@
   const ORDINARY_MISSIONS = new Set(['attack','transport','deploy','spy','colonize','recycle','destroyMoon','explore','expedition']);
   const SPECIAL_SHIPS = new Set(['invictus','crepuscolo','hephaestusForge','prometheusOracle','mothership']);
   function usesOrdinaryTravel(universe, fleet, mission) {
-    return !universe.creativeMode && ORDINARY_MISSIONS.has(mission) &&
-      !Object.entries(fleet || {}).some(([id,n])=>SPECIAL_SHIPS.has(id) && Number(n)>0);
+    if (universe.creativeMode || !ORDINARY_MISSIONS.has(mission)) return false;
+    const carrier = Number(fleet?.mothership)>0;
+    if (carrier && (mission==='explore' || mission==='expedition')) return false;
+    if (Object.entries(fleet || {}).some(([id,n])=>id!=='mothership' && SPECIAL_SHIPS.has(id) && Number(n)>0)) return false;
+    // Mathematical opt-in only: the existing select/verifyManifest path is
+    // mandatory for carriers; never fall back to a manifest-free dispatch.
+    if (carrier && !['select','verifyManifest','take'].every(k=>typeof window.UniversumHangars?.[k]==='function'))
+      throw Error('Gestione manifesti Nave Madre non disponibile. Partenza annullata.');
+    return true;
   }
   function effectiveShipSpeed(universe, spec) {
     const driveLv = Number(universe.researches?.[spec.driveType] || 0);

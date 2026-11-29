@@ -47,11 +47,11 @@ for(const fleet of fleets)for(const d of [5,1005,1075,2795,10000,39374,39375,500
  if(model.round<10)under10++;
  if(q.durationSec!==model.guarded)changed++;
  if(q.fuelCost>q.capacity)blocked++;
- if(fleet.mothership){legacyCarriers++;eq(G.usesOrdinaryTravel(u,fleet,'transport'),false,'carrier routing is legacy B');}
- else eq(select(u,fleet,d,pct),q,'production selection');
+ if(fleet.mothership)legacyCarriers++;
+ eq(select(u,fleet,d,pct),q,'production selection including carriers');
 }
 eq(sweep,18000,'sweep count');eq(under5,974,'historical min clamp count');eq(changed,under10,'only results below new floor change');console.log('B1 duration changed='+changed+'; fuel identical on 18000 cases');eq(blocked,2928,'capacity count');
-console.log('18,000/18,000 production calculator vs independent reference; '+legacyCarriers+' carrier-only math comparisons (carrier dispatch legacy), '+blocked+' over capacity');
+console.log('18,000/18,000 production calculator vs independent reference; '+legacyCarriers+' carrier math selections (transaction still special), '+blocked+' over capacity');
 const base=fixture({smallCargo:1},tech,5),q=select(base,{smallCargo:1},2795,50),f=q.fuelCost;
 for(const mode of ['direct','enhanced']){
  for(const offset of [-1,0,1]){
@@ -87,7 +87,7 @@ for(const mode of ['direct','enhanced','online']){
  const no=fixture({smallCargo:1},tech,5),before=plain(no);rejects(()=>trip(no,mode,{smallCargo:1},target,{metal:cap+1},{fuelPercent:50,exploreHours:3},'explore'),/Capacità/);eq(no,before,'hold reserve capacity+1');
 }
 const c=fixture({smallCargo:1},tech,5,true);eq(G.getFleetSpeedAndFuel(c,{smallCargo:1},2795,50,{planetaryMission:'transport'}).durationSec,3,'creative direct unchanged');eq(C.getAdjustedFlightStats(c,{smallCargo:1},2795,50,1,'transport').durationSec,6,'creative enhanced unchanged');
-for(const [fleet,mission] of [[{invictus:1},'attack'],[{crepuscolo:1},'attack'],[{mothership:1},'transport'],[{hephaestusForge:1},'deploy'],[{prometheusOracle:1,smallCargo:1},'deploy'],[{deathStar:1},'destroyGalattica'],[{smallCargo:1},'embargo'],[{smallCargo:1},'occupy'],[{mothership:1},'incursion']]){
+for(const [fleet,mission] of [[{invictus:1},'attack'],[{crepuscolo:1},'attack'],[{mothership:1},'explore'],[{mothership:1},'expedition'],[{hephaestusForge:1},'deploy'],[{prometheusOracle:1,smallCargo:1},'deploy'],[{deathStar:1},'destroyGalattica'],[{smallCargo:1},'embargo'],[{smallCargo:1},'occupy'],[{mothership:1},'incursion']]){
  const v=fixture(fleet,tech,5);eq(select(v,fleet,2795,50,mission),G.getFleetSpeedAndFuel(v,fleet,2795,50),'explicit legacy path '+mission);
 }
 // B1: minimum applies to both legs of new ordinary flights only, without fuel changes.
