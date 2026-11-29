@@ -23,12 +23,13 @@
   // returns, Galattiche, siege and Suprema, retain the historical helper.
   const ORDINARY_MIN_TRAVEL_SEC = 10;
   const ORDINARY_MISSIONS = new Set(['attack','transport','deploy','spy','colonize','recycle','destroyMoon','explore','expedition']);
-  const SPECIAL_SHIPS = new Set(['invictus','crepuscolo','hephaestusForge','prometheusOracle','mothership']);
+  const EXCLUDED_SHIPS = new Set(['hephaestusForge','prometheusOracle']);
   function usesOrdinaryTravel(universe, fleet, mission) {
     if (universe.creativeMode || !ORDINARY_MISSIONS.has(mission)) return false;
     const carrier = Number(fleet?.mothership)>0;
-    if (carrier && (mission==='explore' || mission==='expedition')) return false;
-    if (Object.entries(fleet || {}).some(([id,n])=>id!=='mothership' && SPECIAL_SHIPS.has(id) && Number(n)>0)) return false;
+    const dock = Number(fleet?.invictus)>0 || Number(fleet?.crepuscolo)>0;
+    if ((carrier || dock) && (mission==='explore' || mission==='expedition')) return false;
+    if (Object.entries(fleet || {}).some(([id,n])=>EXCLUDED_SHIPS.has(id) && Number(n)>0)) return false;
     // Mathematical opt-in only: the existing select/verifyManifest path is
     // mandatory for carriers; never fall back to a manifest-free dispatch.
     if (carrier && !['select','verifyManifest','take'].every(k=>typeof window.UniversumHangars?.[k]==='function'))
@@ -70,16 +71,18 @@
         !Number.isSafeInteger(durationSec*2000)) throw Error('Preventivo di viaggio non rappresentabile.');
     return {ordinary:true,minSpeed,durationSec,fuelCost,capacity};
   }
-  function validateExpectedFlightQuote(stats, hold, holdFuel, expected) {
+  function validateExpectedFlightQuote(stats, hold, holdFuel, expected, jumpFuel=0) {
     if (expected && (!stats.ordinary || stats.durationSec!==expected.durationSec ||
         stats.fuelCost!==expected.fuelCost || stats.capacity!==expected.capacity ||
-        hold!==expected.holdDurationSec || holdFuel!==expected.holdFuelCost))
+        hold!==expected.holdDurationSec || holdFuel!==expected.holdFuelCost || jumpFuel!==(expected.jumpFuel ?? 0)))
       throw Object.assign(Error('Preventivo di viaggio cambiato. Controlla la durata e il carburante prima di inviare.'),{code:'flight-quote-changed'});
   }
-  function validateOrdinaryFlight(stats, cargo, extra=0, hold=0, now=Date.now(), holdFuel=0) {
+  function validateOrdinaryFlight(stats, cargo, extra=0, hold=0, now=Date.now(), holdFuel=0, jumpFuel=0, dockRoute=null) {
+    if (dockRoute && !dockRoute.every(c=>['g','s','p'].every(k=>Number.isSafeInteger(c?.[k]) && c[k]>0)))
+      throw Error('Coordinate di viaggio non valide.');
     const load=cargo.metal+cargo.crystal+cargo.deuterium;
-    const occupied=load+stats.fuelCost+holdFuel, debit=cargo.deuterium+stats.fuelCost+holdFuel+extra;
-    if (![cargo.metal,cargo.crystal,cargo.deuterium,load,occupied,debit,extra,hold,holdFuel,
+    const occupied=load+stats.fuelCost+holdFuel+jumpFuel, debit=cargo.deuterium+stats.fuelCost+holdFuel+jumpFuel+extra;
+    if (![cargo.metal,cargo.crystal,cargo.deuterium,load,occupied,debit,extra,hold,holdFuel,jumpFuel,
       now+(2*stats.durationSec+hold)*1000].every(n=>Number.isSafeInteger(n)&&n>=0) || stats.durationSec<ORDINARY_MIN_TRAVEL_SEC)
       throw Error('Preventivo di viaggio non rappresentabile.');
     if (occupied>stats.capacity) throw Error('Capacità di carico delle navi insufficiente per risorse + carburante.');
@@ -257,9 +260,10 @@
 
     const holdDurationSec=fleetStats.ordinary && mission==='explore' && MCore?.getExplorationHoldDurationSec
       ? MCore.getExplorationHoldDurationSec(universe,exploreHours) : 0;
-    validateExpectedFlightQuote(fleetStats,holdDurationSec,0,options.expectedFlightStats);
+    validateExpectedFlightQuote(fleetStats,holdDurationSec,0,options.expectedFlightStats,invictusJumpFuel);
     const ordinaryDepartureTime=fleetStats.ordinary ? Date.now() : null;
-    if (fleetStats.ordinary) validateOrdinaryFlight(fleetStats,{metal:loadM,crystal:loadC,deuterium:loadD},blackHoleFee,holdDurationSec,ordinaryDepartureTime);
+    if (fleetStats.ordinary) validateOrdinaryFlight(fleetStats,{metal:loadM,crystal:loadC,deuterium:loadD},blackHoleFee,holdDurationSec,ordinaryDepartureTime,0,invictusJumpFuel,
+      (cleanFleet.invictus || cleanFleet.crepuscolo) ? [originCoords,targetCoords] : null);
 
     // Una specialista a stiva zero può partire scarica, pagando comunque il viaggio.
     if (specialistTransfer) window.UniversumServices.settlePlanet(universe,originP);

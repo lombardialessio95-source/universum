@@ -159,7 +159,7 @@ for(const pct of [10,50,100])for(const dist of [1000,20000,50000]){
 function invFleet(deut){const p=planet({deuterium:deut,metal:1000,crystal:1000});p.bacinoSpaziale={status:'active',invictusActive:1,invictusConstructions:[],crepuscolo:null,paid:{metal:0,crystal:0,deuterium:0}};return universe(p);}
 for(const pct of [10,50,100]){
  const uni=invFleet(1e7);const target={g:1,s:498,p:2};const distance=G.calculateDistance(uni.planets[0].coords,target);
- const regular=G.getFleetSpeedAndFuel(uni,{invictus:1},distance,pct).fuelCost;
+ const regular=G.getFleetSpeedAndFuel(uni,{invictus:1},distance,pct,{planetaryMission:'attack'}).fuelCost;
  const jump=G.getInvictusJumpCost(uni.planets[0].coords,target,1);
  ok(regular+jump<D.SHIPS.invictus.cargo,'Missione massima fattibile con stiva invariata');
  const before=uni.planets[0].resources.deuterium;

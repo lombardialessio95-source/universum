@@ -1,0 +1,290 @@
+[
+  {
+    "mode": "direct",
+    "world": {
+      "id": "unit",
+      "speed": 5,
+      "createdAt": 1800000000000,
+      "seed": 1,
+      "planets": [
+        {
+          "id": "A",
+          "name": "A",
+          "coords": {
+            "g": 1,
+            "s": 1,
+            "p": 2
+          },
+          "resources": {
+            "metal": 99999999900,
+            "crystal": 100000000000,
+            "deuterium": 99999994759
+          },
+          "buildings": {
+            "researchLab": 15,
+            "roboticsFactory": 12,
+            "shipyard": 12,
+            "solarPlant": 50
+          },
+          "fleet": {
+            "mothership": 0,
+            "lightFighter": 9
+          },
+          "defenses": {},
+          "buildQueue": [],
+          "shipyardQueue": [],
+          "defenseQueue": [],
+          "localResearches": {},
+          "localResearchQueue": null,
+          "moon": null,
+          "bacinoSpaziale": {
+            "status": "active",
+            "startedAt": 123,
+            "invictusActive": 3,
+            "invictusConstructions": [],
+            "crepuscolo": {
+              "status": "inMission"
+            }
+          },
+          "mothershipHangars": []
+        },
+        {
+          "id": "B",
+          "name": "B",
+          "coords": {
+            "g": 1,
+            "s": 2,
+            "p": 2
+          },
+          "resources": {
+            "metal": 100000000000,
+            "crystal": 100000000000,
+            "deuterium": 100000000000
+          },
+          "buildings": {
+            "researchLab": 12,
+            "roboticsFactory": 12,
+            "shipyard": 12,
+            "solarPlant": 50
+          },
+          "fleet": {},
+          "defenses": {},
+          "buildQueue": [],
+          "shipyardQueue": [],
+          "defenseQueue": [],
+          "localResearches": {},
+          "localResearchQueue": null,
+          "moon": null,
+          "bacinoSpaziale": null
+        }
+      ],
+      "researches": {
+        "hyperspaceDrive": 6,
+        "combustionDrive": 6,
+        "computerTech": 10
+      },
+      "researchModelVersion": 1,
+      "researchQueue": null,
+      "galattiche": [],
+      "galaxyDeltas": {},
+      "fleetsInFlight": [
+        {
+          "id": "flt_1800000000000_16et",
+          "mission": "transport",
+          "originPlanetId": "A",
+          "birthBacinoAt": 123,
+          "originCoords": {
+            "g": 1,
+            "s": 1,
+            "p": 2
+          },
+          "targetCoords": {
+            "g": 1,
+            "s": 2,
+            "p": 2
+          },
+          "ships": {
+            "invictus": 1,
+            "crepuscolo": 1,
+            "mothership": 1,
+            "lightFighter": 3
+          },
+          "fleet": {
+            "invictus": 1,
+            "crepuscolo": 1,
+            "mothership": 1,
+            "lightFighter": 3
+          },
+          "cargo": {
+            "metal": 100,
+            "crystal": 0,
+            "deuterium": 0
+          },
+          "carrierHangars": [
+            {
+              "id": "m50",
+              "fighters": 50
+            }
+          ],
+          "options": {
+            "fuelPercent": 50,
+            "carrierIds": [
+              "m50"
+            ]
+          },
+          "status": "outbound",
+          "departureTime": 1800000000000,
+          "startTime": 1800000000000,
+          "arrivalTime": 1800255395000,
+          "returnTime": 1800510790000,
+          "durationSec": 255395
+        }
+      ],
+      "messages": [],
+      "lastSeen": 1800000000000,
+      "activeSieges": [],
+      "incomingSieges": []
+    },
+    "duration": 255395000
+  },
+  {
+    "mode": "enhanced",
+    "world": {
+      "id": "unit",
+      "speed": 5,
+      "createdAt": 1800000000000,
+      "seed": 1,
+      "planets": [
+        {
+          "id": "A",
+          "name": "A",
+          "coords": {
+            "g": 1,
+            "s": 1,
+            "p": 2
+          },
+          "resources": {
+            "metal": 99999999900,
+            "crystal": 100000000000,
+            "deuterium": 99999994820
+          },
+          "buildings": {
+            "researchLab": 15,
+            "roboticsFactory": 12,
+            "shipyard": 12,
+            "solarPlant": 50
+          },
+          "fleet": {
+            "mothership": 0,
+            "lightFighter": 9
+          },
+          "defenses": {},
+          "buildQueue": [],
+          "shipyardQueue": [],
+          "defenseQueue": [],
+          "localResearches": {},
+          "localResearchQueue": null,
+          "moon": null,
+          "bacinoSpaziale": {
+            "status": "active",
+            "startedAt": 123,
+            "invictusActive": 3,
+            "invictusConstructions": [],
+            "crepuscolo": {
+              "status": "inMission"
+            }
+          },
+          "mothershipHangars": []
+        },
+        {
+          "id": "B",
+          "name": "B",
+          "coords": {
+            "g": 1,
+            "s": 2,
+            "p": 2
+          },
+          "resources": {
+            "metal": 100000000000,
+            "crystal": 100000000000,
+            "deuterium": 100000000000
+          },
+          "buildings": {
+            "researchLab": 12,
+            "roboticsFactory": 12,
+            "shipyard": 12,
+            "solarPlant": 50
+          },
+          "fleet": {},
+          "defenses": {},
+          "buildQueue": [],
+          "shipyardQueue": [],
+          "defenseQueue": [],
+          "localResearches": {},
+          "localResearchQueue": null,
+          "moon": null,
+          "bacinoSpaziale": null
+        }
+      ],
+      "researches": {
+        "hyperspaceDrive": 6,
+        "combustionDrive": 6,
+        "computerTech": 10
+      },
+      "researchModelVersion": 1,
+      "researchQueue": null,
+      "galattiche": [],
+      "galaxyDeltas": {},
+      "fleetsInFlight": [
+        {
+          "id": "flt_1800000000000_e3k7l",
+          "originPlanetId": "A",
+          "carrierHangars": [
+            {
+              "id": "m50",
+              "fighters": 50
+            }
+          ],
+          "birthBacinoAt": 123,
+          "originCoords": {
+            "g": 1,
+            "s": 1,
+            "p": 2
+          },
+          "targetCoords": {
+            "g": 1,
+            "s": 2,
+            "p": 2
+          },
+          "mission": "transport",
+          "ships": {
+            "invictus": 1,
+            "crepuscolo": 1,
+            "mothership": 1,
+            "lightFighter": 3
+          },
+          "cargo": {
+            "metal": 100,
+            "crystal": 0,
+            "deuterium": 0
+          },
+          "fuelPercent": 50,
+          "exploreHours": 0,
+          "options": {
+            "blackHole": false
+          },
+          "ransomDemand": null,
+          "status": "outbound",
+          "departureTime": 1800000000000,
+          "arrivalTime": 1800255394000,
+          "returnTime": 1800510788000
+        }
+      ],
+      "messages": [],
+      "lastSeen": 1800000000000,
+      "activeSieges": [],
+      "incomingSieges": []
+    },
+    "duration": 255394000
+  }
+]

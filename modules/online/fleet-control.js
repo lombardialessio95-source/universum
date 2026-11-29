@@ -498,34 +498,36 @@
     const flightStats = window.UniversumGalaxy.getFleetSpeedAndFuel(universeObj, cleanShips, dist, speedPct,{planetaryMission:mission});
 
     const dockDispatch=Boolean(cleanShips.invictus || cleanShips.crepuscolo);
+    let jumpFuel=0;
     if (cleanShips.invictus) {
       if (+planet.coords.g!==+targetCoords.g) throw Error('Invictus: salto tra galassie vietato.');
-      flightStats.fuelCost+=window.UniversumGalaxy.getInvictusJumpCost(planet.coords,targetCoords,cleanShips.invictus);
+      jumpFuel=window.UniversumGalaxy.getInvictusJumpCost(planet.coords,targetCoords,cleanShips.invictus);
     }
+    const totalFuel=flightStats.fuelCost+jumpFuel;
     const cargoM = Math.max(0, Math.floor(Number(cargo.metal) || 0));
     const cargoC = Math.max(0, Math.floor(Number(cargo.crystal) || 0));
     const cargoD = Math.max(0, Math.floor(Number(cargo.deuterium) || 0));
     const blackHoleExtra = (normalizedMission === 'expedition' && options.blackHole) ? 50000 : 0;
     const ordinaryHold=flightStats.ordinary && normalizedMission==='expedition'
       ? MCore.getExplorationHoldDurationSec(universeObj,expeditionHours) : 0;
-    if (options.expectedFlightStats) window.UniversumGalaxy.validateExpectedFlightQuote(flightStats,ordinaryHold,0,options.expectedFlightStats);
+    if (options.expectedFlightStats) window.UniversumGalaxy.validateExpectedFlightQuote(flightStats,ordinaryHold,0,options.expectedFlightStats,jumpFuel);
     if (flightStats.ordinary) window.UniversumGalaxy.validateOrdinaryFlight(flightStats,
-      {metal:cargoM,crystal:cargoC,deuterium:cargoD},blackHoleExtra,ordinaryHold);
+      {metal:cargoM,crystal:cargoC,deuterium:cargoD},blackHoleExtra,ordinaryHold,Date.now(),0,jumpFuel,dockDispatch ? [planet.coords,targetCoords] : null);
 
-    if (planet.resources.metal < cargoM || planet.resources.crystal < cargoC || planet.resources.deuterium < cargoD + flightStats.fuelCost + blackHoleExtra) {
+    if (planet.resources.metal < cargoM || planet.resources.crystal < cargoC || planet.resources.deuterium < cargoD + totalFuel + blackHoleExtra) {
       throw new Error('Risorse o Deuterio per il carburante insufficienti.');
     }
 
     const specialist = window.UniversumServices?.transfer(universeObj,normalizedMission,targetCoords,cleanShips);
     if (specialist) {
       const capacity = Object.entries(cleanShips).reduce((n,[id,q])=>n + q*(window.UniversumData.SHIPS[id]?.cargo || 0),0);
-      if (cargoM+cargoC+cargoD > Math.max(0,capacity-flightStats.fuelCost)) throw Error('Capacità della stiva superata.');
+      if (cargoM+cargoC+cargoD > Math.max(0,capacity-totalFuel)) throw Error('Capacità della stiva superata.');
     } else if (!flightStats.ordinary && !dockDispatch && !carrierHangars.length) {
       // R10: ordinary planetary departures must reserve travel fuel in the
       // same cargo capacity as the offline engine. The black-hole fee is
       // a separate resource debit, not transported cargo.
       const capacity = Object.entries(cleanShips).reduce((n,[id,q])=>n + q*(window.UniversumData.SHIPS[id]?.cargo || 0),0);
-      if (cargoM+cargoC+cargoD+flightStats.fuelCost > capacity) throw Error('Capacità di carico delle navi insufficiente per risorse + carburante.');
+      if (cargoM+cargoC+cargoD+totalFuel > capacity) throw Error('Capacità di carico delle navi insufficiente per risorse + carburante.');
     }
     const targetKey = coordsToKey(targetCoords);
     if (specialist && originKey === targetKey) throw Error('Scegli una colonia di destinazione diversa.');
@@ -539,9 +541,9 @@
     }
 
     const defenderUid = targeted ? selected.data().ownerUid : targetSnap.exists ? (targetSnap.data().ownerUid || null) : null;
-    if (dockDispatch || carrierHangars.length) {
+    if ((dockDispatch || carrierHangars.length) && !(flightStats.ordinary && dockDispatch)) {
       const cap=Object.entries(cleanShips).reduce((s,[id,n])=>s+n*(window.UniversumData.SHIPS[id]?.cargo || 0),0);
-      if (cargoM+cargoC+cargoD+flightStats.fuelCost > cap) throw Error('Stiva Nave Madre insufficiente per carico e carburante.');
+      if (cargoM+cargoC+cargoD+totalFuel > cap) throw Error('Stiva Nave Madre insufficiente per carico e carburante.');
     }
 
     const now = Date.now();
@@ -610,7 +612,7 @@
     if (ordinaryRecoveryEpoch(universeObj,user.uid)!==epoch) throw pendingDepartureError(null);
     assertOrdinaryMutationAllowed(universeObj,user.uid,admission);
     const dispatch={ref,doc:fleetDoc,ordinary,carrierHangars,specialist:Boolean(specialist),
-      debit:{metal:cargoM,crystal:cargoC,deuterium:cargoD+flightStats.fuelCost+blackHoleExtra}};
+      debit:{metal:cargoM,crystal:cargoC,deuterium:cargoD+totalFuel+blackHoleExtra}};
     const request=ordinary ? reserveOrdinaryDeparture(universeObj,user.uid,dispatch) : null;
     if (request) dispatch.outcome={};
     try {

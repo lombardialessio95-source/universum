@@ -70,12 +70,18 @@
     // riservare entrambe le voci, esattamente come Galaxy.launchFleet.
     const invictusJumpFuel = invictusSelected > 0 && Number(planet.coords.g) === Number(st.fleetTarget.g)
       ? Galaxy.getInvictusJumpCost(planet.coords, st.fleetTarget, invictusSelected) : 0;
-    const ordinaryFuel = invictusSelected > 0
+    const ordinaryFuel = invictusSelected > 0 && !flightStats.ordinary
       ? Galaxy.getFleetSpeedAndFuel(uni, st.fleetSelection, dist, st.fleetFuelPercent).fuelCost
       : flightStats.fuelCost;
     const holdFuelCost=flightStats.holdFuelCost || 0;
     const fuelReserved = Math.max(0, Math.ceil(Number(ordinaryFuel) || 0) + invictusJumpFuel + holdFuelCost);
     const cargoUsable = Math.max(0, Math.floor(cargoCapacity - fuelReserved));
+    if (flightStats.ordinary && (invictusSelected>0 || Number(st.fleetSelection.crepuscolo)>0)) {
+      try {
+        if (invictusSelected>0 && Number(planet.coords.g)!==Number(st.fleetTarget.g)) throw Error('Invictus: salto tra galassie vietato.');
+        Galaxy.validateOrdinaryFlight(flightStats,{metal:0,crystal:0,deuterium:0},0,0,Date.now(),holdFuelCost,invictusJumpFuel,[planet.coords,st.fleetTarget]);
+      } catch(e) { flightError=e.message; }
+    }
     if (flightStats.ordinary && fuelReserved>cargoCapacity) flightError='Capacità di carico insufficiente anche per il solo carburante.';
     const cargoLoaded = ['metal', 'crystal', 'deuterium'].reduce((n, key) =>
       n + Math.max(0, Math.floor(Number(st.fleetCargo[key]) || 0)), 0);
@@ -436,7 +442,8 @@
           fuelPercent: st.fleetFuelPercent,
           ...(flightStats.ordinary ? {expectedFlightStats:{durationSec:flightStats.durationSec,
             fuelCost:flightStats.fuelCost,capacity:flightStats.capacity,
-            holdDurationSec:flightStats.holdDurationSec || 0,holdFuelCost}} : {}),
+            holdDurationSec:flightStats.holdDurationSec || 0,holdFuelCost,
+            ...((invictusSelected>0 || Number(st.fleetSelection.crepuscolo)>0) ? {jumpFuel:invictusJumpFuel} : {})}} : {}),
           exploreHours: st.fleetExploreHours,
           ransom: st.fleetRansom,
           carrierIds: st.fleetHangarIds?.length===Math.floor(Number(st.fleetSelection.mothership)||0) ? st.fleetHangarIds.slice() : null
