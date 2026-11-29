@@ -1,7 +1,7 @@
-name: F-MOV-C2-I01V isolated dock fleet SDK gate
+name: F-MOV-C2-I01V-R01 two residual SDK scenarios
 on:
   push:
-    branches: ['diagnostic/F-MOV-C2-I01V-aa0a7b8']
+    branches: ['diagnostic/F-MOV-C2-I01V-R01-aa0a7b8']
 permissions:
   contents: read
 jobs:
@@ -22,7 +22,8 @@ jobs:
           cp .fmov-c2-i01v/checkpoint.bundle "$RUNNER_TEMP/c2v.bundle"
           cp .fmov-c2-i01v/smoke.js "$RUNNER_TEMP/c2v-smoke.js"
           echo "8758c6e9713b71d257ea5e87f69daf0e51d785c500b7845e1b5a837d8e7ffe12  $RUNNER_TEMP/c2v.bundle" | sha256sum -c
-          echo "c4c8523e4d2aa6391e2d46faf23f3d3a3e72f7333475c9495a849e536fd53e76  $RUNNER_TEMP/c2v-smoke.js" | sha256sum -c
+          test "$(git hash-object "$RUNNER_TEMP/c2v-smoke.js")" = 21a1857ee90b0cd33eace95dbb39158c0d8a2f2d
+          sha256sum "$RUNNER_TEMP/c2v-smoke.js" | tee "$RUNNER_TEMP/c2v-logs/smoke-sha256.txt"
           git bundle verify "$RUNNER_TEMP/c2v.bundle"
           git fetch "$RUNNER_TEMP/c2v.bundle" refs/remotes/origin/candidate/F-MOV-C2-I01:refs/heads/c2v-local-candidate
           git worktree add --detach "$RUNNER_TEMP/c2v-game" aa0a7b8914c75993f9a4c7a08be8bd9ac86f3cec
@@ -80,13 +81,12 @@ jobs:
           git -C "$RUNNER_TEMP/c2v-game" diff --exit-code HEAD
           test "$code" -eq 0
           test ! -s "$logs/budget-suspicions.txt"
-          grep -Fq 'METRIC delay5500 accepted' "$logs/smoke.log"
-          grep -Fq 'EXPECTED_DENIAL expired dock fleet' "$logs/smoke.log"
+          grep -Fq 'REJOIN_LASTSEEN_ONLY' "$logs/smoke.log"
           grep -Fq 'LOST_RESPONSE real commit once' "$logs/smoke.log"
           grep -Fq 'CONFLICT stale rejected' "$logs/smoke.log"
-          grep -Fq '"total":26,"pass":26' "$logs/smoke.log"
+          grep -Fq '"total":2,"pass":2' "$logs/smoke.log"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: F-MOV-C2-I01V-diagnostic-logs
+          name: F-MOV-C2-I01V-R01-diagnostic-logs
           path: ${{ runner.temp }}/c2v-logs/
