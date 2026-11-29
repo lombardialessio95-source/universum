@@ -1,0 +1,92 @@
+name: F-MOV-C2-I01V isolated dock fleet SDK gate
+on:
+  push:
+    branches: ['diagnostic/F-MOV-C2-I01V-aa0a7b8']
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Recover original candidate and verify identities
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/c2v-logs" "$RUNNER_TEMP/c2v-demo"
+          exec > >(tee "$RUNNER_TEMP/c2v-logs/identity.log") 2>&1
+          cp .fmov-c2-i01v/checkpoint.bundle "$RUNNER_TEMP/c2v.bundle"
+          cp .fmov-c2-i01v/smoke.js "$RUNNER_TEMP/c2v-smoke.js"
+          echo "8758c6e9713b71d257ea5e87f69daf0e51d785c500b7845e1b5a837d8e7ffe12  $RUNNER_TEMP/c2v.bundle" | sha256sum -c
+          echo "c4c8523e4d2aa6391e2d46faf23f3d3a3e72f7333475c9495a849e536fd53e76  $RUNNER_TEMP/c2v-smoke.js" | sha256sum -c
+          git bundle verify "$RUNNER_TEMP/c2v.bundle"
+          git fetch "$RUNNER_TEMP/c2v.bundle" refs/remotes/origin/candidate/F-MOV-C2-I01:refs/heads/c2v-local-candidate
+          git worktree add --detach "$RUNNER_TEMP/c2v-game" aa0a7b8914c75993f9a4c7a08be8bd9ac86f3cec
+          cd "$RUNNER_TEMP/c2v-game"
+          git rev-parse HEAD HEAD^{tree} HEAD^
+          test "$(git rev-parse HEAD)" = aa0a7b8914c75993f9a4c7a08be8bd9ac86f3cec
+          test "$(git rev-parse HEAD^{tree})" = 683aa924d253dec740ea9af9a2b75fc4a0d3a0c9
+          test "$(git rev-parse HEAD^)" = 1b7943f94584c1f07f64a2731bef9121324ad2fe
+          test "$(git hash-object firestore.rules)" = 1285ecbee7b2e9e6cb415c521367f3b72282481f
+          git diff --exit-code HEAD^ HEAD -- firestore.rules modules/data modules/engine modules/online/sync.js modules/online/combat-resolver.js
+          git fsck --full
+          cp firestore.rules "$RUNNER_TEMP/c2v-demo/firestore.rules"
+          echo "788adc753f94db55b92a82ecda10484a66c1d07041bea2aaf2f6113174c9eab2  $RUNNER_TEMP/c2v-demo/firestore.rules" | sha256sum -c
+          git archive --format=zip -o "$RUNNER_TEMP/c2v-candidate.zip" HEAD
+          echo "51c1773f3fae6ad88fed13e93d77d8a631c86cea1325c97647bf066f36b7e4ab  $RUNNER_TEMP/c2v-candidate.zip" | sha256sum -c
+          git diff --exit-code HEAD
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Prepare pinned demo dependencies
+        shell: bash
+        run: |
+          set -euo pipefail
+          deps="$RUNNER_TEMP/c2v-deps"
+          npm install --prefix "$deps" --no-audit --no-fund firebase-tools@13.35.1 firebase@10.12.2
+          "$deps/node_modules/.bin/firebase" setup:emulators:firestore
+          sha256sum "$HOME/.cache/firebase/emulators/cloud-firestore-emulator-v1.19.8.jar" | tee "$RUNNER_TEMP/c2v-logs/emulator-sha256.txt"
+          echo "NODE_PATH=$deps/node_modules" >> "$GITHUB_ENV"
+          node --check "$RUNNER_TEMP/c2v-smoke.js"
+      - name: Single isolated SDK and Rules diagnostic session
+        shell: bash
+        run: |
+          set -euo pipefail
+          logs="$RUNNER_TEMP/c2v-logs"
+          cd "$RUNNER_TEMP/c2v-demo"
+          printf '%s\n' '{"firestore":{"rules":"firestore.rules"},"emulators":{"firestore":{"host":"127.0.0.1","port":8080},"ui":{"enabled":false},"singleProjectMode":true}}' > firebase.json
+          cat > run-case.sh <<'SH'
+          #!/usr/bin/env bash
+          set -euo pipefail
+          logs="$RUNNER_TEMP/c2v-logs"
+          trap 'curl -fsS --max-time 30 http://127.0.0.1:8080/emulator/v1/projects/demo-universum-fmov-c2-i01v:ruleCoverage -o "$logs/coverage.json" || true' EXIT
+          AT05_ROOT="$RUNNER_TEMP/c2v-game" timeout 480s node "$RUNNER_TEMP/c2v-smoke.js" 2>&1 | tee "$logs/smoke.log"
+          SH
+          set +e
+          GCLOUD_PROJECT=demo-universum-fmov-c2-i01v GOOGLE_CLOUD_PROJECT=demo-universum-fmov-c2-i01v "$RUNNER_TEMP/c2v-deps/node_modules/.bin/firebase" emulators:exec --project demo-universum-fmov-c2-i01v --only firestore --config firebase.json "bash run-case.sh" 2>&1 | tee "$logs/emulator.log"
+          code=${PIPESTATUS[0]}
+          set -e
+          if [ -f firestore-debug.log ]; then cp firestore-debug.log "$logs/firestore-debug.log"; fi
+          grep -Ein 'maximum of 1000|evaluation.*limit|exceed(ed|s)?.*expression|too many.*(get|access)' "$logs"/*.log > "$logs/budget-suspicions.txt" || true
+          echo "SDK gate exit=$code" | tee "$logs/results.txt"
+          git -C "$RUNNER_TEMP/c2v-game" diff --exit-code HEAD
+          test "$code" -eq 0
+          test ! -s "$logs/budget-suspicions.txt"
+          grep -Fq 'METRIC delay5500 accepted' "$logs/smoke.log"
+          grep -Fq 'EXPECTED_DENIAL expired dock fleet' "$logs/smoke.log"
+          grep -Fq 'LOST_RESPONSE real commit once' "$logs/smoke.log"
+          grep -Fq 'CONFLICT stale rejected' "$logs/smoke.log"
+          grep -Fq '"total":26,"pass":26' "$logs/smoke.log"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: F-MOV-C2-I01V-diagnostic-logs
+          path: ${{ runner.temp }}/c2v-logs/
