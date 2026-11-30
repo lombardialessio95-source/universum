@@ -492,7 +492,7 @@
     }
 
     const speedPct = Math.min(100, Math.max(10, Number(options.fuelPercent || options.speedPct) || 100));
-    const expeditionHours = Math.min(MCore?.getMaxExploreHours(universeObj) || 1,
+    let expeditionHours = Math.min(MCore?.getMaxExploreHours(universeObj) || 1,
       Math.max(1, Math.floor(Number(options.exploreHours || options.expeditionHours) || 1)));
     const dist = window.UniversumGalaxy.calculateDistance(planet.coords, targetCoords);
     const flightStats = window.UniversumGalaxy.getFleetSpeedAndFuel(universeObj, cleanShips, dist, speedPct,{planetaryMission:mission});
@@ -503,16 +503,20 @@
       if (+planet.coords.g!==+targetCoords.g) throw Error('Invictus: salto tra galassie vietato.');
       jumpFuel=window.UniversumGalaxy.getInvictusJumpCost(planet.coords,targetCoords,cleanShips.invictus);
     }
-    const totalFuel=flightStats.fuelCost+jumpFuel;
+    const exploration = flightStats.ordinary && normalizedMission==='expedition'
+      ? MCore.getOrdinaryExplorationStats(universeObj,flightStats,options.exploreHours ?? options.expeditionHours)
+      : null;
+    if (exploration) expeditionHours=exploration.exploreHours;
+    const holdFuel=exploration?.holdFuelCost || 0;
+    const totalFuel=flightStats.fuelCost+jumpFuel+holdFuel;
     const cargoM = Math.max(0, Math.floor(Number(cargo.metal) || 0));
     const cargoC = Math.max(0, Math.floor(Number(cargo.crystal) || 0));
     const cargoD = Math.max(0, Math.floor(Number(cargo.deuterium) || 0));
     const blackHoleExtra = (normalizedMission === 'expedition' && options.blackHole) ? 50000 : 0;
-    const ordinaryHold=flightStats.ordinary && normalizedMission==='expedition'
-      ? MCore.getExplorationHoldDurationSec(universeObj,expeditionHours) : 0;
-    if (options.expectedFlightStats) window.UniversumGalaxy.validateExpectedFlightQuote(flightStats,ordinaryHold,0,options.expectedFlightStats,jumpFuel);
+    const ordinaryHold=exploration?.holdDurationSec || 0;
+    if (options.expectedFlightStats) window.UniversumGalaxy.validateExpectedFlightQuote(flightStats,ordinaryHold,holdFuel,options.expectedFlightStats,jumpFuel);
     if (flightStats.ordinary) window.UniversumGalaxy.validateOrdinaryFlight(flightStats,
-      {metal:cargoM,crystal:cargoC,deuterium:cargoD},blackHoleExtra,ordinaryHold,Date.now(),0,jumpFuel,dockDispatch ? [planet.coords,targetCoords] : null);
+      {metal:cargoM,crystal:cargoC,deuterium:cargoD},blackHoleExtra,ordinaryHold,Date.now(),holdFuel,jumpFuel,dockDispatch ? [planet.coords,targetCoords] : null);
 
     if (planet.resources.metal < cargoM || planet.resources.crystal < cargoC || planet.resources.deuterium < cargoD + totalFuel + blackHoleExtra) {
       throw new Error('Risorse o Deuterio per il carburante insufficienti.');

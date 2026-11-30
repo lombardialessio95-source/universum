@@ -245,9 +245,15 @@
     const fleetStats = getFleetSpeedAndFuel(universe, cleanFleet, distance, options.fuelPercent || 100,
       {planetaryMission:isGalatticaOrigin ? null : mission});
     const durationSec = fleetStats.durationSec;
-    const fuelCost = fleetStats.fuelCost + invictusJumpFuel;
     const MCore = window.UniversumMissionsCore;
-    const exploreHours = mission === 'explore'
+    const ordinaryExploration = fleetStats.ordinary && (mission === 'explore' || mission === 'expedition');
+    const exploration = ordinaryExploration
+      ? MCore.getOrdinaryExplorationStats(universe,fleetStats,options.exploreHours ?? options.expeditionHours)
+      : null;
+    if (ordinaryExploration) mission = 'explore'; // offline resolver's existing mission name
+    const holdFuel = exploration?.holdFuelCost || 0;
+    const fuelCost = fleetStats.fuelCost + invictusJumpFuel + holdFuel;
+    const exploreHours = exploration ? exploration.exploreHours : mission === 'explore'
       ? Math.min(MCore?.getMaxExploreHours(universe) || 1,
         Math.max(1, Math.floor(Number(options.exploreHours) || 1)))
       : 0;
@@ -258,11 +264,10 @@
 
     const blackHoleFee = (!universe.creativeMode && mission === 'explore' && options.blackHole) ? 50000 : 0;
 
-    const holdDurationSec=fleetStats.ordinary && mission==='explore' && MCore?.getExplorationHoldDurationSec
-      ? MCore.getExplorationHoldDurationSec(universe,exploreHours) : 0;
-    validateExpectedFlightQuote(fleetStats,holdDurationSec,0,options.expectedFlightStats,invictusJumpFuel);
+    const holdDurationSec=exploration?.holdDurationSec || 0;
+    validateExpectedFlightQuote(fleetStats,holdDurationSec,holdFuel,options.expectedFlightStats,invictusJumpFuel);
     const ordinaryDepartureTime=fleetStats.ordinary ? Date.now() : null;
-    if (fleetStats.ordinary) validateOrdinaryFlight(fleetStats,{metal:loadM,crystal:loadC,deuterium:loadD},blackHoleFee,holdDurationSec,ordinaryDepartureTime,0,invictusJumpFuel,
+    if (fleetStats.ordinary) validateOrdinaryFlight(fleetStats,{metal:loadM,crystal:loadC,deuterium:loadD},blackHoleFee,holdDurationSec,ordinaryDepartureTime,holdFuel,invictusJumpFuel,
       (cleanFleet.invictus || cleanFleet.crepuscolo) ? [originCoords,targetCoords] : null);
 
     // Una specialista a stiva zero può partire scarica, pagando comunque il viaggio.

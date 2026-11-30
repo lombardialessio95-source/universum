@@ -189,15 +189,24 @@
       // 4. Calcolo distanza e statistiche con Spinta Carburante (10%-100%) ed Esplorazione
       const dist = Galaxy.calculateDistance(planet.coords, targetCoords);
       const fuelPercent = Math.min(100, Math.max(10, Number(options.fuelPercent) || 100));
-      const exploreHours = mission === 'explore'
-        ? Math.min(MCore ? MCore.getMaxExploreHours(universe) : 1, Math.max(1, Number(options.exploreHours) || 1))
-        : 0;
+      const ordinaryExploration = (mission === 'explore' || mission === 'expedition') &&
+        Galaxy.usesOrdinaryTravel?.(universe,ships,mission);
+      if (ordinaryExploration) mission = 'explore';
+      let exploreHours = ordinaryExploration ? (options.exploreHours ?? options.expeditionHours)
+        : mission === 'explore'
+          ? Math.min(MCore ? MCore.getMaxExploreHours(universe) : 1, Math.max(1, Number(options.exploreHours) || 1))
+          : 0;
 
       const stats = MCore
         ? MCore.getAdjustedFlightStats(universe, ships, dist, fuelPercent, exploreHours, mission)
         : Galaxy.usesOrdinaryTravel?.(universe,ships,mission)
           ? Galaxy.getFleetSpeedAndFuel(universe, ships, dist, fuelPercent,{planetaryMission:mission})
           : Galaxy.getFleetSpeedAndFuel(universe, ships, dist);
+
+      if (ordinaryExploration) {
+        if (!MCore) throw Error('Preventivo di esplorazione non disponibile.');
+        exploreHours = stats.exploreHours;
+      }
 
       // C2: validate the base quote and the jump surcharge before mutation.
       let ordinaryJumpFuel=0;

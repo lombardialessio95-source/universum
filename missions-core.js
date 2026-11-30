@@ -113,6 +113,20 @@
       return Math.max(2000, Math.min(elapsedMs, timeline.travelDurationMs));
     },
 
+    // New B1 planetary expeditions: a single integer-hour quote for all paths.
+    // The base travel fuel remains separate from the hold and black-hole fee.
+    getOrdinaryExplorationStats(universe, stats, hours) {
+      const validHours = Math.min(Math.floor(MissionsCore.getMaxExploreHours(universe)),
+        Math.max(1, Math.floor(Number(hours) || 1)));
+      const holdFuelCost = Math.ceil(stats.fuelCost * 0.25 * (validHours - 1));
+      if (!Number.isSafeInteger(validHours) || validHours < 1 ||
+          !Number.isSafeInteger(holdFuelCost) || holdFuelCost < 0 ||
+          !Number.isSafeInteger(stats.fuelCost + holdFuelCost))
+        throw Error('Preventivo di esplorazione non rappresentabile.');
+      return {exploreHours: validHours, holdFuelCost,
+        holdDurationSec: MissionsCore.getExplorationHoldDurationSec(universe,validHours)};
+    },
+
     // Calcola velocità, durata e consumo carburante in base alla % potenza/carburante (10% - 100%)
     getAdjustedFlightStats(universe, fleetSelection, distance, fuelPercent = 100, exploreHours = 1, mission = 'attack', path = 'enhanced') {
       const Galaxy = window.UniversumGalaxy;
@@ -120,12 +134,10 @@
       if (Galaxy.usesOrdinaryTravel?.(universe,fleetSelection,mission)) {
         const selectedPct=Math.min(100,Math.max(10,Number(fuelPercent)||100));
         const stats=Galaxy.getFleetSpeedAndFuel(universe,fleetSelection,distance,selectedPct,{planetaryMission:mission});
-        const hours=mission==='explore' ? Math.min(MissionsCore.getMaxExploreHours(universe),Math.max(1,
-          path==='enhanced' ? Number(exploreHours)||1 : Math.floor(Number(exploreHours)||1))) : 0;
-        const holdFuelCost=path==='enhanced' && hours>1 ? Math.ceil(stats.fuelCost*0.25*(hours-1)) : 0;
-        if (!Number.isSafeInteger(holdFuelCost)||holdFuelCost<0) throw Error('Preventivo di esplorazione non rappresentabile.');
-        return {...stats,fuelPercent:selectedPct,exploreHours:hours,holdFuelCost,
-          holdDurationSec:mission==='explore' ? MissionsCore.getExplorationHoldDurationSec(universe,hours) : 0};
+        const exploration = mission==='explore' || mission==='expedition'
+          ? MissionsCore.getOrdinaryExplorationStats(universe,stats,exploreHours)
+          : {exploreHours:0,holdFuelCost:0,holdDurationSec:0};
+        return {...stats,fuelPercent:selectedPct,...exploration};
       }
       const base = Galaxy.getFleetSpeedAndFuel(universe, fleetSelection, distance);
 

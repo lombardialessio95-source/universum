@@ -75,10 +75,10 @@ const clock=now(),u=fixture({smallCargo:1},tech,5);u.militarySpeed=123;u.turboUn
 eq(E.getEffectiveMilitarySpeed(u),10,'turbo');eq(E.getEffectiveSpeed(u),10,'economy unchanged');
 eq(select(u,{smallCargo:1},2795,100).durationSec,calc({...u,speed:10,turboUntil:0},{smallCargo:1},2795,100).durationSec,'turbo travel');
 setTime(clock+1000);eq(E.getEffectiveMilitarySpeed(u),5,'turbo expiry');eq(E.getEffectiveSpeed(u),5,'economy expiry');setTime(clock);
-// Exploration keeps hold and loot logic; surcharge is still enhanced-only and occupies stiva, BH is separate.
+// Exploration keeps hold and loot logic; surcharge is shared by all ordinary paths and occupies stiva, BH is separate.
 for(const mode of ['direct','enhanced','online']){
  const v=fixture({smallCargo:1},tech,5),stats=C.getAdjustedFlightStats(v,{smallCargo:1},2795,50,3,'explore',mode);
- eq(stats.durationSec,q.durationSec,'explore trip');eq(stats.holdDurationSec,C.getExplorationHoldDurationSec(v,3),'unchanged hold');eq(stats.holdFuelCost,mode==='enhanced'?Math.ceil(f*.25*2):0,'existing path-specific hold rule');
+ eq(stats.durationSec,q.durationSec,'explore trip');eq(stats.holdDurationSec,C.getExplorationHoldDurationSec(v,3),'unchanged hold');eq(stats.holdFuelCost,Math.ceil(f*.25*2),'shared hold rule');
  if(mode==='online')continue;
  const cap=5000-f-stats.holdFuelCost;
  const flight=trip(v,mode,{smallCargo:1},target,{metal:cap},{fuelPercent:50,exploreHours:3,blackHole:true},'explore');
