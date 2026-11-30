@@ -70,7 +70,8 @@
     // riservare entrambe le voci, esattamente come Galaxy.launchFleet.
     const invictusJumpFuel = invictusSelected > 0 && Number(planet.coords.g) === Number(st.fleetTarget.g)
       ? Galaxy.getInvictusJumpCost(planet.coords, st.fleetTarget, invictusSelected) : 0;
-    const ordinaryFuel = invictusSelected > 0 && !flightStats.ordinary
+    const siegeFuelQuote = !uni.creativeMode && (st.fleetMission === 'embargo' || st.fleetMission === 'occupy');
+    const ordinaryFuel = invictusSelected > 0 && !flightStats.ordinary && !siegeFuelQuote
       ? Galaxy.getFleetSpeedAndFuel(uni, st.fleetSelection, dist, st.fleetFuelPercent).fuelCost
       : flightStats.fuelCost;
     const holdFuelCost=flightStats.holdFuelCost || 0;
@@ -82,7 +83,7 @@
         Galaxy.validateOrdinaryFlight(flightStats,{metal:0,crystal:0,deuterium:0},0,0,Date.now(),holdFuelCost,invictusJumpFuel,[planet.coords,st.fleetTarget]);
       } catch(e) { flightError=e.message; }
     }
-    if (flightStats.ordinary && fuelReserved>cargoCapacity) flightError='Capacità di carico insufficiente anche per il solo carburante.';
+    if ((flightStats.ordinary || siegeFuelQuote) && fuelReserved>cargoCapacity) flightError='Capacità di carico insufficiente anche per il solo carburante.';
     const cargoLoaded = ['metal', 'crystal', 'deuterium'].reduce((n, key) =>
       n + Math.max(0, Math.floor(Number(st.fleetCargo[key]) || 0)), 0);
     const embargoHours = (st.fleetMission === 'embargo' && MCore)
@@ -205,7 +206,7 @@
 
           <div class="${st.fleetMission === 'embargo' ? '' : 'hidden'}" style="background:rgba(255,23,68,0.1); border:1px solid rgba(255,23,68,0.35); padding:10px; border-radius:8px; margin-bottom:12px; font-size:0.88rem;">
             <strong>Blocca completamente partenze e arrivi del pianeta bersaglio.</strong><br>
-            Carica <strong>Deuterio</strong> nelle stive per alimentare l'orbita • Autonomia stimata: <strong class="text-deuterium">${embargoHours} ore</strong>.
+            Carica <strong>Deuterio</strong> nelle stive per alimentare l'orbita • Autonomia stimata: <strong id="flt-embargo-hours" class="text-deuterium">${embargoHours} ore</strong>.
           </div>
 
           <div class="${st.fleetMission === 'occupy' ? '' : 'hidden'}" style="background:rgba(255,215,0,0.08); border:1px solid rgba(255,215,0,0.35); padding:10px; border-radius:8px; margin-bottom:12px;">
@@ -322,6 +323,10 @@
     const cargoUpdateDisplay = () => {
       const current = cargoRead();
       for (const key of cargoKeys) st.fleetCargo[key] = current[key];
+      if (st.fleetMission === 'embargo' && MCore) {
+        const hours = document.getElementById('flt-embargo-hours');
+        if (hours) hours.textContent = `${MCore.calculateEmbargoHours(st.fleetSelection, current.deuterium)} ore`;
+      }
       const load = Object.values(current).reduce((a,b) => a + b, 0);
       const percent = cargoUsable ? Math.round(load / cargoUsable * 100) : 0;
       const fill = document.getElementById('flt-cargo-meter-fill');

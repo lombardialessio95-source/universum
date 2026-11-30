@@ -233,6 +233,12 @@
       const blackHoleExtra = (mission === 'explore' && options.blackHole) ? 50000 : 0;
       if (!stats.ordinary && ships.invictus && targetCoords.g !== planet.coords.g) throw Error("L'Invictus non può saltare tra galassie.");
       const jumpFuel = stats.ordinary ? ordinaryJumpFuel : ships.invictus ? Galaxy.getInvictusJumpCost(planet.coords,targetCoords,ships.invictus) : 0;
+      // New legacy embargo/occupation departures reserve the actual travel and jump fuel.
+      // Do not change their legacy tariff, orbit maintenance or creative-mode rules.
+      if (!universe.creativeMode && !specialistTransfer && (mission === 'embargo' || mission === 'occupy') &&
+          totalLoad + stats.fuelCost + jumpFuel > totalCargoCapacity) {
+        throw new Error('Capacità di carico delle navi insufficiente per risorse + carburante.');
+      }
       const carrierHangars = ships.mothership ? window.UniversumHangars.select(planet,ships.mothership,options.carrierIds) : [];
       const ordinaryDepartureTime=stats.ordinary ? Date.now() : null;
       const extraFuel = blackHoleExtra + jumpFuel;

@@ -139,6 +139,14 @@
           : {exploreHours:0,holdFuelCost:0,holdDurationSec:0};
         return {...stats,fuelPercent:selectedPct,...exploration};
       }
+      // The direct and online legacy siege engines use their existing percentage
+      // tariff directly. Quote it without applying the enhanced scaling a second time.
+      if (!universe.creativeMode && (mission === 'embargo' || mission === 'occupy') &&
+          (path === 'direct' || path === 'online')) {
+        const selectedPct = Math.min(100, Math.max(10, Number(fuelPercent) || 100));
+        return {...Galaxy.getFleetSpeedAndFuel(universe, fleetSelection, distance, selectedPct),
+          fuelPercent:selectedPct, holdDurationSec:0, exploreHours:0};
+      }
       const base = Galaxy.getFleetSpeedAndFuel(universe, fleetSelection, distance);
 
       // Riducendo la % carburante, il consumo cala quasi quadraticamente e la durata aumenta
@@ -177,13 +185,13 @@
       const Data = window.UniversumData;
       let hourlyBurn = 0;
       for (const [sid, count] of Object.entries(fleetSelection || {})) {
-        const qty = Number(count) || 0;
+        const qty = Math.max(0, Math.floor(Number(count) || 0));
         if (qty > 0 && Data.SHIPS[sid]) {
           hourlyBurn += Data.getShipFuelConsumption(sid) * qty;
         }
       }
-      hourlyBurn = Math.max(50, hourlyBurn);
-      const deut = Math.max(0, Number(cargoDeuterium) || 0);
+      hourlyBurn = Math.max(40, hourlyBurn);
+      const deut = Math.max(0, Math.floor(Number(cargoDeuterium) || 0));
       return Number((deut / hourlyBurn).toFixed(2));
     },
 
