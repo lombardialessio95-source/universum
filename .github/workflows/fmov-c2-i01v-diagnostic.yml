@@ -1,7 +1,7 @@
-name: F-MOV-C2-I01V-R01 two residual SDK scenarios
+name: F-MOV-C2-I01V-R02-V approved two residual SDK scenarios
 on:
   push:
-    branches: ['diagnostic/F-MOV-C2-I01V-R01-aa0a7b8']
+    branches: ['diagnostic/F-MOV-C2-I01V-R02-V-aa0a7b8']
 permissions:
   contents: read
 jobs:
@@ -22,7 +22,8 @@ jobs:
           cp .fmov-c2-i01v/checkpoint.bundle "$RUNNER_TEMP/c2v.bundle"
           cp .fmov-c2-i01v/smoke.js "$RUNNER_TEMP/c2v-smoke.js"
           echo "8758c6e9713b71d257ea5e87f69daf0e51d785c500b7845e1b5a837d8e7ffe12  $RUNNER_TEMP/c2v.bundle" | sha256sum -c
-          test "$(git hash-object "$RUNNER_TEMP/c2v-smoke.js")" = 21a1857ee90b0cd33eace95dbb39158c0d8a2f2d
+          test "$(git hash-object "$RUNNER_TEMP/c2v-smoke.js")" = 4aa719eb039b4535d1a456ccbe1983f8fb4286e6
+          echo "981cd78843092ef4fcb0d4ce8e0e0c09ddc271ec247adc15749173c8d5009a14  $RUNNER_TEMP/c2v-smoke.js" | sha256sum -c
           sha256sum "$RUNNER_TEMP/c2v-smoke.js" | tee "$RUNNER_TEMP/c2v-logs/smoke-sha256.txt"
           git bundle verify "$RUNNER_TEMP/c2v.bundle"
           git fetch "$RUNNER_TEMP/c2v.bundle" refs/remotes/origin/candidate/F-MOV-C2-I01:refs/heads/c2v-local-candidate
@@ -82,11 +83,13 @@ jobs:
           test "$code" -eq 0
           test ! -s "$logs/budget-suspicions.txt"
           grep -Fq 'REJOIN_LASTSEEN_ONLY' "$logs/smoke.log"
+          test "$(grep -c '^R02_JOIN_SERVER_DOCK ' "$logs/smoke.log")" -eq 2
+          test "$(grep -c '^R02_POST_LAUNCH_INTEGRITY ' "$logs/smoke.log")" -eq 2
           grep -Fq 'LOST_RESPONSE real commit once' "$logs/smoke.log"
           grep -Fq 'CONFLICT stale rejected' "$logs/smoke.log"
           grep -Fq '"total":2,"pass":2' "$logs/smoke.log"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: F-MOV-C2-I01V-R01-diagnostic-logs
+          name: F-MOV-C2-I01V-R02-V-diagnostic-logs
           path: ${{ runner.temp }}/c2v-logs/

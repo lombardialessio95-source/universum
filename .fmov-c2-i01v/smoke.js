@@ -79,6 +79,104 @@ async function reconnect(x){const a=fullClient(x.model);const u=await a.G.joinOn
 async function resolve(a,x){const docs=await fleetDocs(a,x),old=a.G.getLiveFleetDocs;a.G.getLiveFleetDocs=()=>docs.filter(d=>!d.data().resolved);try{await a.G.resolveArrivedOnlineFleets(x.model.id,active(a).speed);}finally{a.G.getLiveFleetDocs=old;}}
 async function waitDue(doc){await sleep(Math.max(0,doc.arrivalTime-Date.now())+350);}
 async function denied(a,x,fn,pattern,{allowRejoinLastSeen=false}={}){const b=await stock(a,x),d=await dest(a,x),p=await profile(a,x),ids=(await fleetDocs(a,x)).map(d=>d.id).sort();await assert.rejects(fn,pattern);assert.deepEqual(await stock(a,x),b);assert.deepEqual(await dest(a,x),d);const now=await profile(a,x);if(allowRejoinLastSeen){const {lastSeen:before,...expected}=p,{lastSeen:after,...actual}=now;assert(Number.isSafeInteger(before)&&before>=0);assert(Number.isSafeInteger(after)&&after>=before&&after<=Date.now());assert.deepEqual(actual,expected);console.log('REJOIN_LASTSEEN_ONLY',JSON.stringify({before,after}));}else assert.deepEqual(now,p);assert.deepEqual((await fleetDocs(a,x)).map(d=>d.id).sort(),ids);await noLedger(a,x);}
+// R02 helpers: fixture-specific expectations, independent from normalizePlanet.
+// Keep the raw snapshot intact. Only the eleven observed, absent defaults may be added.
+function r02CanonicalDock(raw){
+ assert(raw && typeof raw==='object' && !Array.isArray(raw),'expected dock object');
+ assert(raw.crepuscolo && typeof raw.crepuscolo==='object' && !Array.isArray(raw.crepuscolo),'expected Crepuscolo object');
+ assert(Number.isSafeInteger(raw.invictusActive)&&raw.invictusActive>=0,'invalid Invictus fixture');
+ assert(Array.isArray(raw.invictusConstructions),'invalid construction fixture');
+ const dock=cp(raw),c=dock.crepuscolo;
+ const add=(o,k,v)=>{if(!Object.hasOwn(o,k))o[k]=v;};
+ const paid=()=>({metal:0,crystal:0,deuterium:0});
+ add(dock,'daysPaid',0);add(dock,'nextPaymentAt',0);add(dock,'paid',paid());
+ add(dock,'everUsed',dock.invictusActive>0||dock.invictusConstructions.length>0||!!dock.crepuscolo);
+ add(dock,'galatticaConstruction',null);
+ add(c,'daysPaid',0);add(c,'daysTotal',100);add(c,'nextPaymentAt',0);add(c,'paid',paid());
+ add(c,'repairKind',null);add(c,'projectKind',c.status==='repairing'?(c.repairKind||'battle'):'build');
+ return dock;
+}
+function r02AssertHydrated(raw,actual){assert.deepEqual(actual,r02CanonicalDock(raw),'hydrated dock differs beyond explicit defaults');}
+function r02AssertPresence(before,after,now=Date.now()){
+ const {lastSeen:b,...expected}=before,{lastSeen:a,...actual}=after;
+ assert(Number.isSafeInteger(b)&&b>=0);assert(Number.isSafeInteger(a)&&a>=b&&a<=now);
+ assert.deepEqual(actual,expected,'profile changed beyond lastSeen');
+}
+function r02AssertServerPlanet(before,after,{allowDockDefaults=false}={}){
+ if(!allowDockDefaults||before.bacinoSpaziale==null){assert.deepEqual(after,before,'server planet changed');return false;}
+ const expected=cp(before);expected.bacinoSpaziale=r02CanonicalDock(before.bacinoSpaziale);
+ if(require('node:util').isDeepStrictEqual(after,before))return false;
+ assert.deepEqual(after,expected,'server planet changed beyond exact dock defaults');
+ return true;
+}
+function r02AssertLocalPlanet(raw,local){
+ assert.equal(local.id,raw.id);assert.deepEqual(local.coords,raw.coords);
+ // The two residual fixtures have empty queues, no fuel-burning fusion or specialists,
+ // and resources already above storage caps. Do not waive resource equality.
+ assert.deepEqual(local.resources,raw.resources,'unexpected progress/resource delta at join');
+ assert.deepEqual(local.fleet,raw.fleet,'local orbital stock');
+ assert.deepEqual(sorted(local),sorted(raw),'local hangars');
+ if(raw.bacinoSpaziale==null)assert.equal(local.bacinoSpaziale,raw.bacinoSpaziale);
+ else r02AssertHydrated(raw.bacinoSpaziale,local.bacinoSpaziale);
+}
+function r02AssertFleetList(before,after){
+ const ids=a=>a.map(x=>x.id);
+ assert.equal(new Set(ids(before)).size,before.length);assert.equal(new Set(ids(after)).size,after.length);
+ assert.deepEqual(after,before,'server fleet documents changed');
+}
+function r02AssertLocalFleets(server,local){
+ const ids=local.map(f=>f.id).sort();assert.equal(new Set(ids).size,ids.length);
+ assert.deepEqual(ids,server.map(f=>f.id).sort(),'local fleet IDs');
+ for(const row of server){const f=local.find(q=>q.id===row.id);for(const k of ['ships','carrierHangars','cargo','originPlanetId','birthBacinoAt','departureTime','arrivalTime','returnTime','status','mission','resolved'])assert.deepEqual(f[k],row.data[k],`local fleet ${row.id} ${k}`);}
+}
+function r02AssertAfterDock(raw,ships,actual){
+ const expected=r02CanonicalDock(raw);
+ assert(expected.invictusActive>=(ships.invictus||0));expected.invictusActive-=ships.invictus||0;
+ if(ships.crepuscolo){assert.equal(ships.crepuscolo,1);assert.equal(expected.crepuscolo.status,'active');expected.crepuscolo.status='inMission';}
+ assert.deepEqual(actual,expected,'persisted dock after launch');
+}
+async function r02Snapshot(a,x){
+ const origin=await stock(a,x),destination=await dest(a,x),player=await profile(a,x);
+ const fleets=(await fleetDocs(a,x)).map(d=>({id:d.id,data:d.data()})).sort((a,b)=>a.id.localeCompare(b.id));
+ return cp({origin,destination,player,fleets});
+}
+function r02AssertUnchanged(before,after,{rejoin=false,allowDockDefaults=false}={}){
+ const materialized=r02AssertServerPlanet(before.origin,after.origin,{allowDockDefaults});
+ r02AssertServerPlanet(before.destination,after.destination);
+ if(rejoin)r02AssertPresence(before.player,after.player);else assert.deepEqual(after.player,before.player);
+ r02AssertFleetList(before.fleets,after.fleets);
+ return materialized;
+}
+async function r02VerifyJoin(fresh,x,before){
+ const u=active(fresh);assert.equal(fresh.W.UniversumData.CREPUSCOLO.buildDays,100);
+ const after=await r02Snapshot(fresh,x);
+ const materialized=r02AssertUnchanged(before,after,{rejoin:true,allowDockDefaults:true});
+ const added={};if(materialized){const raw=before.origin.bacinoSpaziale,normalized=after.origin.bacinoSpaziale;for(const k of Object.keys(normalized))if(!Object.hasOwn(raw,k))added[k]=normalized[k];for(const k of Object.keys(normalized.crepuscolo))if(!Object.hasOwn(raw.crepuscolo,k))added['crepuscolo.'+k]=normalized.crepuscolo[k];}
+ console.log('R02_JOIN_SERVER_DOCK',JSON.stringify({state:materialized?'exact-defaults-persisted':'raw-unchanged',added}));
+ assert.equal(u.serviceRevision,after.player.serviceRevision);
+ r02AssertLocalPlanet(before.origin,u.planets[index(u,x)]);
+ const d=u.planets.find(p=>p.id===before.destination.id);assert(d,'destination missing from join');r02AssertLocalPlanet(before.destination,d);
+ r02AssertLocalFleets(before.fleets,u.fleetsInFlight);await noLedger(fresh,x);
+ return after;
+}
+async function r02VerifyNext(fresh,x,before,next,ships,q){
+ await verifyLaunch(fresh,x,before.origin,before.player,next,ships,q);
+ const after=await r02Snapshot(fresh,x);
+ r02AssertAfterDock(before.origin.bacinoSpaziale,ships,after.origin.bacinoSpaziale);
+ const expectedFleet=cp(before.origin.fleet);for(const [id,n] of Object.entries(ships))if(id!=='invictus'&&id!=='crepuscolo'){assert((expectedFleet[id]||0)>=n);expectedFleet[id]-=n;}
+ assert.deepEqual(after.origin.fleet,expectedFleet,'full orbital stock after launch');
+ assert.deepEqual(after.origin.defenses,before.origin.defenses,'origin defenses');
+ for(const k of ['researches','researchQueue','specialistBuilt','specialistFlights','checkpointPlanets'])assert.deepEqual(after.player[k],before.player[k],`profile ${k} changed during launch`);
+ assert.equal(after.origin.serviceRevision,before.player.serviceRevision+1);
+ assert.equal(after.destination.serviceRevision,before.player.serviceRevision+1);
+ for(const k of ['resources','fleet','mothershipHangars','bacinoSpaziale','defenses'])assert.deepEqual(after.destination[k],before.destination[k],`destination ${k} changed during launch`);
+ assert.equal(after.fleets.length,before.fleets.length+1);
+ assert(!before.fleets.some(f=>f.id===next.id));
+ const previous=after.fleets.filter(f=>f.id!==next.id);r02AssertFleetList(before.fleets,previous);
+ await noLedger(fresh,x);
+ console.log('R02_POST_LAUNCH_INTEGRITY',JSON.stringify({next:next.id,previous:before.fleets.map(f=>f.id),revision:after.player.serviceRevision}));
+}
+// end R02 helpers
 async function cycle(f,m,delay=0,pct=100){
  const x=await world(m+'_'+Object.keys(f).join('_'),speedy,stocked),a=fullClient(x.model),b=await stock(a,x),d0=await dest(a,x),p0=await profile(a,x),q=quote(a,x,f,m,x.target,pct),cargo={metal:100,crystal:21,deuterium:7};assert.equal(q.durationSec,10);
  const original=a.raw.runTransaction.bind(a.raw);let staged=0;const start=Date.now();if(delay)a.raw.runTransaction=(fn,...args)=>original(async tx=>{const r=await fn(tx);staged++;await sleep(delay);return r;},...args);
@@ -120,13 +218,14 @@ test('11500ms before commit: atomic rejection then fresh launch',async()=>{
 test('lost response after commit, stale retry, real join, new distinct dispatch',async()=>{
  const x=await world('lost',speedy,stocked),a=fullClient(x.model),b=await stock(a,x),p0=await profile(a,x),q=quote(a,x,mixed),original=a.raw.runTransaction.bind(a.raw);let commits=0;
  a.raw.runTransaction=async(fn,...args)=>{await original(fn,...args);commits++;throw Object.assign(Error('simulated lost response'),{code:'unavailable'});};try{await assert.rejects(launch(a,x,mixed,{},'transport',q),/lost response/);}finally{a.raw.runTransaction=original;}assert.equal(commits,1);
- const docs=await fleetDocs(a,x);assert.equal(docs.length,1);const f=docs[0],stored=await verifyLaunch(a,x,b,p0,f,mixed,q);await denied(a,x,()=>launch(a,x,mixed,{},'transport',q),undefined,{allowRejoinLastSeen:true});
- const after=await stock(a,x),p1=await profile(a,x),fresh=await reconnect(x),u=active(fresh);assert.equal(u.serviceRevision,p1.serviceRevision);assert.equal(u.fleetsInFlight.filter(d=>d.id===f.id).length,1);assert.deepEqual(u.fleetsInFlight.find(d=>d.id===f.id).carrierHangars,stored.carrierHangars);assert.deepEqual(u.planets[index(u,x)].bacinoSpaziale,after.bacinoSpaziale);
- const q2=quote(fresh,x,inv),next=await launch(fresh,x,inv,{},'transport',q2);assert.notEqual(next.id,f.id);await verifyLaunch(fresh,x,after,p1,next,inv,q2);assert.equal((await fleetDocs(fresh,x)).length,2);assert.deepEqual(await readFleet(fresh,x,f.id),stored);console.log('LOST_RESPONSE real commit once; fresh login and distinct next dispatch');
+ const docs=await fleetDocs(a,x);assert.equal(docs.length,1);const f=docs[0],stored=await verifyLaunch(a,x,b,p0,f,mixed,q);const beforeRetry=await r02Snapshot(a,x);await denied(a,x,()=>launch(a,x,mixed,{},'transport',q),undefined,{allowRejoinLastSeen:true});
+ const beforeJoin=await r02Snapshot(a,x);r02AssertUnchanged(beforeRetry,beforeJoin,{rejoin:true});const fresh=await reconnect(x),u=active(fresh);const joined=await r02VerifyJoin(fresh,x,beforeJoin);assert.equal(u.serviceRevision,beforeJoin.player.serviceRevision);assert.equal(u.fleetsInFlight.filter(d=>d.id===f.id).length,1);assert.deepEqual(u.fleetsInFlight.find(d=>d.id===f.id).carrierHangars,stored.carrierHangars);
+ const q2=quote(fresh,x,inv),next=await launch(fresh,x,inv,{},'transport',q2);assert.notEqual(next.id,f.id);await r02VerifyNext(fresh,x,joined,next,inv,q2);assert.equal((await fleetDocs(fresh,x)).length,2);assert.deepEqual(await readFleet(fresh,x,f.id),stored);console.log('LOST_RESPONSE real commit once; fresh login and distinct next dispatch');
 });
 test('legitimate hangar conflict, stale revision, real join',async()=>{
  const x=await world('conflict',speedy,stocked),a=fullClient(x.model),b=fullClient(x.model),p0=await profile(a,x);await b.G.changeOnlineMothershipHangar(b.u,0,'loaded',-1);const after=await stock(a,x),p1=await profile(a,x);assert.equal(after.mothershipHangars.find(h=>h.id==='loaded').fighters,49);assert.equal(after.fleet.lightFighter,13);assert(p1.serviceRevision>p0.serviceRevision);
- await assert.rejects(launch(a,x,mixed));assert.deepEqual(await stock(a,x),after);assert.equal((await fleetDocs(a,x)).length,0);const fresh=await reconnect(x);assert.equal(active(fresh).serviceRevision,p1.serviceRevision);const q=quote(fresh,x,mixed),doc=await launch(fresh,x,mixed,{},'transport',q);await verifyLaunch(fresh,x,after,p1,doc,mixed,q);console.log('CONFLICT stale rejected, real rejoin and fresh manifest 49');
+ const beforeRetry=await r02Snapshot(a,x),stale=active(a);assert.deepEqual(beforeRetry.origin,after);assert.deepEqual(beforeRetry.player,p1);assert.equal(stale.serviceRevision,p0.serviceRevision);assert(p1.serviceRevision>stale.serviceRevision);await assert.rejects(launch(a,x,mixed));assert.deepEqual(await stock(a,x),after);assert.equal((await fleetDocs(a,x)).length,0);const beforeJoin=await r02Snapshot(a,x);r02AssertUnchanged(beforeRetry,beforeJoin,{rejoin:active(a)!==stale});await noLedger(a,x);
+ const fresh=await reconnect(x);const joined=await r02VerifyJoin(fresh,x,beforeJoin);assert.equal(active(fresh).serviceRevision,p1.serviceRevision);const q=quote(fresh,x,mixed),doc=await launch(fresh,x,mixed,{},'transport',q);await r02VerifyNext(fresh,x,joined,doc,mixed,q);assert.deepEqual((await readFleet(fresh,x,doc.id)).carrierHangars,[{id:'loaded',fighters:49}]);console.log('CONFLICT stale rejected, real rejoin and fresh manifest 49');
 });
 // R01: select only the original groups 25 and 26; do not execute the 24 historical PASS groups.
 assert.equal(cases.length,26);assert.equal(cases[24][0],'lost response after commit, stale retry, real join, new distinct dispatch');assert.equal(cases[25][0],'legitimate hangar conflict, stale revision, real join');cases.splice(0,24);
