@@ -12,11 +12,10 @@
   const quantity = p => asInt(p?.fleet?.mothership);
 
   const birthToken = /^mh4_[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
-  const unconfirmedBirths = new WeakSet();
-  const pendingByPlanet = new WeakSet();
+  const pendingByPlanet = new WeakMap();
   const birthManifests = new WeakMap();
   const isBirthLot = lot => lot?.id === 'mothership' && typeof lot.workId === 'string' && lot.workId.startsWith('mh4_');
-  const isUnconfirmedBirth = lot => unconfirmedBirths.has(lot);
+  const isUnconfirmedBirth = (planet,lot) => pendingByPlanet.get(planet)?.has(lot.workId) === true;
 
   function newBirthToken(universe) {
     const crypto = globalThis.crypto;
@@ -47,20 +46,30 @@
   }
 
   function markBirthPending(planet, lot) {
-    unconfirmedBirths.add(lot);
-    pendingByPlanet.add(planet);
+    const pending = pendingByPlanet.get(planet) || new Set();
+    pending.add(lot.workId);
+    pendingByPlanet.set(planet,pending);
   }
 
-  function birthsInCheckpoint(planet, queue) {
-    if (!pendingByPlanet.has(planet)) return [];
-    const births = queue.filter(isUnconfirmedBirth);
-    if (!births.length) pendingByPlanet.delete(planet);
-    return births;
+  function snapshotBirthQueue(planet) {
+    const pending = pendingByPlanet.get(planet);
+    if (!pending) return null;
+    const queue = (planet.shipyardQueue || []).map(lot => ({...lot}));
+    return {queue, lots: queue.filter(lot => pending.has(lot.workId))};
   }
 
-  function confirmBirth(planet, lots) {
-    for (const lot of lots) unconfirmedBirths.delete(lot);
-    if (!planet.shipyardQueue.some(isUnconfirmedBirth)) pendingByPlanet.delete(planet);
+  function confirmBirth(planet, written) {
+    const pending = pendingByPlanet.get(planet);
+    if (!pending) return;
+    const byId = new Map(written.map(lot => [lot.workId,lot]));
+    for (const lot of planet.shipyardQueue) {
+      const saved = byId.get(lot.workId);
+      // Un annullamento precedente può aver modificato l'ETA dopo tx.update.
+      if (saved && lot.id === saved.id && lot.total === saved.total && lot.remaining === saved.remaining &&
+          lot.unitDurationSec === saved.unitDurationSec && lot.nextUnitEndTime === saved.nextUnitEndTime &&
+          lot.endTime === saved.endTime) pending.delete(lot.workId);
+    }
+    if (!pending.size) pendingByPlanet.delete(planet);
   }
 
   // L'ordinale si ricava solo da quantità già persistite, mai da scadenza,
@@ -68,7 +77,7 @@
   function appendBornMothers(p, lot, count) {
     const {total,remaining,workId} = lot;
     const n = Number(p.fleet.mothership ?? 0);
-    if (!isBirthLot(lot) || !birthToken.test(workId) || isUnconfirmedBirth(lot) ||
+    if (!isBirthLot(lot) || !birthToken.test(workId) || isUnconfirmedBirth(p,lot) ||
         ![total,remaining,count,n,n+count].every(Number.isSafeInteger) ||
         n < 0 || count < 1 || remaining < count || total < remaining) {
       throw Error('Lotto Nave Madre privo di identità valida e confermata.');
@@ -251,5 +260,5 @@
         crystal:orbit.debris.crystal+ground.debris.crystal+Math.floor((extraDebris.crystal||0)*lostWithCarriers*.3)}
     };
   }
-  window.UniversumHangars = Object.freeze({ MAX_FIGHTERS, newBirthToken, isBirthLot, isUnconfirmedBirth, markBirthPending, birthsInCheckpoint, confirmBirth, appendBornMothers, normalizePlanet, applyInbox, changeLoad, select, take, restore, validateMission, verifyManifest, resolveIncursion });
+  window.UniversumHangars = Object.freeze({ MAX_FIGHTERS, newBirthToken, isBirthLot, isUnconfirmedBirth, markBirthPending, snapshotBirthQueue, confirmBirth, appendBornMothers, normalizePlanet, applyInbox, changeLoad, select, take, restore, validateMission, verifyManifest, resolveIncursion });
 })();

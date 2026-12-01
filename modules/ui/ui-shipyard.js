@@ -133,7 +133,7 @@
           UI.updateTopBarNumbers();
           UI.renderCurrentView();
           if (res.workId && planet.shipyardQueue.some(lot =>
-            lot.workId === res.workId && window.UniversumHangars.isUnconfirmedBirth(lot))) {
+            lot.workId === res.workId && window.UniversumHangars.isUnconfirmedBirth(planet,lot))) {
             UI.toast('Ordine Nave Madre in attesa di conferma dal server.', 'info');
             return;
           }

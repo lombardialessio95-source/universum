@@ -185,3 +185,61 @@ test('annullamento di un lotto online in attesa respinto fino a conferma',()=>{
   assert.equal(p.fleet.mothership,1);
   assert.deepEqual(plain(p.mothershipHangars),[{id:lot.workId+'_0',fighters:0}]);
 });
+
+test('R01: lotto legacy senza token e lotto nuovo scadono in ordine senza spostare le ETA',()=>{
+  const u=world(),p=u.planets[0];
+  u.serviceRevision=1;
+  p.fleet.mothership=1;
+  p.mothershipHangars=[{id:'storico',fighters:12}];
+  const legacyDue=1800000001000;
+  p.shipyardQueue.push({id:'mothership',remaining:1,total:1,unitDurationSec:1,nextUnitEndTime:legacyDue,endTime:legacyDue});
+  const lot=build(u,2), following=build(u);
+  const deadlines=[lot.nextUnitEndTime,lot.endTime,following.nextUnitEndTime,following.endTime];
+  advance(u,following.endTime);
+  assert.equal(p.fleet.mothership,2);
+  assert.deepEqual([lot.nextUnitEndTime,lot.endTime,following.nextUnitEndTime,following.endTime],deadlines);
+  assert.equal(lot.remaining,2);
+  assert.equal(following.remaining,1);
+  H.confirmBirth(p,H.snapshotBirthQueue(p).lots);
+  advance(u,following.endTime);
+  assert.equal(p.fleet.mothership,5);
+  assert.equal(p.shipyardQueue.length,0);
+  assert.deepEqual(plain(p.mothershipHangars),[{id:'storico',fighters:12},
+    {id:lot.workId+'_0',fighters:0},{id:lot.workId+'_1',fighters:0},{id:following.workId+'_0',fighters:0}]);
+});
+
+test('R01: prefisso riservato malformato, ID ricevuto non valido, ordinale e stock ai limiti',()=>{
+  const u=world(),p=u.planets[0],max=Number.MAX_SAFE_INTEGER;
+  const lot=build(u);
+  const correct=lot.workId;
+  lot.workId='mh4_uuid-non-valido';
+  const resources=plain(p.resources), due=lot.nextUnitEndTime;
+  assert.throws(()=>advance(u,due),/identità valida/);
+  assert.equal(p.fleet.mothership,undefined);
+  assert.equal(lot.remaining,1);
+  assert.deepEqual(plain(p.resources),resources);
+  assert.throws(()=>H.verifyManifest([{id:correct+'_0/errore',fighters:12}]),/Manifesto/);
+  assert.deepEqual(plain(H.verifyManifest([{id:'mh4_legacy_mother_0',fighters:12}])),
+    [{id:'mh4_legacy_mother_0',fighters:12}]);
+  lot.workId=correct;
+  lot.total=max;
+  advance(u,due);
+  assert.equal(p.mothershipHangars[0].id,correct+'_'+(max-1).toString(36));
+  const tooBig={...lot,remaining:1,total:max+1};
+  assert.throws(()=>H.appendBornMothers(p,tooBig,1),/identità valida/);
+  p.fleet.mothership=max;
+  assert.throws(()=>H.appendBornMothers(p,{...lot,total:1,remaining:1},1),/identità valida/);
+});
+
+test('R01: una ricevuta con manifesto moderno conserva ID e caccia, un duplicato viene rifiutato',()=>{
+  const u=world(),p=u.planets[0],lot=build(u);
+  advance(u,lot.endTime);
+  const id=p.mothershipHangars[0].id;
+  const other=u.planets[1];
+  other.fleet.mothership=1;
+  H.applyInbox(other,{hangarReturns:{volo:[{id,fighters:12}]}},0);
+  assert.deepEqual(plain(other.mothershipHangars),[{id,fighters:12}]);
+  other.fleet.mothership=2;
+  assert.throws(()=>H.applyInbox(other,{hangarReturns:{doppio:[{id,fighters:12}]}},1),/duplicato/);
+  assert.deepEqual(plain(other.mothershipHangars),[{id,fighters:12}]);
+});

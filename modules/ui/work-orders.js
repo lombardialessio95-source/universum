@@ -26,7 +26,7 @@
   }
   function change(u,p,workId,action,now=Date.now()) {
     if (action === 'cancel' && p.shipyardQueue?.some(lot =>
-        lot.workId === workId && window.UniversumHangars?.isUnconfirmedBirth(lot))) {
+        lot.workId === workId && window.UniversumHangars?.isUnconfirmedBirth(p,lot))) {
       throw Error('Attendi la conferma del lotto Nave Madre prima di annullarlo.');
     }
     const wasPending = S.ids.some(id=>p.services?.[id]?.queue?.some(j=>j.workId===workId));

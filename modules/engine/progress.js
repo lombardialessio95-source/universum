@@ -83,7 +83,7 @@
         const item = queue[0];
         if (!(nowTs >= item.nextUnitEndTime)) break;
         const motherBirth = planet && item.id === 'mothership' && hangars?.isBirthLot(item);
-        if (motherBirth && hangars.isUnconfirmedBirth(item)) break;
+        if (motherBirth && hangars.isUnconfirmedBirth(planet,item)) break;
         const step = item.unitDurationSec * 1000;
         const remaining = item.remaining;
         const owned = stock[item.id];

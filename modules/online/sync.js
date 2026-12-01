@@ -539,6 +539,7 @@
         for (const k of _INBOX_RES_KEYS) {
           res[k] = Math.max(0, Math.floor(Number(model.resources?.[k] || 0) + Number(inbox.resources?.[k] || 0)));
         }
+        const birthSnapshot = hangars?.snapshotBirthQueue?.(p);
         const payload = {
           name: p.name,
           planetName: p.name,
@@ -551,7 +552,7 @@
           ...(versioned ? {serviceRevision:expected+1} : {}),
           ...(sending && dispatch.ordinary ? {ordinaryDispatchId:dispatch.ref.id} : {}),
           buildQueue: p.buildQueue || [],
-          shipyardQueue: p.shipyardQueue || [],
+          shipyardQueue: birthSnapshot?.queue || p.shipyardQueue || [],
           defenseQueue: p.defenseQueue || [],
           localResearches: p.localResearches || {},
           localResearchQueue: p.localResearchQueue || null,
@@ -565,8 +566,7 @@
           H.normalizePlanet(check);
           payload.mothershipHangars=check.mothershipHangars;
         }
-        const pendingBirths = hangars?.birthsInCheckpoint?.(p,payload.shipyardQueue);
-        if (pendingBirths?.length) birthLotsWritten.push({planet:p,lots:pendingBirths});
+        if (birthSnapshot?.lots.length) birthLotsWritten.push({planet:p,lots:birthSnapshot.lots});
         if (checkCapacity) for (const id of services.ids) {
           const reserved = payload.shipyardQueue.reduce((n,lot)=>n+(lot.id===id ? lot.remaining : 0),0);
           totals[id] = (totals[id] || 0) + (payload.fleet[id] || 0) + reserved + (sending ? dispatch.doc.ships[id] || 0 : 0);
