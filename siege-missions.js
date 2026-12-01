@@ -156,13 +156,15 @@
 
       const specialistTransfer = window.UniversumServices?.transfer(universe,mission,targetCoords,fleetSelection);
       // 3. Validazione navi selezionate
+      const incursion = mission === 'incursion';
+      if (incursion && options.originType === 'galattica') throw Error('Incursione: partenza solo da un pianeta.');
       const ships = {};
       let totalShips = 0;
       let totalCargoCapacity = 0;
 
       for (const [sid, rawQty] of Object.entries(fleetSelection || {})) {
         const qty = Math.max(0, Math.floor(Number(rawQty) || 0));
-        if (qty <= 0 || (sid==='solarSatellite' && Galaxy.usesOrdinaryTravel?.(universe,fleetSelection,mission))) continue;
+        if (qty <= 0 || (sid==='solarSatellite' && (incursion || Galaxy.usesOrdinaryTravel?.(universe,fleetSelection,mission)))) continue;
         const dock = planet.bacinoSpaziale;
         const avail = sid === 'invictus' ? Number(dock?.invictusActive || 0)
           : sid === 'crepuscolo' ? Number(dock?.crepuscolo?.status === 'active')
@@ -184,6 +186,18 @@
       );
       if (SiegeMissions.sameCoords(planet.coords, targetCoords) && !(mission === 'attack' && orbitingAtOrigin)) {
         throw new Error('Le coordinate di destinazione coincidono con il pianeta di partenza.');
+      }
+
+      // Same admission checks as direct planetary launches. Selection normalizes
+      // its input, so use a temporary planet view until every guard has passed.
+      let incursionHangars = null;
+      if (incursion) {
+        const hangars = window.UniversumHangars;
+        incursionHangars = ships.mothership
+          ? hangars.select({ ...planet }, ships.mothership, options.carrierIds || null, true) : [];
+        hangars.validateMission(ships, incursionHangars);
+        const targetSlot = Galaxy.generateProceduralSlot(universe, targetCoords.g, targetCoords.s, targetCoords.p);
+        if (targetSlot.ownerType !== 'bot') throw new Error('Incursione consentita solo contro un pianeta nemico.');
       }
 
       // 4. Calcolo distanza e statistiche con Spinta Carburante (10%-100%) ed Esplorazione
@@ -239,7 +253,7 @@
           totalLoad + stats.fuelCost + jumpFuel > totalCargoCapacity) {
         throw new Error('Capacità di carico delle navi insufficiente per risorse + carburante.');
       }
-      const carrierHangars = ships.mothership ? window.UniversumHangars.select(planet,ships.mothership,options.carrierIds) : [];
+      const carrierHangars = incursion ? incursionHangars : ships.mothership ? window.UniversumHangars.select(planet,ships.mothership,options.carrierIds) : [];
       const ordinaryDepartureTime=stats.ordinary ? Date.now() : null;
       const extraFuel = blackHoleExtra + jumpFuel;
       const holdFuel = stats.holdFuelCost || 0;
