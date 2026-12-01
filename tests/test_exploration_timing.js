@@ -29,7 +29,7 @@ function uni(speed=1,expeditionTech=6){
       resources:{metal:1000000,crystal:1000000,deuterium:1000000}}]};
 }
 const travel=()=>({durationSec:3600,fuelCost:100,minSpeed:12500});
-const window={UniversumData:data,UniversumEngine:{getEffectiveSpeed:u=>u.speed},
+const window={UniversumData:data,UniversumEngine:{getEffectiveSpeed:u=>u.speed,getEffectiveMilitarySpeed:require('./helpers/game').E.getEffectiveMilitarySpeed},
   UniversumGalaxy:{getFleetSpeedAndFuel:travel,calculateDistance:()=>1000}};
 const ctx=vm.createContext({window,Date:FakeDate,console,Math});
 vm.runInContext(source('missions-core.js'),ctx,{filename:'missions-core.js'});

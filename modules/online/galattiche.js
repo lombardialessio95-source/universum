@@ -111,7 +111,8 @@
       attackerUid:uid,attackerName:u.emperor || 'Comandante',attackerTech:attackTech(u),
       defenderUid:dest.data()?.ownerUid || null,phase:'IN VIAGGIO',resolved:false,
       blackHole:Boolean(options.blackHole),expeditionHours:flight.exploreHours || 1,schemaVersion:window.__UniversumMPVariables.FLEET_SCHEMA_VERSION};
-    await G.syncPlayerState(u,{force:true,galLaunch:{ref,doc,state,key:doc.originGalatticaKey,expected,before}});
+    const committed=await G.syncPlayerState(u,{force:true,galLaunch:{ref,doc,state,key:doc.originGalatticaKey,expected,before}});
+    if (committed!==true) throw Error('Partenza dalla Galattica non confermata.');
     if (!u.fleetsInFlight.some(f=>f.id===doc.id)) u.fleetsInFlight.push(doc);
     return doc;
     } finally { release(); }

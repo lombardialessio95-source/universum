@@ -19,11 +19,11 @@
   }
 
 
-  // Only new ordinary planetary departures opt in. Existing callers, including
-  // returns, Galattiche, siege and Suprema, retain the historical helper.
+  // Explicit opt-in for new departures. Returns and existing missions use their stored timing.
   const ORDINARY_MIN_TRAVEL_SEC = 10;
   const ORDINARY_MISSIONS = new Set(['attack','transport','deploy','spy','colonize','recycle','destroyMoon','explore','expedition']);
   const EXCLUDED_SHIPS = new Set(['hephaestusForge','prometheusOracle']);
+  const GALATTICA_ORDINARY_MISSIONS = new Set(['attack','transport','spy','recycle','destroyMoon']);
   function usesOrdinaryTravel(universe, fleet, mission) {
     if (universe.creativeMode || !ORDINARY_MISSIONS.has(mission)) return false;
     const carrier = Number(fleet?.mothership)>0;
@@ -35,6 +35,16 @@
     if (carrier && !['select','verifyManifest','take'].every(k=>typeof window.UniversumHangars?.[k]==='function'))
       throw Error('Gestione manifesti Nave Madre non disponibile. Partenza annullata.');
     return true;
+  }
+  function usesGalatticaTravel(universe, fleet, mission) {
+    return GALATTICA_ORDINARY_MISSIONS.has(mission) &&
+      !fleet.invictus && !fleet.crepuscolo && !fleet.suprema &&
+      usesOrdinaryTravel(universe,fleet,mission);
+  }
+  function getGalatticaFlightStats(universe, fleet, origin, target, mission, speedPct) {
+    const dist = calculateDistance(origin,target);
+    const ordinary = usesGalatticaTravel(universe,fleet,mission);
+    return getFleetSpeedAndFuel(universe,fleet,dist,speedPct,{planetaryMission:ordinary ? mission : null});
   }
   function usesSpecialistTravel(universe, fleet, mission, route) {
     if (universe.creativeMode || !route || !['transport','deploy'].includes(mission) ||
@@ -225,7 +235,9 @@
     const route = isGalatticaOrigin ? null : {origin:originCoords,target:targetCoords};
     const specialistTravel = specialistTransfer && usesSpecialistTravel(universe,cleanFleet,mission,route);
     const carrierHome=isGalatticaOrigin ? {id:originG.id, fleet:shipSource, mothershipHangars:originG.mothershipHangars} : originP;
-    const carrierSelectionHome = specialistTravel && cleanFleet.mothership ? {...carrierHome} : carrierHome;
+    const stagedHangars = cleanFleet.mothership && (specialistTravel ||
+      (isGalatticaOrigin && usesGalatticaTravel(universe,cleanFleet,mission)));
+    const carrierSelectionHome = stagedHangars ? {...carrierHome} : carrierHome;
     const carrierHangars = cleanFleet.mothership
       ? hangars.select(carrierSelectionHome,cleanFleet.mothership,options.carrierIds || null,mission === 'incursion') : [];
     if (mission === 'incursion') {
@@ -255,9 +267,10 @@
       invictusJumpFuel = universe.creativeMode ? 0 : getInvictusJumpCost(originCoords, targetCoords, cleanFleet.invictus);
     }
 
-    const distance = calculateDistance(originCoords, targetCoords);
-    const fleetStats = getFleetSpeedAndFuel(universe, cleanFleet, distance, options.fuelPercent || 100,
-      {planetaryMission:isGalatticaOrigin ? null : mission,route});
+    const fleetStats = isGalatticaOrigin
+      ? getGalatticaFlightStats(universe,cleanFleet,originCoords,targetCoords,mission,options.fuelPercent || 100)
+      : getFleetSpeedAndFuel(universe,cleanFleet,calculateDistance(originCoords,targetCoords),
+          options.fuelPercent || 100,{planetaryMission:mission,route});
     const durationSec = fleetStats.durationSec;
     const MCore = window.UniversumMissionsCore;
     const ordinaryExploration = fleetStats.ordinary && (mission === 'explore' || mission === 'expedition');
@@ -282,7 +295,7 @@
     validateExpectedFlightQuote(fleetStats,holdDurationSec,holdFuel,options.expectedFlightStats,invictusJumpFuel);
     const ordinaryDepartureTime=fleetStats.ordinary ? Date.now() : null;
     if (fleetStats.ordinary) validateOrdinaryFlight(fleetStats,{metal:loadM,crystal:loadC,deuterium:loadD},blackHoleFee,holdDurationSec,ordinaryDepartureTime,holdFuel,invictusJumpFuel,
-      (cleanFleet.invictus || cleanFleet.crepuscolo) ? [originCoords,targetCoords] : null);
+      (isGalatticaOrigin || cleanFleet.invictus || cleanFleet.crepuscolo) ? [originCoords,targetCoords] : null);
 
     // Una specialista a stiva zero può partire scarica, pagando comunque il viaggio.
     if (specialistTransfer) window.UniversumServices.settlePlanet(universe,originP);
@@ -305,7 +318,7 @@
     }
 
     if (carrierHangars.length) {
-      if (specialistTravel) carrierHome.mothershipHangars=carrierSelectionHome.mothershipHangars;
+      if (stagedHangars) carrierHome.mothershipHangars=carrierSelectionHome.mothershipHangars;
       hangars.take(carrierHome,carrierHangars);
       if (isGalatticaOrigin) originG.mothershipHangars=carrierHome.mothershipHangars;
     }
@@ -358,6 +371,6 @@
     return missionObj;
   }
 
-  Object.assign(G, { calculateDistance, getFleetSpeedAndFuel, ordinaryFlightStats, usesSpecialistTravel, usesOrdinaryTravel, validateOrdinaryFlight, validateExpectedFlightQuote, findEmbargoAt, launchFleet });
+  Object.assign(G, { calculateDistance, getFleetSpeedAndFuel, getGalatticaFlightStats, ordinaryFlightStats, usesSpecialistTravel, usesOrdinaryTravel, validateOrdinaryFlight, validateExpectedFlightQuote, findEmbargoAt, launchFleet });
 
 })();

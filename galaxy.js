@@ -31,6 +31,7 @@ window.UniversumGalaxy = {
   simulateBattle: window.__UniversumGalaxyModules.simulateBattle,
   calculateDistance: window.__UniversumGalaxyModules.calculateDistance,
   getFleetSpeedAndFuel: window.__UniversumGalaxyModules.getFleetSpeedAndFuel,
+  getGalatticaFlightStats: window.__UniversumGalaxyModules.getGalatticaFlightStats,
   usesSpecialistTravel: window.__UniversumGalaxyModules.usesSpecialistTravel,
   usesOrdinaryTravel: window.__UniversumGalaxyModules.usesOrdinaryTravel,
   validateOrdinaryFlight: window.__UniversumGalaxyModules.validateOrdinaryFlight,
