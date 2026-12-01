@@ -424,6 +424,8 @@
     const outcome=dispatch?.ordinary ? dispatch.outcome : null;
     if (dispatch?.ordinary && !outcome) throw Error('Dispatch ordinario non autorizzato.');
     let terminalReceipt, debitProof;
+    const birthLotsWritten = [];
+    const hangars = window.UniversumHangars;
     const checkpointBlocked=()=>G.isOnlineSessionCurrent?.(universeObj)===false || G.ordinaryRecoveryEpoch?.(universeObj,user.uid)!==recoveryEpoch ||
       G.ordinaryCheckpointBlocked?.(universeObj,dispatch,user.uid);
     try { await db.runTransaction(async (tx) => {
@@ -432,6 +434,7 @@
       reconciled = [];
       lost = [];
       moonUpdates = [];
+      birthLotsWritten.length = 0;
       const entries = planets.map((p) => ({ p, ref: planetsCol.doc(coordsToKey(p.coords)) }));
       const snaps = await Promise.all(entries.map((e) => tx.get(e.ref)));
       const identitySnap=await tx.get(playerRef);
@@ -562,6 +565,8 @@
           H.normalizePlanet(check);
           payload.mothershipHangars=check.mothershipHangars;
         }
+        const pendingBirths = hangars?.birthsInCheckpoint?.(p,payload.shipyardQueue);
+        if (pendingBirths?.length) birthLotsWritten.push({planet:p,lots:pendingBirths});
         if (checkCapacity) for (const id of services.ids) {
           const reserved = payload.shipyardQueue.reduce((n,lot)=>n+(lot.id===id ? lot.remaining : 0),0);
           totals[id] = (totals[id] || 0) + (payload.fleet[id] || 0) + reserved + (sending ? dispatch.doc.ships[id] || 0 : 0);
@@ -618,6 +623,7 @@
     if (getAuth().currentUser?.uid!==user.uid || G.isOnlineSessionCurrent?.(universeObj)===false || G.ordinaryRecoveryEpoch?.(universeObj,user.uid)!==recoveryEpoch)
       throw Object.assign(Error('Stato del checkpoint non più attivo.'),{code:'ordinary-departure-pending'});
     if (versioned) universeObj.serviceRevision = expected+1;
+    for (const {planet,lots} of birthLotsWritten) hangars.confirmBirth(planet,lots);
     for (const write of galWrites) {
       universeObj.galatticaVersions ||= {};
       (universeObj.galatticaSignatures ||= {})[write.ref.id]=JSON.stringify(write.data.state);

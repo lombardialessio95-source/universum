@@ -129,8 +129,14 @@
         try {
           const res = Engine.buildUnits(uni, pIdx, uid, qty, isDef);
           await UI.persistUniverseState();
+          if (res.workId && UI.state.currentUniverse !== uni) return;
           UI.updateTopBarNumbers();
           UI.renderCurrentView();
+          if (res.workId && planet.shipyardQueue.some(lot =>
+            lot.workId === res.workId && window.UniversumHangars.isUnconfirmedBirth(lot))) {
+            UI.toast('Ordine Nave Madre in attesa di conferma dal server.', 'info');
+            return;
+          }
           UI.playSound(res.instant ? 'complete' : 'click');
           UI.toast(res.instant ? `${qty} unità pronte in orbita!` : `Produzione di ${qty} unità avviata.`, 'success');
         } catch (err) {

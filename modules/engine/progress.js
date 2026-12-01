@@ -70,6 +70,7 @@
   function advanceQueuesAtTimestamp(universe, nowTs, summary = null) {
     const Data = getData();
     const services = window.UniversumServices;
+    const hangars = window.UniversumHangars;
     for (const p of universe.planets || []) services?.settlePlanet(universe,p,nowTs);
     let queueCompleted = false;
 
@@ -81,6 +82,8 @@
       while (queue.length > 0) {
         const item = queue[0];
         if (!(nowTs >= item.nextUnitEndTime)) break;
+        const motherBirth = planet && item.id === 'mothership' && hangars?.isBirthLot(item);
+        if (motherBirth && hangars.isUnconfirmedBirth(item)) break;
         const step = item.unitDurationSec * 1000;
         const remaining = item.remaining;
         const owned = stock[item.id];
@@ -97,6 +100,7 @@
           Number.isSafeInteger(item.nextUnitEndTime + remaining * step);
         if (canAggregate) {
           const count = Math.min(remaining, 1 + Math.floor((nowTs - item.nextUnitEndTime) / step));
+          if (motherBirth) hangars.appendBornMothers(planet,item,count);
           stock[item.id] = (owned || 0) + count;
           item.remaining -= count;
           if (summary) summary.completedUnits[name] = (previousSummary || 0) + count;
@@ -109,6 +113,7 @@
         } else {
           // Compatibilita' rigorosa con queue legacy/non-intere: unita' per unita'.
           if (specialist) services.settle(universe, planet, item.id, item.nextUnitEndTime);
+          if (motherBirth) hangars.appendBornMothers(planet,item,1);
           stock[item.id] = (stock[item.id] || 0) + 1;
           if (specialist) {
             services.completed(universe, item.id, 1, item);

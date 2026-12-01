@@ -11,6 +11,92 @@
   const uniqueId = p => 'ms_' + planetKey(p) + '_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 12);
   const quantity = p => asInt(p?.fleet?.mothership);
 
+  const birthToken = /^mh4_[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
+  const unconfirmedBirths = new WeakSet();
+  const pendingByPlanet = new WeakSet();
+  const birthManifests = new WeakMap();
+  const isBirthLot = lot => lot?.id === 'mothership' && typeof lot.workId === 'string' && lot.workId.startsWith('mh4_');
+  const isUnconfirmedBirth = lot => unconfirmedBirths.has(lot);
+
+  function newBirthToken(universe) {
+    const crypto = globalThis.crypto;
+    let uuid;
+    if (typeof crypto?.randomUUID === 'function') {
+      uuid = crypto.randomUUID();
+    } else if (typeof crypto?.getRandomValues === 'function') {
+      const bytes = crypto.getRandomValues(new Uint8Array(16));
+      bytes[6] = (bytes[6] & 15) | 64;
+      bytes[8] = (bytes[8] & 63) | 128;
+      const hex = Array.from(bytes, b => b.toString(16).padStart(2, '0')).join('');
+      uuid = [hex.slice(0,8),hex.slice(8,12),hex.slice(12,16),hex.slice(16,20),hex.slice(20)].join('-');
+    }
+    const token = 'mh4_' + uuid;
+    if (!birthToken.test(token)) throw Error('Generatore sicuro per Navi Madre non disponibile.');
+    const matches = id => typeof id === 'string' && id.startsWith(token + '_');
+    const inManifest = manifest => manifest?.some(h => matches(h?.id));
+    const knownOnPlanet = p => p.shipyardQueue?.some(lot => isBirthLot(lot) && lot.workId === token)
+      || inManifest(p.mothershipHangars)
+      || Object.values(p.inbox?.hangarReturns || {}).some(inManifest)
+      || Object.values(p.inbox?.hangarLosses || {}).some(ids => ids.some(matches));
+    if (universe.planets?.some(knownOnPlanet)
+        || universe.galattiche?.some(g => inManifest(g.mothershipHangars))
+        || universe.fleetsInFlight?.some(f => inManifest(f.carrierHangars))) {
+      throw Error('Token Nave Madre già presente: ordine non creato.');
+    }
+    return token;
+  }
+
+  function markBirthPending(planet, lot) {
+    unconfirmedBirths.add(lot);
+    pendingByPlanet.add(planet);
+  }
+
+  function birthsInCheckpoint(planet, queue) {
+    if (!pendingByPlanet.has(planet)) return [];
+    const births = queue.filter(isUnconfirmedBirth);
+    if (!births.length) pendingByPlanet.delete(planet);
+    return births;
+  }
+
+  function confirmBirth(planet, lots) {
+    for (const lot of lots) unconfirmedBirths.delete(lot);
+    if (!planet.shipyardQueue.some(isUnconfirmedBirth)) pendingByPlanet.delete(planet);
+  }
+
+  // L'ordinale si ricava solo da quantità già persistite, mai da scadenza,
+  // stock, posizione del lotto o coordinate correnti.
+  function appendBornMothers(p, lot, count) {
+    const {total,remaining,workId} = lot;
+    const n = Number(p.fleet.mothership ?? 0);
+    if (!isBirthLot(lot) || !birthToken.test(workId) || isUnconfirmedBirth(lot) ||
+        ![total,remaining,count,n,n+count].every(Number.isSafeInteger) ||
+        n < 0 || count < 1 || remaining < count || total < remaining) {
+      throw Error('Lotto Nave Madre privo di identità valida e confermata.');
+    }
+    let index = birthManifests.get(p);
+    if (!index || index.manifest !== p.mothershipHangars || index.stock !== n) {
+      const current = Array.isArray(p.mothershipHangars) ? p.mothershipHangars : [];
+      if (current.length > n) throw Error('Più hangar che Navi Madre.');
+      // Valida gli hangar presenti senza attribuire identità allo stock legacy.
+      const manifest = normalizePlanet({fleet:{mothership:current.length},mothershipHangars:current});
+      index = {manifest,ids:new Set(manifest.map(h => h.id)),stock:n};
+    }
+    const start = total - remaining;
+    const births = [];
+    for (let i = 0; i < count; i++) {
+      const id = workId + '_' + (start+i).toString(36);
+      if (index.ids.has(id)) throw Error('Identità Nave Madre già presente: completamento bloccato.');
+      births.push({id,fighters:0});
+    }
+    for (const h of births) {
+      index.ids.add(h.id);
+      index.manifest.push(h);
+    }
+    index.stock = n+count;
+    birthManifests.set(p,index);
+    p.mothershipHangars = index.manifest;
+  }
+
   function normalizePlanet(p) {
     if (!p || !p.fleet) throw new Error('Pianeta o flotta non validi.');
     const n = quantity(p);
@@ -165,5 +251,5 @@
         crystal:orbit.debris.crystal+ground.debris.crystal+Math.floor((extraDebris.crystal||0)*lostWithCarriers*.3)}
     };
   }
-  window.UniversumHangars = Object.freeze({ MAX_FIGHTERS, normalizePlanet, applyInbox, changeLoad, select, take, restore, validateMission, verifyManifest, resolveIncursion });
+  window.UniversumHangars = Object.freeze({ MAX_FIGHTERS, newBirthToken, isBirthLot, isUnconfirmedBirth, markBirthPending, birthsInCheckpoint, confirmBirth, appendBornMothers, normalizePlanet, applyInbox, changeLoad, select, take, restore, validateMission, verifyManifest, resolveIncursion });
 })();

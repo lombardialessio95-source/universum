@@ -221,7 +221,18 @@
       }
     }
 
+    const mothers = !isDefense && unitId === 'mothership';
+    const hangars = window.UniversumHangars;
+    const online = Number.isSafeInteger(universe.serviceRevision);
+    const newMotherLot = () => {
+      if (!Number.isSafeInteger(qty) || qty < 1) throw Error('Quantità di Navi Madre non valida.');
+      return {id:unitId,workId:hangars.newBirthToken(universe),remaining:qty,total:qty};
+    };
     if (universe.creativeMode) {
+      if (mothers) {
+        if (online) throw Error('Produzione creativa non disponibile online.');
+        hangars.appendBornMothers(planet,newMotherLot(),qty);
+      }
       if (isDefense) {
         planet.defenses[unitId] = (planet.defenses[unitId] || 0) + qty;
       } else {
@@ -246,24 +257,27 @@
       throw new Error('Risorse insufficienti per avviare la produzione.');
     }
 
+    const birth = mothers ? newMotherLot() : null;
     deductResources(planet.resources, totalCost);
     const unitDurationSec = Engine.getSingleUnitTime(universe, planet, unitId, isDefense);
     const queue = isDefense ? planet.defenseQueue : planet.shipyardQueue;
     const now = Date.now();
     const startAfter = queue.length > 0 ? queue[queue.length - 1].endTime : now;
 
-    queue.push({
+    const lot = {
       id: unitId,
-      workId: window.UniversumServices?.uid() || 'lot-' + now + '-' + queue.length,
+      workId: birth?.workId ?? (window.UniversumServices?.uid() || 'lot-' + now + '-' + queue.length),
       ...(service ? {baseReservations:reservation.cheap} : {}),
       remaining: qty,
       total: qty,
       unitDurationSec,
       nextUnitEndTime: startAfter + unitDurationSec * 1000,
       endTime: startAfter + unitDurationSec * qty * 1000
-    });
+    };
+    if (birth && online) hangars.markBirthPending(planet,lot);
+    queue.push(lot);
 
-    return { instant: false, count: qty, totalDurationSec: unitDurationSec * qty };
+    return { instant: false, count: qty, totalDurationSec: unitDurationSec * qty, ...(birth && online ? {workId: lot.workId} : {}) };
   }
 
   // =========================================================
@@ -318,7 +332,10 @@
             }
           }
           while (p.shipyardQueue.length > 0) {
-            const sq = p.shipyardQueue.shift();
+            const sq = p.shipyardQueue[0];
+            const hangars = window.UniversumHangars;
+            if (hangars?.isBirthLot(sq)) hangars.appendBornMothers(p,sq,sq.remaining);
+            p.shipyardQueue.shift();
             if (window.UniversumServices?.ids.includes(sq.id)) window.UniversumServices.completed(universe,sq.id,sq.remaining,sq);
             p.fleet[sq.id] = (p.fleet[sq.id] || 0) + sq.remaining;
           }
