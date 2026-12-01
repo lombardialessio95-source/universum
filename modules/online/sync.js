@@ -165,6 +165,7 @@
       return;
     }
     const plans = new Map(planets.map(p=>[p,hangarPlan(p.inbox)]));
+    for (const p of planets) appliedEvents.set(p,{});
     u.planets = planets;
     u.lastSeen = player.serviceCheckpoint || Math.min(now,...planets.map(p=>Number(p.lastUpdated) || now));
     const between = [];
@@ -212,14 +213,17 @@
   }
   function pendingInbox(p,data) {
     const inbox = clone(data.inbox || {});
-    const applied = appliedEvents.get(p) || {};
+    const applied = appliedEvents.get(p);
+    const persistedEvents = inbox.serviceEvents || {};
+    if (applied && Object.keys(applied).some(key=>!Object.hasOwn(persistedEvents,key))) throw conflict();
+    if (!applied && Object.keys(persistedEvents).length) hangarPlan(inbox);
     const canonical = value => JSON.stringify(value,(_,v)=>v && typeof v === 'object' && !Array.isArray(v)
       ? Object.fromEntries(Object.keys(v).sort().map(k=>[k,v[k]])) : v);
-    for (const [key,original] of Object.entries(inbox.serviceEvents || {})) {
-      const {event,op} = applied[key] || {};
+    for (const [key,original] of Object.entries(persistedEvents)) {
+      const {event,op} = applied?.[key] || {};
       // Senza replay economico gli eventi di sola cronologia restano in
       // aggregato e vengono consumati insieme ai relativi manifesti.
-      if (!event && original.chronologyOnly && !Object.keys(applied).length) continue;
+      if (!applied && original.chronologyOnly) continue;
       if (!event || canonical(original)!==canonical(event)) throw conflict();
       if (op && op.kind !== 'stock') {
         const map = hangarMap(op.kind);
@@ -643,15 +647,7 @@
             legacyHangarsWritten.push({planet:p,beforeIds:savedHangars.map(h=>h.id),normalized:snapshot.mothershipHangars,
               count:snapshot.fleet.mothership});
           }
-          savedHangars = snapshot.mothershipHangars;
-          const lostIds=new Set(Object.values(inbox.hangarLosses || {}).flat());
-          const ids = new Set(savedHangars.map(h=>h.id));
-          for (const list of returns) for (const h of H.verifyManifest(list)) {
-            if (ids.has(h.id)) throw conflict();
-            ids.add(h.id);
-            savedHangars.push(h);
-          }
-          savedHangars=savedHangars.filter(h=>!lostIds.has(h.id));
+          savedHangars = H.mergeInboxManifest(snapshot.mothershipHangars,inbox);
         }
         for (const k of _INBOX_RES_KEYS) {
           res[k] = Math.max(0, Math.floor(Number(model.resources?.[k] || 0) + Number(inbox.resources?.[k] || 0)));

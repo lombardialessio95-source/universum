@@ -134,15 +134,22 @@
     const previous=oldCount == null ? quantity(p) : asInt(oldCount);
     const before={id:p.id,coords:p.coords,fleet:{mothership:previous},mothershipHangars:p.mothershipHangars || []};
     normalizePlanet(before);
-    const lost=new Set(Object.values(inbox?.hangarLosses || {}).flat());
-    const manifest=before.mothershipHangars;
-    const current=new Set(manifest.map(h=>h.id));
+    p.mothershipHangars=mergeInboxManifest(before.mothershipHangars,inbox);
+    return normalizePlanet(p);
+  }
+  function mergeInboxManifest(manifest, inbox) {
+    const merged = manifest.slice();
+    const current=new Set(merged.map(h=>h.id));
     for (const list of Object.values(inbox?.hangarReturns || {})) for (const h of verifyManifest(list)) {
       if (current.has(h.id)) throw Error('Hangar di rientro duplicato.');
-      current.add(h.id);manifest.push(h);
+      current.add(h.id);
+      merged.push(h);
     }
-    p.mothershipHangars=manifest.filter(h=>!lost.has(h.id));
-    return normalizePlanet(p);
+    const losses=Object.values(inbox?.hangarLosses || {}).flat();
+    const lost=new Set(losses);
+    if (lost.size!==losses.length || losses.some(id=>!current.has(id)))
+      throw Error('Perdite hangar incompatibili con i manifesti persistiti.');
+    return merged.filter(h=>!lost.has(h.id));
   }
   function changeLoad(p, id, amount) {
     if (!Number.isSafeInteger(amount) || !amount) throw new Error('Quantità di caccia non valida.');
@@ -260,5 +267,5 @@
         crystal:orbit.debris.crystal+ground.debris.crystal+Math.floor((extraDebris.crystal||0)*lostWithCarriers*.3)}
     };
   }
-  window.UniversumHangars = Object.freeze({ MAX_FIGHTERS, newBirthToken, isBirthLot, isUnconfirmedBirth, markBirthPending, snapshotBirthQueue, confirmBirth, appendBornMothers, normalizePlanet, applyInbox, changeLoad, select, take, restore, validateMission, verifyManifest, resolveIncursion });
+  window.UniversumHangars = Object.freeze({ MAX_FIGHTERS, newBirthToken, isBirthLot, isUnconfirmedBirth, markBirthPending, snapshotBirthQueue, confirmBirth, appendBornMothers, normalizePlanet, applyInbox, mergeInboxManifest, changeLoad, select, take, restore, validateMission, verifyManifest, resolveIncursion });
 })();
