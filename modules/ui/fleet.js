@@ -58,9 +58,10 @@
     let flightStats, flightError='';
     try {
       const path=st.isMultiplayerMode ? 'online' : Siege?.launchEnhancedFleet ? 'enhanced' : 'direct';
+      const route = {origin:planet.coords,target:st.fleetTarget};
       flightStats = MCore
-        ? MCore.getAdjustedFlightStats(uni, st.fleetSelection, dist, st.fleetFuelPercent, st.fleetExploreHours, st.fleetMission,path)
-        : Galaxy.getFleetSpeedAndFuel(uni, st.fleetSelection, dist,st.fleetFuelPercent,{planetaryMission:st.fleetMission});
+        ? MCore.getAdjustedFlightStats(uni, st.fleetSelection, dist, st.fleetFuelPercent, st.fleetExploreHours, st.fleetMission,path,route)
+        : Galaxy.getFleetSpeedAndFuel(uni, st.fleetSelection, dist,st.fleetFuelPercent,{planetaryMission:st.fleetMission,route});
     } catch (e) {flightError=e.message; flightStats={durationSec:0,fuelCost:0};}
 
     // Il carburante occupa spazio in Galaxy.launchFleet: riservarlo anche
@@ -83,9 +84,15 @@
         Galaxy.validateOrdinaryFlight(flightStats,{metal:0,crystal:0,deuterium:0},0,0,Date.now(),holdFuelCost,invictusJumpFuel,[planet.coords,st.fleetTarget]);
       } catch(e) { flightError=e.message; }
     }
-    if ((flightStats.ordinary || siegeFuelQuote) && fuelReserved>cargoCapacity) flightError='Capacità di carico insufficiente anche per il solo carburante.';
     const cargoLoaded = ['metal', 'crystal', 'deuterium'].reduce((n, key) =>
       n + Math.max(0, Math.floor(Number(st.fleetCargo[key]) || 0)), 0);
+    const specialistCargoInvalid = values => flightStats.specialistTravel && (
+      ['metal','crystal','deuterium'].reduce((n,k)=>n+Math.max(0,Math.floor(Number(values[k])||0)),0)>cargoUsable ||
+      ['metal','crystal','deuterium'].some(k=>Math.max(0,Math.floor(Number(values[k])||0))+
+        (k==='deuterium'?fuelReserved:0)>Number(planet.resources?.[k]||0)));
+    if ((flightStats.ordinary || siegeFuelQuote) && fuelReserved>cargoCapacity &&
+        !flightStats.emptySpecialist)
+      flightError='Capacità di carico insufficiente anche per il solo carburante.';
     const embargoHours = (st.fleetMission === 'embargo' && MCore)
       ? MCore.calculateEmbargoHours(st.fleetSelection, st.fleetCargo.deuterium)
       : 0;
@@ -269,7 +276,7 @@
             ${raidError?`<div class="text-danger">Requisiti mancanti: ${escapeHTML(raidError)}</div>`:''}
           </div>` : ''}
           ${flightError ? `<div class="text-danger">${escapeHTML(flightError)}</div>` : ''}
-          <button type="button" id="btn-launch-fleet" class="btn btn-green" style="width:100%;" ${flightError || usedSlots >= maxSlots || (st.fleetMission==='incursion' && raidError) ? 'disabled' : ''}>
+          <button type="button" id="btn-launch-fleet" class="btn btn-green" style="width:100%;" ${flightError || specialistCargoInvalid(st.fleetCargo) || usedSlots >= maxSlots || (st.fleetMission==='incursion' && raidError) ? 'disabled' : ''}>
             ${svgIcon('rocket')} ${usedSlots >= maxSlots ? `SLOT FLOTTA PIENI (${usedSlots}/${maxSlots})` : 'INVIA FLOTTA IN MISSIONE'}
           </button>
         </div>
@@ -326,6 +333,10 @@
       if (st.fleetMission === 'embargo' && MCore) {
         const hours = document.getElementById('flt-embargo-hours');
         if (hours) hours.textContent = `${MCore.calculateEmbargoHours(st.fleetSelection, current.deuterium)} ore`;
+      }
+      if (flightStats.specialistTravel) {
+        const button = document.getElementById('btn-launch-fleet');
+        if (button) button.disabled=Boolean(flightError || usedSlots>=maxSlots || specialistCargoInvalid(current));
       }
       const load = Object.values(current).reduce((a,b) => a + b, 0);
       const percent = cargoUsable ? Math.round(load / cargoUsable * 100) : 0;

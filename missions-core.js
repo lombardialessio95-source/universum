@@ -128,12 +128,13 @@
     },
 
     // Calcola velocità, durata e consumo carburante in base alla % potenza/carburante (10% - 100%)
-    getAdjustedFlightStats(universe, fleetSelection, distance, fuelPercent = 100, exploreHours = 1, mission = 'attack', path = 'enhanced') {
+    getAdjustedFlightStats(universe, fleetSelection, distance, fuelPercent = 100, exploreHours = 1, mission = 'attack', path = 'enhanced', route = null) {
       const Galaxy = window.UniversumGalaxy;
       const pct = Math.min(100, Math.max(10, Math.round(Number(fuelPercent) || 100)));
-      if (Galaxy.usesOrdinaryTravel?.(universe,fleetSelection,mission)) {
+      if (Galaxy.usesOrdinaryTravel?.(universe,fleetSelection,mission) ||
+          Galaxy.usesSpecialistTravel?.(universe,fleetSelection,mission,route)) {
         const selectedPct=Math.min(100,Math.max(10,Number(fuelPercent)||100));
-        const stats=Galaxy.getFleetSpeedAndFuel(universe,fleetSelection,distance,selectedPct,{planetaryMission:mission});
+        const stats=Galaxy.getFleetSpeedAndFuel(universe,fleetSelection,distance,selectedPct,{planetaryMission:mission,route});
         const exploration = mission==='explore' || mission==='expedition'
           ? MissionsCore.getOrdinaryExplorationStats(universe,stats,exploreHours)
           : {exploreHours:0,holdFuelCost:0,holdDurationSec:0};

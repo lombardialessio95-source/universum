@@ -155,6 +155,8 @@
       }
 
       const specialistTransfer = window.UniversumServices?.transfer(universe,mission,targetCoords,fleetSelection);
+      const route = options.originType === 'galattica' ? null : {origin:planet.coords,target:targetCoords};
+      const specialistTravel = specialistTransfer && Galaxy.usesSpecialistTravel(universe,fleetSelection,mission,route);
       // 3. Validazione navi selezionate
       const incursion = mission === 'incursion';
       if (incursion && options.originType === 'galattica') throw Error('Incursione: partenza solo da un pianeta.');
@@ -164,7 +166,7 @@
 
       for (const [sid, rawQty] of Object.entries(fleetSelection || {})) {
         const qty = Math.max(0, Math.floor(Number(rawQty) || 0));
-        if (qty <= 0 || (sid==='solarSatellite' && (incursion || Galaxy.usesOrdinaryTravel?.(universe,fleetSelection,mission)))) continue;
+        if (qty <= 0 || (sid==='solarSatellite' && (incursion || specialistTravel || Galaxy.usesOrdinaryTravel?.(universe,fleetSelection,mission)))) continue;
         const dock = planet.bacinoSpaziale;
         const avail = sid === 'invictus' ? Number(dock?.invictusActive || 0)
           : sid === 'crepuscolo' ? Number(dock?.crepuscolo?.status === 'active')
@@ -212,9 +214,9 @@
           : 0;
 
       const stats = MCore
-        ? MCore.getAdjustedFlightStats(universe, ships, dist, fuelPercent, exploreHours, mission)
-        : Galaxy.usesOrdinaryTravel?.(universe,ships,mission)
-          ? Galaxy.getFleetSpeedAndFuel(universe, ships, dist, fuelPercent,{planetaryMission:mission})
+        ? MCore.getAdjustedFlightStats(universe, ships, dist, fuelPercent, exploreHours, mission, 'enhanced', route)
+        : (specialistTravel || Galaxy.usesOrdinaryTravel?.(universe,ships,mission))
+          ? Galaxy.getFleetSpeedAndFuel(universe, ships, dist, fuelPercent,{planetaryMission:mission,route})
           : Galaxy.getFleetSpeedAndFuel(universe, ships, dist);
 
       if (ordinaryExploration) {
@@ -235,7 +237,7 @@
       const loadD = Math.max(0, Math.floor(Number(cargo.deuterium) || 0));
       const totalLoad = loadM + loadC + loadD;
 
-      if (specialistTransfer) window.UniversumServices.settlePlanet(universe,planet);
+      if (specialistTransfer && !specialistTravel) window.UniversumServices.settlePlanet(universe,planet);
       if (!stats.ordinary && totalLoad > (specialistTransfer ? Math.max(0,totalCargoCapacity-stats.fuelCost) : totalCargoCapacity)) {
         throw new Error(`CapacitÃ  stiva superata (${totalLoad.toLocaleString('it-IT')} / ${totalCargoCapacity.toLocaleString('it-IT')}).`);
       }
@@ -253,13 +255,16 @@
           totalLoad + stats.fuelCost + jumpFuel > totalCargoCapacity) {
         throw new Error('Capacità di carico delle navi insufficiente per risorse + carburante.');
       }
-      const carrierHangars = incursion ? incursionHangars : ships.mothership ? window.UniversumHangars.select(planet,ships.mothership,options.carrierIds) : [];
+      const carrierSelectionHome = specialistTravel && ships.mothership ? {...planet} : planet;
+      const carrierHangars = incursion ? incursionHangars : ships.mothership
+        ? window.UniversumHangars.select(carrierSelectionHome,ships.mothership,options.carrierIds) : [];
       const ordinaryDepartureTime=stats.ordinary ? Date.now() : null;
       const extraFuel = blackHoleExtra + jumpFuel;
       const holdFuel = stats.holdFuelCost || 0;
       if (stats.ordinary) Galaxy.validateOrdinaryFlight(stats,{metal:loadM,crystal:loadC,deuterium:loadD},blackHoleExtra,stats.holdDurationSec || 0,ordinaryDepartureTime,holdFuel,jumpFuel,
         (ships.invictus || ships.crepuscolo) ? [planet.coords,targetCoords] : null);
       const totalDeutNeeded = stats.fuelCost + loadD + extraFuel + holdFuel;
+      if (specialistTravel) window.UniversumServices.settlePlanet(universe,planet);
 
       if (!universe.creativeMode) {
         if ((planet.resources.metal || 0) < loadM ||
@@ -272,7 +277,10 @@
         planet.resources.deuterium -= totalDeutNeeded;
       }
 
-      if (carrierHangars.length) window.UniversumHangars.take(planet,carrierHangars);
+      if (carrierHangars.length) {
+        if (specialistTravel) planet.mothershipHangars=carrierSelectionHome.mothershipHangars;
+        window.UniversumHangars.take(planet,carrierHangars);
+      }
       // Scala le navi dal pianeta
       for (const [sid, qty] of Object.entries(ships)) {
         if (sid === 'invictus') planet.bacinoSpaziale.invictusActive -= qty;

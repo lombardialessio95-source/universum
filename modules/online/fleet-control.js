@@ -495,7 +495,8 @@
     let expeditionHours = Math.min(MCore?.getMaxExploreHours(universeObj) || 1,
       Math.max(1, Math.floor(Number(options.exploreHours || options.expeditionHours) || 1)));
     const dist = window.UniversumGalaxy.calculateDistance(planet.coords, targetCoords);
-    const flightStats = window.UniversumGalaxy.getFleetSpeedAndFuel(universeObj, cleanShips, dist, speedPct,{planetaryMission:mission});
+    const flightStats = window.UniversumGalaxy.getFleetSpeedAndFuel(universeObj, cleanShips, dist, speedPct,{planetaryMission:mission,
+      route:{origin:planet.coords,target:targetCoords}});
 
     const dockDispatch=Boolean(cleanShips.invictus || cleanShips.crepuscolo);
     let jumpFuel=0;
@@ -523,7 +524,7 @@
     }
 
     const specialist = window.UniversumServices?.transfer(universeObj,normalizedMission,targetCoords,cleanShips);
-    if (specialist) {
+    if (specialist && !flightStats.specialistTravel) {
       const capacity = Object.entries(cleanShips).reduce((n,[id,q])=>n + q*(window.UniversumData.SHIPS[id]?.cargo || 0),0);
       if (cargoM+cargoC+cargoD > Math.max(0,capacity-totalFuel)) throw Error('Capacità della stiva superata.');
     } else if (!flightStats.ordinary && !dockDispatch && !carrierHangars.length) {
@@ -536,6 +537,8 @@
     const targetKey = coordsToKey(targetCoords);
     if (specialist && originKey === targetKey) throw Error('Scegli una colonia di destinazione diversa.');
     const targetSnap = await uniRef.collection('planets').doc(targetKey).get();
+    if (specialist && (!targetSnap.exists || targetSnap.data().ownerUid!==user.uid || targetSnap.data().isNpc))
+      throw Error('Le specialiste possono viaggiare soltanto tra colonie proprie.');
     if (normalizedMission === 'incursion' && (!targetSnap.exists ||
         (!targetSnap.data().ownerUid && !targetSnap.data().isNpc) || targetSnap.data().ownerUid === user.uid)) {
       throw new Error('Incursione consentita solo su un pianeta nemico valido.');

@@ -63,12 +63,13 @@ async function runTests(fleetSource,syncSource,universesSource,galatticheSource)
       UniversumMissionsCore:{getMaxFleetSlots:()=>100,getMaxExploreHours:()=>4,getExplorationHoldDurationSec:(u,h)=>h*3600,buildExplorationTimeline:(now,d,h)=>({departureTime:now,zoneArrivalTime:now+d*1000,explorationEndTime:now+(d+h)*1000,arrivalTime:now+(d+h)*1000,returnTime:now+(2*d+h)*1000,travelDurationMs:d*1000,explorationHoldMs:h*1000,returnTravelDurationMs:d*1000})},
       UniversumServices:{ids,forge:ids[0],oracle:ids[1],transfer:(u,m,t,ships)=>ids.some(id=>ships[id]),settlePlanet:()=>{mode.settles++}},
       UniversumHangars:{select:p=>cp(p.mothershipHangars),take:(p,hs)=>{p.mothershipHangars=p.mothershipHangars.filter(h=>!hs.some(x=>x.id===h.id))},normalizePlanet:()=>{},validateMission:()=>{},verifyManifest:x=>x}};
+    W.UniversumHangars.mergeInboxManifest=require('./helpers/game').win.UniversumHangars.mergeInboxManifest;
     if (realCatalog) {
       W.__UniversumCatalog={}; W.__UniversumGalaxyModules={}; W.__UniversumEngineModules={};
       for (const file of ['modules/data/ships.js','modules/data/megastructures.js','data.js','modules/engine/timings.js','modules/galaxy/fleet-dispatch.js','modules/galaxy/megastructures.js'])
         new Function('window',fs.readFileSync(path.join(__dirname,'..',file),'utf8'))(W);
       W.UniversumEngine={...W.__UniversumEngineModules,normalizeResearchState:()=>{}};
-      for (const id of ['calculateDistance','getFleetSpeedAndFuel','getInvictusJumpCost','usesOrdinaryTravel','validateOrdinaryFlight','validateExpectedFlightQuote'])
+      for (const id of ['calculateDistance','getFleetSpeedAndFuel','getInvictusJumpCost','usesOrdinaryTravel','usesSpecialistTravel','validateOrdinaryFlight','validateExpectedFlightQuote'])
         W.UniversumGalaxy[id]=W.__UniversumGalaxyModules[id];
       new Function('window',fs.readFileSync(path.join(__dirname,'..','missions-core.js'),'utf8'))(W);
     }

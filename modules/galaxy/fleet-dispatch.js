@@ -36,6 +36,13 @@
       throw Error('Gestione manifesti Nave Madre non disponibile. Partenza annullata.');
     return true;
   }
+  function usesSpecialistTravel(universe, fleet, mission, route) {
+    if (universe.creativeMode || !route || !['transport','deploy'].includes(mission) ||
+        !(Number(fleet?.hephaestusForge)>0 || Number(fleet?.prometheusOracle)>0)) return false;
+    const same = (a,b) => ['g','s','p'].every(k=>Number(a?.[k])===Number(b?.[k]));
+    return !same(route.origin,route.target) && [route.origin,route.target].every(coords =>
+      universe.planets.some(p=>!p.isNpc && same(p.coords,coords)));
+  }
   function effectiveShipSpeed(universe, spec) {
     const driveLv = Number(universe.researches?.[spec.driveType] || 0);
     const bonus = spec.driveType === 'impulseDrive' ? 0.2 : spec.driveType === 'hyperspaceDrive' ? 0.3 : 0.1;
@@ -85,9 +92,13 @@
     if (![cargo.metal,cargo.crystal,cargo.deuterium,load,occupied,debit,extra,hold,holdFuel,jumpFuel,
       now+(2*stats.durationSec+hold)*1000].every(n=>Number.isSafeInteger(n)&&n>=0) || stats.durationSec<ORDINARY_MIN_TRAVEL_SEC)
       throw Error('Preventivo di viaggio non rappresentabile.');
-    if (occupied>stats.capacity) throw Error('Capacità di carico delle navi insufficiente per risorse + carburante.');
+    if (occupied>stats.capacity && !(stats.emptySpecialist && load===0)) throw Error('Capacità di carico delle navi insufficiente per risorse + carburante.');
   }
   function getFleetSpeedAndFuel(universe, fleet, distance, speedPct = 100, options = {}) {
+    if (usesSpecialistTravel(universe,fleet,options.planetaryMission,options.route)) {
+      const emptySpecialist = !['invictus','crepuscolo','mothership'].some(id=>Number(fleet?.[id])>0);
+      return {...ordinaryFlightStats(universe,fleet,distance,speedPct),specialistTravel:true,emptySpecialist};
+    }
     if (usesOrdinaryTravel(universe,fleet,options.planetaryMission))
       return ordinaryFlightStats(universe,fleet,distance,speedPct);
     // Legacy path: deliberately unchanged for all callers without opt-in.
@@ -211,9 +222,12 @@
     if (totalShips === 0) throw new Error('Seleziona almeno una nave per la missione.');
 
     if (mission === 'incursion' && isGalatticaOrigin) throw new Error('Incursione: partenza solo da un pianeta.');
+    const route = isGalatticaOrigin ? null : {origin:originCoords,target:targetCoords};
+    const specialistTravel = specialistTransfer && usesSpecialistTravel(universe,cleanFleet,mission,route);
     const carrierHome=isGalatticaOrigin ? {id:originG.id, fleet:shipSource, mothershipHangars:originG.mothershipHangars} : originP;
+    const carrierSelectionHome = specialistTravel && cleanFleet.mothership ? {...carrierHome} : carrierHome;
     const carrierHangars = cleanFleet.mothership
-      ? hangars.select(carrierHome,cleanFleet.mothership,options.carrierIds || null,mission === 'incursion') : [];
+      ? hangars.select(carrierSelectionHome,cleanFleet.mothership,options.carrierIds || null,mission === 'incursion') : [];
     if (mission === 'incursion') {
       hangars.validateMission(cleanFleet,carrierHangars);
       const targetSlot = G.generateProceduralSlot(universe,targetCoords.g,targetCoords.s,targetCoords.p);
@@ -243,7 +257,7 @@
 
     const distance = calculateDistance(originCoords, targetCoords);
     const fleetStats = getFleetSpeedAndFuel(universe, cleanFleet, distance, options.fuelPercent || 100,
-      {planetaryMission:isGalatticaOrigin ? null : mission});
+      {planetaryMission:isGalatticaOrigin ? null : mission,route});
     const durationSec = fleetStats.durationSec;
     const MCore = window.UniversumMissionsCore;
     const ordinaryExploration = fleetStats.ordinary && (mission === 'explore' || mission === 'expedition');
@@ -291,6 +305,7 @@
     }
 
     if (carrierHangars.length) {
+      if (specialistTravel) carrierHome.mothershipHangars=carrierSelectionHome.mothershipHangars;
       hangars.take(carrierHome,carrierHangars);
       if (isGalatticaOrigin) originG.mothershipHangars=carrierHome.mothershipHangars;
     }
@@ -343,6 +358,6 @@
     return missionObj;
   }
 
-  Object.assign(G, { calculateDistance, getFleetSpeedAndFuel, ordinaryFlightStats, usesOrdinaryTravel, validateOrdinaryFlight, validateExpectedFlightQuote, findEmbargoAt, launchFleet });
+  Object.assign(G, { calculateDistance, getFleetSpeedAndFuel, ordinaryFlightStats, usesSpecialistTravel, usesOrdinaryTravel, validateOrdinaryFlight, validateExpectedFlightQuote, findEmbargoAt, launchFleet });
 
 })();
