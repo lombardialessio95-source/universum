@@ -1,0 +1,107 @@
+name: H-ID-I01-R02-V isolated authenticated identity SDK gate
+on:
+  push:
+    branches: ['diagnostic/H-ID-I01-R02-V-c14296e']
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Recover exact approved candidate and verify identities
+        shell: bash
+        run: |
+          set -euo pipefail
+          export TZ=UTC
+          mkdir -p "$RUNNER_TEMP/hidv-logs" "$RUNNER_TEMP/hidv-demo"
+          exec > >(tee "$RUNNER_TEMP/hidv-logs/identity.log") 2>&1
+          cp .hid-i01r02v/checkpoint.bundle "$RUNNER_TEMP/hidv.bundle"
+          cp .hid-i01r02v/smoke.js "$RUNNER_TEMP/hidv-smoke.js"
+          echo "620655f4832646d8ab10aa4aaf2e97ae5a66bd4403b49fe06996bc5c1854572f  $RUNNER_TEMP/hidv.bundle" | sha256sum -c
+          echo "db9810a9050753c7d51f8a1e44e250d60e74abd75f22d56b5267e05b99e0689f  $RUNNER_TEMP/hidv-smoke.js" | sha256sum -c
+          test "$(git hash-object "$RUNNER_TEMP/hidv-smoke.js")" = 37ab54132f2b9e0c872fd6f75deb4b7fd49c6f28
+          git bundle verify "$RUNNER_TEMP/hidv.bundle"
+          git fetch "$RUNNER_TEMP/hidv.bundle" refs/heads/candidate/H-ID-I01-R02:refs/heads/hidv-local-candidate
+          git worktree add --detach "$RUNNER_TEMP/hidv-game" c14296e4ea69ce039081a5aff4b1c1a1b7099506
+          cd "$RUNNER_TEMP/hidv-game"
+          git rev-parse HEAD HEAD^{tree} HEAD^ HEAD^^^
+          test "$(git rev-parse HEAD)" = c14296e4ea69ce039081a5aff4b1c1a1b7099506
+          test "$(git rev-parse HEAD^{tree})" = 3e7cec26c737f5832fa3dc9c793e47aafaaca9d4
+          test "$(git rev-parse HEAD^)" = 75ed0da37c302ab8dd91e461c1f3a13705da7931
+          test "$(git rev-parse HEAD^^^)" = eb0aa5b333183b271387209155af98e52bf454fa
+          test "$(git hash-object firestore.rules)" = 1285ecbee7b2e9e6cb415c521367f3b72282481f
+          git diff --exit-code HEAD^ HEAD -- firestore.rules modules/data modules/online/combat-resolver.js modules/online/universes.js modules/online/fleet-control.js
+          git fsck --full
+          cp firestore.rules "$RUNNER_TEMP/hidv-demo/firestore.rules"
+          echo "788adc753f94db55b92a82ecda10484a66c1d07041bea2aaf2f6113174c9eab2  $RUNNER_TEMP/hidv-demo/firestore.rules" | sha256sum -c
+          git archive --format=zip -o "$RUNNER_TEMP/hidv-candidate.zip" HEAD
+          echo "369dae1c9f1848aad40da1bc48c7e0be1bbdd7012ea2a97124ee2efd96d4d646  $RUNNER_TEMP/hidv-candidate.zip" | sha256sum -c
+          git archive --format=zip -o "$RUNNER_TEMP/hidv-parent.zip" HEAD^
+          echo "f96d8115ec65f4d79692b7defc998fba5b19be2bb742c14941b1041b9484580f  $RUNNER_TEMP/hidv-parent.zip" | sha256sum -c
+          git archive --format=zip -o "$RUNNER_TEMP/hidv-i01c.zip" HEAD^^^
+          echo "66266ec96723a15737a4b6e020a9bc9af42957a55e4b9e34f6a1a6113bfe1c9c  $RUNNER_TEMP/hidv-i01c.zip" | sha256sum -c
+          python3 tools/build_release.py
+          git diff --exit-code HEAD
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Prepare pinned demo dependencies
+        shell: bash
+        run: |
+          set -euo pipefail
+          deps="$RUNNER_TEMP/hidv-deps"
+          npm install --prefix "$deps" --no-audit --no-fund firebase-tools@13.35.1 firebase@10.12.2
+          "$deps/node_modules/.bin/firebase" setup:emulators:firestore
+          sha256sum "$HOME/.cache/firebase/emulators/cloud-firestore-emulator-v1.19.8.jar" | tee "$RUNNER_TEMP/hidv-logs/emulator-sha256.txt"
+          echo "9d43599ed6151199e8d604dc87fac51218e49e5f3a48519b1ae560bbe5e3382d  $HOME/.cache/firebase/emulators/cloud-firestore-emulator-v1.19.8.jar" | sha256sum -c
+          echo "NODE_PATH=$deps/node_modules" >> "$GITHUB_ENV"
+          node --check "$RUNNER_TEMP/hidv-smoke.js"
+      - name: Single isolated authenticated SDK session
+        shell: bash
+        run: |
+          set -euo pipefail
+          logs="$RUNNER_TEMP/hidv-logs"
+          cd "$RUNNER_TEMP/hidv-demo"
+          printf '%s\n' '{"firestore":{"rules":"firestore.rules"},"emulators":{"firestore":{"host":"127.0.0.1","port":8080},"auth":{"host":"127.0.0.1","port":9099},"ui":{"enabled":false},"singleProjectMode":true}}' > firebase.json
+          cat > run-case.sh <<'SH'
+          #!/usr/bin/env bash
+          set -euo pipefail
+          logs="$RUNNER_TEMP/hidv-logs"
+          trap 'curl -fsS --max-time 30 http://127.0.0.1:8080/emulator/v1/projects/demo-universum-h-id-i01-r02-v:ruleCoverage -o "$logs/coverage.json" || true' EXIT
+          AT05_ROOT="$RUNNER_TEMP/hidv-game" timeout 600s node "$RUNNER_TEMP/hidv-smoke.js" 2>&1 | tee "$logs/smoke.log"
+          SH
+          set +e
+          GCLOUD_PROJECT=demo-universum-h-id-i01-r02-v GOOGLE_CLOUD_PROJECT=demo-universum-h-id-i01-r02-v "$RUNNER_TEMP/hidv-deps/node_modules/.bin/firebase" emulators:exec --project demo-universum-h-id-i01-r02-v --only firestore,auth --config firebase.json "bash run-case.sh" 2>&1 | tee "$logs/emulator.log"
+          code=${PIPESTATUS[0]}
+          set -e
+          if [ -f firestore-debug.log ]; then cp firestore-debug.log "$logs/firestore-debug.log"; fi
+          grep -Ein 'maximum of 1000|evaluation.*limit|exceed(ed|s)?.*expression|too many.*(get|access)' "$logs"/*.log > "$logs/budget-suspicions.txt" || true
+          echo "SDK gate exit=$code" | tee "$logs/results.txt"
+          git -C "$RUNNER_TEMP/hidv-game" diff --exit-code HEAD
+          test "$code" -eq 0
+          test ! -s "$logs/budget-suspicions.txt"
+          grep -Fq 'BIRTH_WHILE_IN_FLIGHT' "$logs/smoke.log"
+          grep -Fq 'RETURN_REPLAY_OK' "$logs/smoke.log"
+          grep -Fq 'LEGACY_NEW_OK' "$logs/smoke.log"
+          grep -Fq 'LOST_ORDER_CAS_OK' "$logs/smoke.log"
+          test "$(grep -c '^ETA_SNAPSHOT_OK ' "$logs/smoke.log")" -eq 2
+          grep -Fq 'SESSION_FENCE_OK' "$logs/smoke.log"
+          grep -Fq 'AT05_BIRTH_RECOVERY_OK' "$logs/smoke.log"
+          grep -Fq 'R02_ACK_MERGE_OK' "$logs/smoke.log"
+          grep -Fq 'R02_POSTCOMMIT_RECOVERY_OK' "$logs/smoke.log"
+          grep -Fq 'R02_AT05_LEGACY_OK' "$logs/smoke.log"
+          grep -Fq '{"total":10,"pass":10,"fail":0,"originalPass":7,"extraPass":3}' "$logs/smoke.log"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: H-ID-I01-R02-V-diagnostic-logs
+          path: ${{ runner.temp }}/hidv-logs/
