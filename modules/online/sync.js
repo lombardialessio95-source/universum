@@ -389,6 +389,26 @@
     for (const [k,n] of Object.entries(dispatch.debit)) p.resources[k] = Math.max(0,p.resources[k]-n);
     if (!dispatch.ordinary) window.UniversumServices?.settlePlanet(u,p,now);
   }
+  // Riprende gli ID assegnati nel tentativo confermato, senza normalizzare
+  // una seconda volta né scartare nascite o carichi avvenuti durante il commit.
+  function mergeConfirmedLegacyHangars({planet,beforeIds,normalized,count}, hangars) {
+    const current = planet.mothershipHangars || [];
+    const stock = Number(planet.fleet?.mothership || 0);
+    if (!Array.isArray(current) || !Number.isSafeInteger(stock) || stock < count) throw conflict();
+    let live;
+    try { live = current.length ? hangars.verifyManifest(current) : []; }
+    catch (_) { throw conflict(); }
+    const byId = new Map(live.map(h => [h.id,h]));
+    if (beforeIds.some(id => !byId.has(id))) throw conflict();
+    const merged = normalized.map(h => {
+      const live = byId.get(h.id);
+      byId.delete(h.id);
+      return live || h;
+    });
+    if (byId.size > stock-count || merged.length+byId.size > stock) throw conflict();
+    return merged.concat([...byId.values()]);
+  }
+
   async function saveCheckpoint(universeObj, { force = false, dispatch = null, galLaunch = null, recoveryEpoch } = {}) {
     const auth = getAuth();
     const db = getDB();
@@ -425,6 +445,7 @@
     if (dispatch?.ordinary && !outcome) throw Error('Dispatch ordinario non autorizzato.');
     let terminalReceipt, debitProof;
     const birthLotsWritten = [];
+    const legacyHangarsWritten = [];
     const hangars = window.UniversumHangars;
     const checkpointBlocked=()=>G.isOnlineSessionCurrent?.(universeObj)===false || G.ordinaryRecoveryEpoch?.(universeObj,user.uid)!==recoveryEpoch ||
       G.ordinaryCheckpointBlocked?.(universeObj,dispatch,user.uid);
@@ -435,6 +456,7 @@
       lost = [];
       moonUpdates = [];
       birthLotsWritten.length = 0;
+      legacyHangarsWritten.length = 0;
       const entries = planets.map((p) => ({ p, ref: planetsCol.doc(coordsToKey(p.coords)) }));
       const snaps = await Promise.all(entries.map((e) => tx.get(e.ref)));
       const identitySnap=await tx.get(playerRef);
@@ -510,6 +532,17 @@
         const sending = dispatch && e.ref.id === dispatch.doc.originKey;
         const dockPlanet=dockState?.planets.find(item=>item.id===p.id);
         const model = sending ? clone(dockPlanet || p) : dockPlanet || p;
+        const H = window.UniversumHangars;
+        let legacyStaged = false;
+        // Se H.take normalizzerebbe la copia della partenza, conserva gli
+        // stessi ID anche per il successivo addebito sul modello locale.
+        if (sending && dispatch.carrierHangars?.length && H &&
+            (model.mothershipHangars?.length || 0) < Number(model.fleet?.mothership || 0)) {
+          const before = model.mothershipHangars || [];
+          const normalized = H.normalizePlanet(model);
+          legacyHangarsWritten.push({planet:p,beforeIds:before.map(h=>h.id),normalized,count:Number(model.fleet.mothership)});
+          legacyStaged = true;
+        }
         if (sending) {
           if (dispatch.ordinary) debitProof={
             shipsBefore:Object.fromEntries(Object.keys(dispatch.doc.ships).map(id=>[id,Math.floor(Number(model.fleet[id]||0)+Number(inbox.fleet?.[id]||0))])),
@@ -520,12 +553,15 @@
             planets:universeObj.planets.map(home=>home===p ? model : home)};
         }
         const res = Object.assign({}, model.resources);
-        const H = window.UniversumHangars;
         let savedHangars = Array.isArray(model.mothershipHangars) ? model.mothershipHangars.slice() : [];
         const returns = Object.values(inbox.hangarReturns || {});
         if (H && (Number(model.fleet?.mothership || 0) || savedHangars.length || returns.length)) {
           const snapshot = {id:p.id,coords:p.coords,fleet:{mothership:Number(model.fleet?.mothership || 0)},mothershipHangars:savedHangars};
           H.normalizePlanet(snapshot);
+          if (!legacyStaged && snapshot.mothershipHangars.length > savedHangars.length) {
+            legacyHangarsWritten.push({planet:p,beforeIds:savedHangars.map(h=>h.id),normalized:snapshot.mothershipHangars,
+              count:snapshot.fleet.mothership});
+          }
           savedHangars = snapshot.mothershipHangars;
           const lostIds=new Set(Object.values(inbox.hangarLosses || {}).flat());
           savedHangars=savedHangars.filter(h=>!lostIds.has(h.id));
@@ -622,6 +658,11 @@
     if (outcome) outcome.receipt=terminalReceipt;
     if (getAuth().currentUser?.uid!==user.uid || G.isOnlineSessionCurrent?.(universeObj)===false || G.ordinaryRecoveryEpoch?.(universeObj,user.uid)!==recoveryEpoch)
       throw Object.assign(Error('Stato del checkpoint non più attivo.'),{code:'ordinary-departure-pending'});
+    const legacyUpdates = legacyHangarsWritten.map(saved => {
+      if (!universeObj.planets.includes(saved.planet)) throw conflict();
+      return {planet:saved.planet, manifest:mergeConfirmedLegacyHangars(saved,hangars)};
+    });
+    for (const {planet,manifest} of legacyUpdates) planet.mothershipHangars = manifest;
     if (versioned) universeObj.serviceRevision = expected+1;
     for (const {planet,lots} of birthLotsWritten) hangars.confirmBirth(planet,lots);
     for (const write of galWrites) {
