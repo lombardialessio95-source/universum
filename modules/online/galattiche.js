@@ -175,7 +175,7 @@
     const manifest=fleet.carrierHangars || [];
     if (manifest.length) window.UniversumHangars.verifyManifest(manifest,fleet.ships.mothership || 0);
     if (dest) {
-      G._inboxCredit(tx,dest.ref,{resources:fleet.cargo,fleet:fleet.ships},dest.data().inbox?.serviceEvents);
+      G._inboxCredit(tx,dest.ref,{resources:fleet.cargo,fleet:fleet.ships},dest.data().inbox?.serviceEvents,fleet.ships?.mothership ? {kind:manifest.length ? 'return' : 'stock',id:ref.id} : null);
       if (manifest.length) tx.update(dest.ref,{['inbox.hangarReturns.'+ref.id]:manifest});
     } else {
       const state=doc.state;

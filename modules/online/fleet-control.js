@@ -831,9 +831,10 @@
         if (!homeSnap.exists || homeSnap.data().ownerUid !== fresh.attackerUid) {
           throw Error('Colonia di rientro non disponibile.');
         }
-        const previous = window.UniversumServices?.ids.some(id=>fresh.ships?.[id])
+        const previous = fresh.ships?.mothership || window.UniversumServices?.ids.some(id=>fresh.ships?.[id])
           ? homeSnap.data().inbox?.serviceEvents : undefined;
-        _inboxCredit(tx, creditRef, {resources:fresh.cargo || {},fleet:fresh.ships || {}},previous);
+        _inboxCredit(tx, creditRef, {resources:fresh.cargo || {},fleet:fresh.ships || {}},previous,
+          fresh.ships?.mothership ? {kind:'stock',id:fleetRef.id} : null);
         tx.update(fleetRef, {
           status: 'completed', phase: 'COMPLETATA', resolved: true,
           completedAt: now, repaired: true, repairReason: String(reason || 'orphan')

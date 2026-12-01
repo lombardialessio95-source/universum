@@ -135,13 +135,13 @@
     const before={id:p.id,coords:p.coords,fleet:{mothership:previous},mothershipHangars:p.mothershipHangars || []};
     normalizePlanet(before);
     const lost=new Set(Object.values(inbox?.hangarLosses || {}).flat());
-    let manifest=before.mothershipHangars.filter(h=>!lost.has(h.id));
+    const manifest=before.mothershipHangars;
     const current=new Set(manifest.map(h=>h.id));
     for (const list of Object.values(inbox?.hangarReturns || {})) for (const h of verifyManifest(list)) {
       if (current.has(h.id)) throw Error('Hangar di rientro duplicato.');
       current.add(h.id);manifest.push(h);
     }
-    p.mothershipHangars=manifest;
+    p.mothershipHangars=manifest.filter(h=>!lost.has(h.id));
     return normalizePlanet(p);
   }
   function changeLoad(p, id, amount) {

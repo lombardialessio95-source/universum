@@ -195,7 +195,7 @@
 
           let creditEvents;
           if (fleet.status === 'returning' || fleet.mission === 'recall') {
-            if (fleet.ships?.invictus || fleet.ships?.crepuscolo || fleet.carrierHangars?.length || window.UniversumServices?.ids.some(id=>fleet.ships?.[id])) {
+            if (fleet.ships?.invictus || fleet.ships?.crepuscolo || fleet.carrierHangars?.length || fleet.ships?.mothership || window.UniversumServices?.ids.some(id=>fleet.ships?.[id])) {
               const receiving = creditRef && (await tx.get(creditRef)).data();
               if (receiving?.ownerUid !== fleet.attackerUid) throw Error('Colonia di rientro non disponibile.');
               creditEvents = receiving.inbox?.serviceEvents;
@@ -278,6 +278,7 @@
             targetPlanet.resources.metal += returnCargo.metal;
             targetPlanet.resources.crystal += returnCargo.crystal;
             targetPlanet.resources.deuterium += returnCargo.deuterium;
+            const hasHangars = returnHangars.length > 0;
             // Le Navi Madre schierate mantengono i propri hangar come un evento
             // di accredito atomico, evitando che il checkpoint successivo li ricrei vuoti.
             if (returnHangars.length) {
@@ -289,7 +290,7 @@
             returnShips = special;
             returnCargo = { metal: 0, crystal: 0, deuterium: 0 };
             completeNow = !Object.keys(special).length;
-            _writePlanetResult(tx, targetPlanetRef, targetBefore, targetPlanet, fDoc.id);
+            _writePlanetResult(tx, targetPlanetRef, targetBefore, targetPlanet, fDoc.id,hasHangars);
             reportTitle = `Schieramento Completato su ${targetPlanet.name}`;
             reportBody = completeNow ? 'La flotta si è unita alla guarnigione locale.' : 'Carico e unità ordinarie consegnati. Le speciali rientrano al Bacino.';
           } else if (fleet.mission === 'colonize') {
@@ -637,7 +638,7 @@
             _inboxCredit(tx, creditRef, {
               resources: delivery,
               fleet: returnShips
-            },creditEvents);
+            },creditEvents,returnShips.mothership ? {kind:returnHangars.length ? 'return' : 'stock',id:fDoc.id} : null);
           }
 
           if (persistentStatus) {

@@ -87,36 +87,101 @@
   const clone = value => JSON.parse(JSON.stringify(value));
   const appliedEvents = new WeakMap();
   const checkpoints = new WeakMap();
-  function recordServiceEvent(upd, before, fleet, resources = {}, defenses = {}, previous = {}) {
+  function recordServiceEvent(upd, before, fleet, resources = {}, defenses = {}, previous = {}, hangarOp = null) {
     const services = window.UniversumServices;
-    if (!services?.ids.some(id=>before?.[id] || fleet[id])) return;
+    const economic = services?.ids.some(id=>before?.[id] || fleet[id]);
+    if (!economic && !fleet.mothership) return;
     if (![fleet,resources,defenses].some(map=>Object.values(map).some(Number))) return;
-    const events = Object.values(previous || {});
-    const at = Math.max(Date.now(),...events.map(e=>e.at));
-    const order = 1+events.reduce((n,e)=>Math.max(n,e.order || 0),0);
-    upd['inbox.serviceEvents.' + services.uid()] = {at,order,fleet,resources,defenses};
+    let at = Date.now(), order = 0;
+    for (const event of Object.values(previous || {})) {
+      at = Math.max(at,event.at);
+      order = Math.max(order,event.order || 0);
+    }
+    const ordinal = order+1;
+    const key = hangarOp ? 'hs_' + hangarOp.kind + '_' + hangarOp.id : services.uid();
+    if (previous?.[key]) throw conflict();
+    const event = economic ? {at,order:ordinal,fleet,resources,defenses}
+      : {at,order:ordinal,fleet:{mothership:fleet.mothership},chronologyOnly:true};
+    if (fleet.mothership) event.hangarOp = hangarOp || {kind:'stock'};
+    upd['inbox.serviceEvents.' + key] = event;
+  }
+
+  const hangarMap = kind => kind === 'return' ? 'hangarReturns' : 'hangarLosses';
+  function hangarPlan(inbox) {
+    const events = Object.entries(inbox?.serviceEvents || {});
+    const claimed = {hangarReturns:new Set(),hangarLosses:new Set()};
+    const plan = new Map();
+    function attach(key, op, delta) {
+      if (!op) return;
+      if (op.kind === 'stock') { plan.set(key,{kind:'stock'}); return; }
+      if (op.kind !== (delta > 0 ? 'return' : 'loss') || !delta) throw conflict();
+      const map = hangarMap(op.kind), items = inbox[map]?.[op.id];
+      if (!Array.isArray(items) || items.length !== Math.abs(delta) || claimed[map].has(op.id)) throw conflict();
+      claimed[map].add(op.id);
+      plan.set(key,{kind:op.kind,id:op.id,items});
+    }
+    for (const [key,event] of events) if (event.hangarOp) attach(key,event.hangarOp,event.fleet?.mothership);
+    // Non inferire movimenti con manifesto quando il saldo in inbox
+    // mostra anche variazioni Madre non registrate nella cronologia.
+    const legacy = events.filter(([,event])=>!event.hangarOp && event.fleet?.mothership);
+    const ledgerDelta = events.reduce((n,[,event])=>n+Number(event.fleet?.mothership || 0),0);
+    for (const [key,event] of legacy) {
+      const delta = event.fleet.mothership;
+      const kind = delta > 0 ? 'return' : 'loss', map = hangarMap(kind);
+      const candidates = Object.entries(inbox?.[map] || {}).filter(([id])=>!claimed[map].has(id));
+      if (!candidates.length) continue;
+      const compatible = candidates.filter(([,items])=>items.length===Math.abs(delta));
+      if (ledgerDelta!==Number(inbox.fleet?.mothership || 0) || compatible.length!==1 ||
+          legacy.filter(([,other])=>other.fleet.mothership===delta).length!==1) throw conflict();
+      attach(key,{kind,id:compatible[0][0]},delta);
+    }
+    return plan;
+  }
+
+  function applyServiceEvent(u, p, key, event, op, at, services) {
+    const previous = Number(p.fleet?.mothership || 0);
+    if (op?.kind==='loss') {
+      // Un riferimento assente non è una seconda perdita da applicare:
+      // può indicare una ricevuta storica senza ordine o un ID ambiguo.
+      const ids = new Set(window.UniversumHangars.normalizePlanet(p).map(h=>h.id));
+      if (new Set(op.items).size!==op.items.length || op.items.some(id=>!ids.has(id))) throw conflict();
+    }
+    for (const part of ['fleet','defenses']) p[part] = _applyUnitDelta(p[part],event[part]);
+    if (op && op.kind !== 'stock') {
+      window.UniversumHangars.applyInbox(p,{[hangarMap(op.kind)]:{[op.id]:op.items}},previous);
+    }
+    for (const [k,n] of Object.entries(event.resources || {})) p.resources[k] = Math.max(0,(p.resources[k] || 0)+n);
+    if (!event.chronologyOnly) services.settlePlanet(u,p,at);
+    const applied = appliedEvents.get(p) || {};
+    applied[key] = {event,op};
+    appliedEvents.set(p,applied);
   }
   function restoreServices(u, planets, player, now = Date.now(), {serverRecovery=false} = {}) {
     const engine = window.UniversumEngine;
     const services = window.UniversumServices;
     const events = planets.flatMap(p=>Object.entries(p.inbox?.serviceEvents || {}).map(([key,event])=>({p,key,event})));
-    if (!engine || !services || (!events.length && !services.hasServices({planets}))) {
+    if (!engine || !services || (!events.some(({event})=>!event.chronologyOnly) && !services.hasServices({planets}))) {
       u.planets = planets.map(p=>calculateLiveResources(p,u.speed,serverRecovery ? {now,researches:u.researches || {}} : null));
       return;
     }
+    const plans = new Map(planets.map(p=>[p,hangarPlan(p.inbox)]));
     u.planets = planets;
     u.lastSeen = player.serviceCheckpoint || Math.min(now,...planets.map(p=>Number(p.lastUpdated) || now));
-    for (const {p,key,event} of events.sort((a,b)=>a.event.at-b.event.at || (a.event.order || 0)-(b.event.order || 0) || a.key.localeCompare(b.key))) {
-      const at = Math.min(now,Math.max(u.lastSeen,event.at));
+    const between = [];
+    function apply(item, at) {
+      const {p,key,event} = item;
+      applyServiceEvent(u,p,key,event,plans.get(p).get(key),at,services);
+    }
+    for (const item of events.sort((a,b)=>a.event.at-b.event.at || (a.event.order || 0)-(b.event.order || 0) || a.key.localeCompare(b.key))) {
+      if (item.event.chronologyOnly) { between.push(item); continue; }
+      const at = Math.min(now,Math.max(u.lastSeen,item.event.at));
       engine.processOfflineProgress(u,at);
-      for (const part of ['fleet','defenses']) p[part] = _applyUnitDelta(p[part],event[part]);
-      for (const [k,n] of Object.entries(event.resources || {})) p.resources[k] = Math.max(0,(p.resources[k] || 0)+n);
-      services.settlePlanet(u,p,at);
-      const applied = appliedEvents.get(p) || {};
-      applied[key] = event;
-      appliedEvents.set(p,applied);
+      // I movimenti delle sole Madri non introducono intervalli economici.
+      for (const move of between.splice(0)) apply(move,at);
+      apply(item,at);
     }
     engine.processOfflineProgress(u,now);
+    for (const move of between) apply(move,now);
   }
   // Una battaglia vede anche le unità completate e i costi sostenuti durante
   // l’assenza. La lettura nella stessa transazione protegge da checkpoint concorrenti.
@@ -124,7 +189,7 @@
     const target = targetSnap.data();
     const services = window.UniversumServices;
     if (!services || target.isNpc || !target.ownerUid ||
-        (!services.hasServices({planets:[target]}) && !Object.keys(target.inbox?.serviceEvents || {}).length)) {
+        (!services.hasServices({planets:[target]}) && !Object.values(target.inbox?.serviceEvents || {}).some(event=>!event.chronologyOnly))) {
       return _effectivePlanetView(target,speed);
     }
     const profile = (await tx.get(uniRef.collection('players').doc(target.ownerUid))).data() || {};
@@ -148,10 +213,21 @@
   function pendingInbox(p,data) {
     const inbox = clone(data.inbox || {});
     const applied = appliedEvents.get(p) || {};
-    if (Object.keys(inbox.serviceEvents || {}).some(key=>!applied[key])) throw conflict();
-    for (const key of Object.keys(inbox.serviceEvents || {})) {
+    const canonical = value => JSON.stringify(value,(_,v)=>v && typeof v === 'object' && !Array.isArray(v)
+      ? Object.fromEntries(Object.keys(v).sort().map(k=>[k,v[k]])) : v);
+    for (const [key,original] of Object.entries(inbox.serviceEvents || {})) {
+      const {event,op} = applied[key] || {};
+      // Senza replay economico gli eventi di sola cronologia restano in
+      // aggregato e vengono consumati insieme ai relativi manifesti.
+      if (!event && original.chronologyOnly && !Object.keys(applied).length) continue;
+      if (!event || canonical(original)!==canonical(event)) throw conflict();
+      if (op && op.kind !== 'stock') {
+        const map = hangarMap(op.kind);
+        if (canonical(inbox[map]?.[op.id])!==canonical(op.items)) throw conflict();
+        delete inbox[map][op.id];
+      }
       for (const part of ['resources','fleet','defenses']) {
-        for (const [id,n] of Object.entries(applied[key][part] || {})) {
+        for (const [id,n] of Object.entries(event[part] || {})) {
           inbox[part] ||= {};
           inbox[part][id] = (inbox[part][id] || 0) - n;
         }
@@ -215,7 +291,7 @@
   }
 
 
-  function _writePlanetResult(tx, ref, before, after, resolutionFleetId = null) {
+  function _writePlanetResult(tx, ref, before, after, resolutionFleetId = null, returningHangars = false) {
     if (!before || !after) return;
     const FV = firebase.firestore.FieldValue;
     const upd = {};
@@ -267,18 +343,23 @@
           if (d) { delta[part][id] = d; upd[`inbox.${part}.${id}`] = FV.increment(d); }
         }
       }
+      let hangarOp = delta.fleet.mothership && resolutionFleetId
+        ? {kind:returningHangars ? 'return' : 'stock',id:resolutionFleetId} : null;
       if (resolutionFleetId) {
         const survivorIds=new Set((after.mothershipHangars || []).map(h=>h.id));
         const losses=(before.mothershipHangars || []).filter(h=>!survivorIds.has(h.id)).map(h=>h.id);
-        if (losses.length) upd[`inbox.hangarLosses.${resolutionFleetId}`]=losses;
+        if (losses.length) {
+          upd[`inbox.hangarLosses.${resolutionFleetId}`]=losses;
+          hangarOp = {kind:'loss',id:resolutionFleetId};
+        }
       }
-      recordServiceEvent(upd,before.fleet,delta.fleet,delta.resources,delta.defenses,before.serviceEvents);
+      recordServiceEvent(upd,before.fleet,delta.fleet,delta.resources,delta.defenses,before.serviceEvents,hangarOp);
     }
     if (Object.keys(upd).length > 0) tx.update(ref, upd);
   }
 
 
-  function _inboxCredit(tx, ref, { resources = {}, fleet = {}, defenses = {} } = {}, previous = {}) {
+  function _inboxCredit(tx, ref, { resources = {}, fleet = {}, defenses = {} } = {}, previous = {}, hangarOp = null) {
     if (!ref) return;
     const FV = firebase.firestore.FieldValue;
     const upd = {};
@@ -290,7 +371,7 @@
       const v = Math.floor(Number(q || 0));
       if (v) upd[`inbox.fleet.${id}`] = FV.increment(v);
     }
-    recordServiceEvent(upd,null,fleet,resources,defenses,previous);
+    recordServiceEvent(upd,null,fleet,resources,defenses,previous,hangarOp);
     for (const [id, q] of Object.entries(defenses || {})) {
       const v = Math.floor(Number(q || 0));
       if (v) upd[`inbox.defenses.${id}`] = FV.increment(v);
@@ -564,13 +645,13 @@
           }
           savedHangars = snapshot.mothershipHangars;
           const lostIds=new Set(Object.values(inbox.hangarLosses || {}).flat());
-          savedHangars=savedHangars.filter(h=>!lostIds.has(h.id));
           const ids = new Set(savedHangars.map(h=>h.id));
           for (const list of returns) for (const h of H.verifyManifest(list)) {
             if (ids.has(h.id)) throw conflict();
             ids.add(h.id);
             savedHangars.push(h);
           }
+          savedHangars=savedHangars.filter(h=>!lostIds.has(h.id));
         }
         for (const k of _INBOX_RES_KEYS) {
           res[k] = Math.max(0, Math.floor(Number(model.resources?.[k] || 0) + Number(inbox.resources?.[k] || 0)));
