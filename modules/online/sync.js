@@ -446,17 +446,31 @@
           throw conflict();
         op.guard.check();
         const [origin,dest]=docs;
-        const plan=logic.planJumpGate(u,origin,dest,op.selection,Date.now());
-        result={movedCount:plan.movedCount};
-        changes=[plan.origin,plan.destination].map((p,i)=>{
-          const before=docs[i];
-          return {
-            fields:{fleet:p.fleet,resources:p.resources,'moon.jumpGateCooldownUntil':p.moon.jumpGateCooldownUntil,
-              ...(p.mothershipHangars ? {mothershipHangars:p.mothershipHangars} : {}),
-              ...(p.services ? {services:p.services} : {}),serviceRevision:expected+1},
-            debit:Object.fromEntries(_INBOX_RES_KEYS.map(k=>[k,p.resources[k]-before.resources[k]]))
-          };
-        });
+        if (op.scan) {
+          const live=G.getLiveFleetDocs(u.id);
+          if (!live) throw Error('Radar in sincronizzazione. Attendi prima di scansionare.');
+          // I soli documenti in cache sono quelli dei listener di parte.
+          const incoming=[];
+          for (const doc of live) {
+            const data=doc.data();
+            if (G.isVisibleRadarFlight(data,uid)) incoming.push(G.normalizeOnlineFleet(data,doc.id));
+          }
+          result=logic.planPhalanxScan(u,origin,op.scan.g,op.scan.s,incoming,uid,Date.now());
+          changes=[{fields:{'resources.deuterium':origin.resources.deuterium-result.cost,serviceRevision:expected+1},
+            debit:{metal:0,crystal:0,deuterium:-result.cost}}];
+        } else {
+          const plan=logic.planJumpGate(u,origin,dest,op.selection,Date.now());
+          result={movedCount:plan.movedCount};
+          changes=[plan.origin,plan.destination].map((p,i)=>{
+            const before=docs[i];
+            return {
+              fields:{fleet:p.fleet,resources:p.resources,'moon.jumpGateCooldownUntil':p.moon.jumpGateCooldownUntil,
+                ...(p.mothershipHangars ? {mothershipHangars:p.mothershipHangars} : {}),
+                ...(p.services ? {services:p.services} : {}),serviceRevision:expected+1},
+              debit:Object.fromEntries(_INBOX_RES_KEYS.map(k=>[k,p.resources[k]-before.resources[k]]))
+            };
+          });
+        }
         changes.forEach((c,i)=>tx.update(refs[i],c.fields));
         tx.update(profile,{serviceRevision:expected+1,lastLunarAction:op.id});
         callbackReady=true;
@@ -474,7 +488,7 @@
     op.guard.check();
     // Una maturazione, un evento in arrivo o un cambio Luna in volo non può
     // essere sovrascritto dalla proiezione. In tal caso ricarica dal server.
-    if (op.planets.some((p,i)=>!u.planets.includes(p) || state(p)!==localState[i]))
+    if (op.planets.some((p,i)=>!u.planets.includes(p) || (!op.scan && state(p)!==localState[i])))
       throw Object.assign(Error('Operazione lunare confermata. Riallineamento della partita in corso.'),{code:'service-conflict'});
     const projected=op.planets.map((p,i)=>Object.fromEntries(
       _INBOX_RES_KEYS.map(k=>[k,Number(p.resources[k] || 0)+changes[i].debit[k]])));
@@ -482,6 +496,7 @@
     for (const [i,p] of op.planets.entries()) {
       const {fields}=changes[i];
       Object.assign(p.resources,projected[i]);
+      if (op.scan) continue;
       p.fleet=fields.fleet;
       if (fields.mothershipHangars) p.mothershipHangars=fields.mothershipHangars;
       if (fields.services) p.services=fields.services;
@@ -493,6 +508,11 @@
 
   function jumpOnlineMoon(u,from,to,selection) {
     return runOnlineLunarAction(u,{selection:selection && {...selection}},[u.planets[from],u.planets[to]]);
+  }
+
+  function scanOnlinePhalanx(u,index,g,s) {
+    if (!G.getLiveFleetDocs(u.id)) throw Error('Radar in sincronizzazione. Attendi prima di scansionare.');
+    return runOnlineLunarAction(u,{scan:{g,s}},[u.planets[index]]);
   }
 
   async function syncPlayerState(u, options = {}) {
@@ -1096,6 +1116,6 @@
     } finally { release(); }
   }
 
-  Object.assign(G, { jumpOnlineMoon, changeOnlineMothershipHangar, combatPlanet, restoreServices, calculateLiveResources, computePlayerPoints, _applyUnitDelta, _hasInbox, _effectivePlanetView, _snapshotForDiff, _writePlanetResult, _inboxCredit, _resolveCreditRef, syncPlayerState, listenOwnPlanets, renameOnlinePlanet, renameOnlineMoon, getOnlineSystem, fetchOnlineSystem });
+  Object.assign(G, { jumpOnlineMoon, scanOnlinePhalanx, changeOnlineMothershipHangar, combatPlanet, restoreServices, calculateLiveResources, computePlayerPoints, _applyUnitDelta, _hasInbox, _effectivePlanetView, _snapshotForDiff, _writePlanetResult, _inboxCredit, _resolveCreditRef, syncPlayerState, listenOwnPlanets, renameOnlinePlanet, renameOnlineMoon, getOnlineSystem, fetchOnlineSystem });
 
 })();

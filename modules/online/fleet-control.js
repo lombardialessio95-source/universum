@@ -777,13 +777,17 @@
   }
 
 
+  const radarMissions = new Set(['attack','spy','destroyMoon','blockade','embargo','occupy']);
+  function isVisibleRadarFlight(f, uid) {
+    return f.defenderUid===uid && f.attackerUid!==uid && f.status==='outbound' &&
+      radarMissions.has(f.mission);
+  }
+
   function listenIncomingFleets(universeObj, callback) {
     const auth = getAuth();
     const db = getDB();
     const user = auth.currentUser;
     if (!user || !universeObj?.id) return () => {};
-
-    const hostileMissions = new Set(['attack', 'spy', 'destroyMoon', 'blockade', 'embargo', 'occupy']);
 
     const uniId = universeObj.id;
     const unsubscribe = db.collection('online_universes').doc(uniId).collection('fleets')
@@ -794,7 +798,7 @@
         _updateLiveFleetDocs(uniId, user.uid, 'incoming', snap.docs);
         const list = snap.docs
           .map((d) => Object.assign({ id: d.id }, d.data()))
-          .filter((f) => f.status === 'outbound' && f.attackerUid !== user.uid && hostileMissions.has(f.mission));
+          .filter(f=>isVisibleRadarFlight(f,user.uid));
         callback(list);
       }, (err) => {
         clearLiveFleetDocs(uniId, user.uid);
@@ -924,6 +928,6 @@
     }
   }
 
-  Object.assign(G, { launchOnlineFleet, ordinaryDepartureStatus, ordinaryDepartureBusy, ordinaryDepartureInitialBusy, beginOrdinaryMutation, ordinaryMutationGuard, ordinaryCheckpointBlocked, ordinaryRecoveryEpoch, assertOrdinaryMutationAllowed, prepareOrdinaryDispatch, bindOrdinaryReceipt, ordinaryReceiptAcknowledgement, acknowledgeSettledDeparture, adoptOrdinaryReceipt, verifyOrdinaryDeparture, recallOnlineFleet, _mpNotifyError, listenOwnFleets, listenIncomingFleets, getLiveFleetDocs, clearLiveFleetDocs, _cleanupReasonText, forceCleanupOnlineFleet, processEmbargoFleets });
+  Object.assign(G, { launchOnlineFleet, ordinaryDepartureStatus, ordinaryDepartureBusy, ordinaryDepartureInitialBusy, beginOrdinaryMutation, ordinaryMutationGuard, ordinaryCheckpointBlocked, ordinaryRecoveryEpoch, assertOrdinaryMutationAllowed, prepareOrdinaryDispatch, bindOrdinaryReceipt, ordinaryReceiptAcknowledgement, acknowledgeSettledDeparture, adoptOrdinaryReceipt, verifyOrdinaryDeparture, recallOnlineFleet, _mpNotifyError, listenOwnFleets, listenIncomingFleets, isVisibleRadarFlight, getLiveFleetDocs, clearLiveFleetDocs, _cleanupReasonText, forceCleanupOnlineFleet, processEmbargoFleets });
 
 })();

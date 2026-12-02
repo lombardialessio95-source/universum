@@ -363,6 +363,8 @@
     const maxFields = Data.getMoonMaxFields(moon);
     const freeFields = Math.max(0, maxFields - usedFields);
     const lunarOrder = moon.buildQueue?.[0];
+    const phalanxLevel=Number(moon.buildings?.sensorPhalanx || 0);
+    const phalanxReady=isCreative || phalanxLevel>=1;
     const otherMoons = uni.planets
       .map((pl, i) => ({ pl, i }))
       .filter((item) => item.i !== pIdx && item.pl.moon);
@@ -417,6 +419,16 @@
         </div>
 
         <div class="glass-panel" style="padding:14px;">
+          <h3 style="font-size:1rem; color:var(--btn-gold); margin-bottom:8px;">Falange dei Sensori</h3>
+          ${phalanxReady ? `<form id="moon-phalanx-form">
+            <label for="phalanx-system">Sistema nella galassia ${planet.coords.g} · ±${isCreative ? 999 : 2*phalanxLevel} sistemi</label>
+            <input id="phalanx-system" type="number" step="1" min="1" max="${Number(uni.systemsPerGalaxy || 250)}"
+              class="form-control" value="${planet.coords.s}" required>
+            <button type="submit" class="btn btn-blue">${svgIcon('radar')} Scansiona ${isCreative ? '' : '· 5.000 D'}</button>
+          </form><div id="moon-phalanx-result" aria-live="polite"></div>` : '<p class="text-muted">Costruisci la Falange per scansionare i sistemi vicini.</p>'}
+        </div>
+
+        <div class="glass-panel" style="padding:14px;">
           <h3 style="font-size:1rem; color:var(--btn-gold); margin-bottom:8px;">PORTALE IPERSPAZIALE</h3>
           ${otherMoons.length === 0 ? '<p class="text-muted">Crea almeno un’altra Luna su una colonia per attivare i salti tra Portali.</p>' : `
             <div class="form-group">
@@ -448,6 +460,31 @@
           UI.toast(err.message, 'error');
         }
       });
+    });
+
+    document.getElementById('moon-phalanx-form')?.addEventListener('submit',async event=>{
+      event.preventDefault();
+      const form=event.currentTarget, button=form.querySelector('button');
+      if (button.disabled || UI.blockPendingMutation(uni)) return;
+      const system=form.querySelector('input').valueAsNumber;
+      const output=viewport.querySelector('#moon-phalanx-result');
+      button.disabled=true;
+      try {
+        const scan=st.isMultiplayerMode
+          ? await window.UniversumMP.scanOnlinePhalanx(uni,pIdx,planet.coords.g,system)
+          : Galaxy.scanWithPhalanx(uni,pIdx,planet.coords.g,system);
+        if (!st.isMultiplayerMode) await UI.persistUniverseState();
+        if (st.currentUniverse!==uni || !output.isConnected) return;
+        const {galaxy,system:scanned}=scan.system;
+        output.innerHTML=`<p>Scansione [${galaxy}:${scanned}]</p>`+(scan.movements.length
+          ? '<ul>'+scan.movements.map(({attackerName,targetCoords,arrivalTime})=>
+            `<li>${escapeHTML(attackerName)} → [${targetCoords.g}:${targetCoords.s}:${targetCoords.p}] · `+
+            `<span class="live-timer" data-end="${arrivalTime}">${formatDuration(Math.max(0,Math.ceil((arrivalTime-Date.now())/1000)))}</span></li>`).join('')+'</ul>'
+          : '<p class="text-muted">Nessun movimento in arrivo rilevabile in questo sistema.</p>');
+        UI.updateTopBarNumbers();
+      } catch (error) {
+        if (st.currentUniverse===uni) UI.toast(error.message,'error');
+      } finally { button.disabled=false; }
     });
 
     document.getElementById('btn-trigger-jumpgate')?.addEventListener('click', async (event) => {

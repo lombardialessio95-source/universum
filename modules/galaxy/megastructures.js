@@ -8,7 +8,6 @@
   const coordKey = (...args) => G.coordKey(...args);
   const generateProceduralSlot = (...args) => G.generateProceduralSlot(...args);
   const getFleetSpeedAndFuel = (...args) => G.getFleetSpeedAndFuel(...args);
-  const getSystemData = (...args) => G.getSystemData(...args);
 
 
 
@@ -612,39 +611,45 @@
   }
 
 
-  function scanWithPhalanx(universe, moonPlanetIndex, targetGalaxy, targetSystem) {
-    const originP = universe.planets[moonPlanetIndex];
-    if (!originP || !originP.moon) {
-      throw new Error('Il pianeta selezionato non ha una Luna.');
-    }
-    const phalanxLv = Number(originP.moon.buildings?.sensorPhalanx || 0);
-    if (!universe.creativeMode && phalanxLv < 1) {
-      throw new Error('Costruisci prima la Falange di Sensori sulla Luna.');
-    }
-    if (Number(targetGalaxy) !== originP.coords.g) {
-      throw new Error('La Falange di Sensori opera solo nella stessa Galassia.');
-    }
-    const maxRange = universe.creativeMode ? 999 : phalanxLv * 2;
-    const dist = Math.abs(Number(targetSystem) - originP.coords.s);
-    if (dist > maxRange) {
-      throw new Error(`Fuori portata! Portata attuale Falange: ±${maxRange} sistemi.`);
-    }
+  const phalanxFuel = 5000;
 
-    if (!universe.creativeMode) {
-      if (originP.resources.deuterium < 5000) {
-        throw new Error('Servono 5.000 Deuterio per alimentare la scansione della Falange.');
-      }
-      originP.resources.deuterium -= 5000;
+  function planPhalanxScan(universe, origin, galaxy, system, incoming, viewer, now = Date.now()) {
+    if (!origin?.moon) throw Error('Il pianeta selezionato non ha una Luna.');
+    if (origin.embargo || origin.occupation) throw Error('Colonia bloccata da embargo o occupazione.');
+    const g=Number(galaxy), s=Number(system);
+    if (!Number.isSafeInteger(g) || !Number.isSafeInteger(s) || g<1 || s<1 ||
+        g>Number(universe.galaxies || 3) || s>Number(universe.systemsPerGalaxy || 250)) throw Error('Coordinate di scansione non valide.');
+    const level=Number(origin.moon.buildings?.sensorPhalanx || 0);
+    if (!universe.creativeMode && (!Number.isSafeInteger(level) || level<1))
+      throw Error('Costruisci prima la Falange dei Sensori sulla Luna.');
+    if (g!==origin.coords.g) throw Error('La Falange dei Sensori opera solo nella stessa galassia.');
+    const range=universe.creativeMode ? 999 : 2*level;
+    if (Math.abs(s-origin.coords.s)>range) throw Error(`Fuori portata: ±${range} sistemi.`);
+    const cost=universe.creativeMode ? 0 : phalanxFuel;
+    const available=Number(origin.resources?.deuterium);
+    if (cost && (!Number.isFinite(available) || available<cost))
+      throw Error('Servono 5.000 Deuterio per alimentare la scansione della Falange.');
+    const ownTargets=new Set(universe.planets.filter(p=>p.coords?.g===g && p.coords.s===s).map(p=>p.coords.p));
+    const movements=[];
+    for(const flight of incoming){
+      const target=flight.targetCoords, at=Number(flight.arrivalTime);
+      if (flight.resolved || (flight.status && flight.status!=='outbound') ||
+          (viewer && (flight.defenderUid!==viewer || flight.attackerUid===viewer)) ||
+          target?.g!==g || target.s!==s || !ownTargets.has(target.p) || !Number.isSafeInteger(at) || at<=now) continue;
+      movements.push({attackerName:String(flight.attackerName || 'Flotta in arrivo'),
+        targetCoords:{g,s,p:target.p},arrivalTime:at});
     }
-
-    const sysData = getSystemData(universe, targetGalaxy, targetSystem);
-    const movements = (universe.incomingAttacks || []).filter(
-      (atk) => atk.targetCoords && atk.targetCoords.g === Number(targetGalaxy) && atk.targetCoords.s === Number(targetSystem)
-    );
-
-    return { system: sysData, movements };
+    movements.sort((a,b)=>a.arrivalTime-b.arrivalTime);
+    return {system:{galaxy:g,system:s},movements,cost};
   }
 
-  Object.assign(G, { getMoonCreationCost, makeMoon, createMoon, startBacinoSpaziale, getInvictusCount, getInvictusJumpCost, addInvictusDebris, startInvictusConstruction, isBacinoVuoto, getCrepuscoloState, makeCrepuscoloProject, beginCrepuscoloBattleRepair, startCrepuscoloConstruction, assignCrepuscoloWreck, findGalatticaAt, getGalatticaCount, findGalattica, startGalatticaConstruction, getGalatticaJumpCost, jumpGalattica, upgradeGalatticaStructure, buildGalatticaDefense, buildGalatticaShip, cancelBacinoConstruction, destroyBacinoAndFormMoon, useJumpGate, getJumpGateCooldownSeconds, planJumpGate, applyJumpGatePlanet, scanWithPhalanx });
+  function scanWithPhalanx(universe, moonPlanetIndex, targetGalaxy, targetSystem) {
+    const origin=universe.planets[moonPlanetIndex];
+    const scan=planPhalanxScan(universe,origin,targetGalaxy,targetSystem,universe.incomingAttacks || []);
+    if (scan.cost) origin.resources.deuterium-=scan.cost;
+    return scan;
+  }
+
+  Object.assign(G, { getMoonCreationCost, makeMoon, createMoon, startBacinoSpaziale, getInvictusCount, getInvictusJumpCost, addInvictusDebris, startInvictusConstruction, isBacinoVuoto, getCrepuscoloState, makeCrepuscoloProject, beginCrepuscoloBattleRepair, startCrepuscoloConstruction, assignCrepuscoloWreck, findGalatticaAt, getGalatticaCount, findGalattica, startGalatticaConstruction, getGalatticaJumpCost, jumpGalattica, upgradeGalatticaStructure, buildGalatticaDefense, buildGalatticaShip, cancelBacinoConstruction, destroyBacinoAndFormMoon, useJumpGate, getJumpGateCooldownSeconds, planJumpGate, applyJumpGatePlanet, planPhalanxScan, scanWithPhalanx });
 
 })();
