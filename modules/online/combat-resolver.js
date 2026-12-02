@@ -408,6 +408,7 @@
                 `Colonia ${fleet.targetCoords.g}:${fleet.targetCoords.s}:${fleet.targetCoords.p}`,
                 false
               );
+              Object.assign(newColony,window.__UniversumGalaxyModules.colonyTemperature(fleet.targetCoords));
               // D25-I01: solo la nuova colonia online adotta le risorse base
               // offline. L'helper condiviso (pianeti madre/NPC) resta invariato.
               // Il carico trasportato viene aggiunto subito sotto, come prima.

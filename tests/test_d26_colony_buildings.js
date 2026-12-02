@@ -71,7 +71,7 @@ const G={
 const variables={SERVER_LIMIT:3,SERVER_LIMIT_MESSAGE:'max',
   _leaderboardCache:new Map(),_playersCache:new Map(),_privateCleanupDone:new Set(),
   _systemCache:new Map(),FLEET_SCHEMA_VERSION:3};
-const win={__UniversumMPModules:G,__UniversumMPVariables:variables,
+const win={__UniversumGalaxyModules:require("./helpers/game").win.__UniversumGalaxyModules,__UniversumMPModules:G,__UniversumMPVariables:variables,
   fbAuth:{currentUser:{uid:'alice'}},UniversumEngine:null};
 vm.runInNewContext(read('modules/online/universes.js'),{window:win,console,Date,Math});
 vm.runInNewContext(read('modules/online/combat-resolver.js'),{window:win,console,Date,Math});

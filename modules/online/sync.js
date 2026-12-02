@@ -945,8 +945,7 @@
           ownerName: null,
           isNpc: false,
           ownerType: 'empty',
-          minTemp: specs.minTemp,
-          maxTemp: specs.maxTemp,
+          ...window.__UniversumGalaxyModules.colonyTemperature({g:galaxy,s:system,p:pos}),
           fieldsMax: specs.fieldsMax,
           moon: null,
           debris: { metal: 0, crystal: 0 }
