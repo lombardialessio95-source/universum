@@ -407,13 +407,101 @@
   }
 
 
+  // Luna: serializzazione nella stessa coda dei checkpoint. Il checkpoint
+  // iniziale applica una sola volta produzione, maturazioni e inbox esistenti.
+  // La successiva transazione lavora sullo stock confermato dei soli estremi.
+  async function runOnlineLunarAction(u, action, planets) {
+    const uid=getAuth().currentUser?.uid;
+    const guard=G.ordinaryMutationGuard(u,uid);
+    try {
+      if (u.creativeMode || planets.some(p=>!p?.id || !u.planets.includes(p)))
+        throw Error('Colonie lunari non disponibili.');
+      const op={...action,planets,id:window.UniversumServices.uid(),guard};
+      return await syncPlayerState(u,{force:true,lunarAction:op});
+    } finally { guard.release(); }
+  }
+
+  async function commitOnlineLunarAction(u,op,uid) {
+    const logic=window.__UniversumGalaxyModules;
+    const db=getDB(), base=db.collection('online_universes').doc(u.id);
+    const profile=base.collection('players').doc(uid);
+    const refs=op.planets.map(p=>base.collection('planets').doc(coordsToKey(p.coords)));
+    const expected=u.serviceRevision;
+    if (!Number.isSafeInteger(expected) || expected<0 || expected>=Number.MAX_SAFE_INTEGER)
+      throw conflict();
+    op.guard.check();
+    let result=null, changes=null, callbackReady=false;
+    const state=p=>JSON.stringify([p.fleet,p.mothershipHangars,p.services,p.moon]);
+    const localState=op.planets.map(state);
+    try {
+      await db.runTransaction(async tx=>{
+        const [pilotSnap,...snaps]=await Promise.all([tx.get(profile),...refs.map(ref=>tx.get(ref))]);
+        const pilot=pilotSnap.data() || {};
+        const born=pilot.at05ProfileCreatedAt;
+        const incarnation=born==null ? null : `${born.seconds}:${born.nanoseconds}`;
+        if (!pilotSnap.exists || pilot.serviceRevision!==expected || pilot.ordinaryDispatchReceipt?.acknowledged===false ||
+            (u.at05ProfileIncarnation ?? null)!==incarnation) throw conflict();
+        const docs=snaps.map(s=>s.data());
+        if (docs.some((p,i)=>!p || p.ownerUid!==uid || p.id!==op.planets[i].id || _hasInbox(p)))
+          throw conflict();
+        op.guard.check();
+        const [origin,dest]=docs;
+        const plan=logic.planJumpGate(u,origin,dest,op.selection,Date.now());
+        result={movedCount:plan.movedCount};
+        changes=[plan.origin,plan.destination].map((p,i)=>{
+          const before=docs[i];
+          return {
+            fields:{fleet:p.fleet,resources:p.resources,'moon.jumpGateCooldownUntil':p.moon.jumpGateCooldownUntil,
+              ...(p.mothershipHangars ? {mothershipHangars:p.mothershipHangars} : {}),
+              ...(p.services ? {services:p.services} : {}),serviceRevision:expected+1},
+            debit:Object.fromEntries(_INBOX_RES_KEYS.map(k=>[k,p.resources[k]-before.resources[k]]))
+          };
+        });
+        changes.forEach((c,i)=>tx.update(refs[i],c.fields));
+        tx.update(profile,{serviceRevision:expected+1,lastLunarAction:op.id});
+        callbackReady=true;
+      });
+    } catch (error) {
+      if (!callbackReady) throw error;
+      // Esito incerto: una sola lettura dal server, nessun nuovo salto.
+      const witness=await profile.get({source:'server'}).catch(()=>null);
+      if (witness?.data()?.lastLunarAction!==op.id) {
+        if (witness?.exists && witness.data().serviceRevision!==expected) throw conflict();
+        throw Object.assign(Error('Esito lunare da verificare. Rientra nella partita prima di riprovare.'),{code:'lunar-outcome-unknown'});
+      }
+      if (witness.data().serviceRevision!==expected+1) throw conflict();
+    }
+    op.guard.check();
+    // Una maturazione, un evento in arrivo o un cambio Luna in volo non può
+    // essere sovrascritto dalla proiezione. In tal caso ricarica dal server.
+    if (op.planets.some((p,i)=>!u.planets.includes(p) || state(p)!==localState[i]))
+      throw Object.assign(Error('Operazione lunare confermata. Riallineamento della partita in corso.'),{code:'service-conflict'});
+    const projected=op.planets.map((p,i)=>Object.fromEntries(
+      _INBOX_RES_KEYS.map(k=>[k,Number(p.resources[k] || 0)+changes[i].debit[k]])));
+    if (projected.some(r=>Object.values(r).some(v=>!Number.isFinite(v) || v<0))) throw conflict();
+    for (const [i,p] of op.planets.entries()) {
+      const {fields}=changes[i];
+      Object.assign(p.resources,projected[i]);
+      p.fleet=fields.fleet;
+      if (fields.mothershipHangars) p.mothershipHangars=fields.mothershipHangars;
+      if (fields.services) p.services=fields.services;
+      p.moon.jumpGateCooldownUntil=fields['moon.jumpGateCooldownUntil'];
+    }
+    u.serviceRevision=expected+1;
+    return result;
+  }
+
+  function jumpOnlineMoon(u,from,to,selection) {
+    return runOnlineLunarAction(u,{selection:selection && {...selection}},[u.planets[from],u.planets[to]]);
+  }
+
   async function syncPlayerState(u, options = {}) {
     if (!u) return;
     const uid=getAuth().currentUser?.uid;
     const epoch=G.ordinaryRecoveryEpoch?.(u,uid);
     const blocked=()=>getAuth().currentUser?.uid!==uid || G.isOnlineSessionCurrent?.(u)===false || G.ordinaryRecoveryEpoch?.(u,uid)!==epoch || G.ordinaryCheckpointBlocked?.(u,options.dispatch,uid);
     const rejectBlocked=()=>{
-      if (options.dispatch || options.galLaunch) throw Object.assign(Error('Partenza in verifica.'),{code:'ordinary-departure-pending'});
+      if (options.dispatch || options.galLaunch || options.lunarAction) throw Object.assign(Error('Partenza in verifica.'),{code:'ordinary-departure-pending'});
       return false;
     };
     // Controllo all’accodamento e all’esecuzione: un checkpoint vecchio
@@ -424,7 +512,10 @@
       if (getAuth().currentUser?.uid!==uid || blocked()) return rejectBlocked();
       if (!options.dispatch?.ordinary) await G.acknowledgeSettledDeparture?.(u,uid);
       if (getAuth().currentUser?.uid!==uid || blocked()) return rejectBlocked();
-      return saveCheckpoint(u,{...options,recoveryEpoch:epoch});
+      const saved=await saveCheckpoint(u,{...options,recoveryEpoch:epoch});
+      if (!options.lunarAction) return saved;
+      if (!saved || blocked()) return rejectBlocked();
+      return commitOnlineLunarAction(u,options.lunarAction,uid);
     });
     checkpoints.set(u,operation);
     try { return await operation; }
@@ -1005,6 +1096,6 @@
     } finally { release(); }
   }
 
-  Object.assign(G, { changeOnlineMothershipHangar, combatPlanet, restoreServices, calculateLiveResources, computePlayerPoints, _applyUnitDelta, _hasInbox, _effectivePlanetView, _snapshotForDiff, _writePlanetResult, _inboxCredit, _resolveCreditRef, syncPlayerState, listenOwnPlanets, renameOnlinePlanet, renameOnlineMoon, getOnlineSystem, fetchOnlineSystem });
+  Object.assign(G, { jumpOnlineMoon, changeOnlineMothershipHangar, combatPlanet, restoreServices, calculateLiveResources, computePlayerPoints, _applyUnitDelta, _hasInbox, _effectivePlanetView, _snapshotForDiff, _writePlanetResult, _inboxCredit, _resolveCreditRef, syncPlayerState, listenOwnPlanets, renameOnlinePlanet, renameOnlineMoon, getOnlineSystem, fetchOnlineSystem });
 
 })();

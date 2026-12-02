@@ -450,12 +450,17 @@
       });
     });
 
-    document.getElementById('btn-trigger-jumpgate')?.addEventListener('click', async () => {
-      if (UI.blockPendingMutation(uni)) return;
+    document.getElementById('btn-trigger-jumpgate')?.addEventListener('click', async (event) => {
+      const button=event.currentTarget;
+      if (button.disabled || UI.blockPendingMutation(uni)) return;
+      button.disabled=true;
       try {
         const destIdx = Number(document.getElementById('jumpgate-dest-select').value);
-        const res = Galaxy.useJumpGate(uni, pIdx, destIdx, planet.fleet);
-        await UI.persistUniverseState();
+        const res = st.isMultiplayerMode
+          ? await window.UniversumMP.jumpOnlineMoon(uni,pIdx,destIdx)
+          : Galaxy.useJumpGate(uni,pIdx,destIdx,planet.fleet);
+        if (!st.isMultiplayerMode) await UI.persistUniverseState();
+        if (st.currentUniverse!==uni) return;
         UI.updateTopBarNumbers();
         UI.renderCurrentView();
         UI.playSound('complete');
@@ -463,7 +468,7 @@
       } catch (err) {
         UI.playSound('error');
         UI.toast(err.message, 'error');
-      }
+      } finally { button.disabled=false; }
     });
   };
 })();
