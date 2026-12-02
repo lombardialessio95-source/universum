@@ -45,13 +45,14 @@ for(let lv=0;lv<=30;lv++) for(const tech of [0,1,3,5,8,12,20]){
 }
 
 // Energia minima e proporzionale, con produzione base gratuita distinta dalla miniera.
-for(const [made,needed,eff] of [[0,10000,.03],[100,10000,.03],[300,10000,.03],[500,10000,.05],[5000,10000,.5],[10000,10000,1],[15000,10000,1],[5000,0,1]])
+for(const [made,needed,eff] of [[0,10000,0],[100,10000,.01],[300,10000,.03],[500,10000,.05],[5000,10000,.5],[10000,10000,1],[15000,10000,1],[5000,0,1]])
   near(intern.getMineEfficiency(made,needed),eff,1e-12,'Efficienza '+made+'/'+needed);
 const noEnergy=planet({}, {metalMine:10,crystalMine:10,deuteriumSynth:10});
 const pNo=E.getPlanetProduction(noEnergy,universe(noEnergy));
-check(pNo.efficiency,.03,'Senza energia miniera al 3%');
-ok(pNo.metalPerHour>30,'La miniera produce al 3%');
-ok(pNo.crystalPerHour>15,'Produzione base gratuita non soppressa');
+check(pNo.efficiency,0,'Senza energia miniera allo 0%');
+check(pNo.metalPerHour,30,'Solo produzione base gratuita di metallo');
+check(pNo.crystalPerHour,15,'Produzione base gratuita di cristallo non soppressa');
+check(pNo.deuteriumPerHour,0,'Nessuna produzione di deuterio senza energia');
 
 // Senza combustibile e senza produzione di deuterio la fusione è spenta.
 const dead=planet({deuterium:0},{fusionReactor:15,metalMine:6});
@@ -59,7 +60,7 @@ const deadStats=E.getPlanetProduction(dead,universe(dead,{energyTech:6}));
 check(deadStats.fusionEnergy,0,'Fusione spenta senza carburante');
 check(deadStats.fusionFraction,0,'Nessuna attività phantom');
 check(deadStats.fusionFuelPerHour,0,'Consumo nullo a centrale spenta');
-check(deadStats.efficiency,.03,'Miniera al 3% con fusione spenta');
+check(deadStats.efficiency,0,'Miniera allo 0% con fusione spenta');
 
 // Con carburante la fusione eroga l'energia nominale, consuma l'upkeep esatto.
 const fueled=planet({deuterium:20000},{fusionReactor:10,metalMine:10,deuteriumSynth:0});
@@ -79,8 +80,14 @@ check(vs.fusionFuelPerHour,Math.ceil(10*2*1.1**2),'Autoconsumo completo');
 ok(vs.deuteriumPerHour>=0,'Consumo compensato dal sintetizzatore');
 E.tick(selfU,7200);ok(self.resources.deuterium>=0,'Due ore senza riserva e senza negativo');
 
-// Insufficiente: regime proporzionale, la produzione effettiva copre il consumo.
-const partial=planet({deuterium:0},{deuteriumSynth:3,fusionReactor:10,metalMine:6});
+// Il vecchio caso dipendeva dal minimo 3%: senza energia esterna e senza
+// D, una fusione non autosostenibile deve restare spenta.
+const noStart=planet({deuterium:0},{deuteriumSynth:3,fusionReactor:10,metalMine:6});
+const noStartStats=E.getPlanetProduction(noStart,universe(noStart));
+check(noStartStats.fusionFraction,0,'Nessun avvio artificiale dal minimo 3% rimosso');
+check(noStartStats.deuteriumPerHour,0,'Nessun D gratuito dal sintetizzatore a zero energia');
+// Insufficiente, con una sorgente di energia solare reale: regime proporzionale.
+const partial=planet({deuterium:0},{solarPlant:2,deuteriumSynth:3,fusionReactor:10,metalMine:6});
 const partialU=universe(partial);const vp=E.getPlanetProduction(partial,partialU);
 ok(vp.fusionFraction>0 && vp.fusionFraction<1,'Parzializzazione senza riserve');
 ok(vp.fusionEnergy>0 && vp.fusionEnergy< D.getBuildingEnergyDelta('fusionReactor',10),'Energia ridotta');
@@ -186,4 +193,4 @@ check(intergalactic.planets[0].bacinoSpaziale.invictusActive,1,'Divieto intergal
 // No timer/Firestore/polling aggiuntivo nei moduli: controllo statico.
 const body=['modules/engine/production.js','modules/engine/progress.js'].map(f=>fs.readFileSync(path.join(root,f),'utf8')).join('\n');
 for(const forbidden of ['onSnapshot(','.collection(','.runTransaction(','setInterval('])ok(!body.includes(forbidden),'Nessun nuovo accesso Firestore/timer: '+forbidden);
-console.log(`F01: ${checks} verifiche su fusione, minimo 3%, offline, multiplayer, galattica e Invictus superate.`);
+console.log(`F01: ${checks} verifiche su fusione, minimo 0%, offline, multiplayer, galattica e Invictus superate.`);

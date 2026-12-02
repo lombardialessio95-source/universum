@@ -132,7 +132,8 @@ const burnedOut=compare1hour({metal:9999,crystal:9999,deuterium:3},{fusionReacto
 check(burnedOut.online.deuterium,0,'consumo deuterio non scende sotto zero');
 
 // Ripresa offline e sessioni multiplayer preesistenti mantengono il livello del deposito.
-const offlinePlanet=planet({metal:9900,crystal:30000,deuterium:123456},{metalStorage:0,crystalStorage:2,deuteriumTank:3,metalMine:20});
+// F-ECON: energia effettiva per provare saturazione e non il vecchio minimo 3%.
+const offlinePlanet=planet({metal:9900,crystal:30000,deuterium:123456},{metalStorage:0,crystalStorage:2,deuteriumTank:3,metalMine:20,solarPlant:50});
 const oldSave=universe(offlinePlanet); oldSave.lastSeen=FIXED_NOW-3600000;
 E.processOfflineProgress(oldSave);
 check(oldSave.planets[0].buildings.deuteriumTank,3,'salvataggio: livello cisterna conservato');

@@ -120,7 +120,7 @@
         typeof id !== 'string' || !id || supreme.shipyardQueue.some(order=>order.id===id) ||
         !Number.isSafeInteger(now) || now<0) throw Error('Ordine del cantiere non valido.');
     const cost = catalog[ship].cost;
-    const seconds = engine.getSingleUnitTime(universe,{buildings:{shipyard:12}},ship);
+    const seconds = engine.getSingleUnitTime(universe,{buildings:{shipyard:12}},ship,false,true);
     supreme.shipyardQueue.push({id,ship,remaining:count,queuedAt:now,
       duration:Math.max(1000,seconds*1000),cost:Object.fromEntries(resources.map(k=>[k,cost[k]]))});
   }

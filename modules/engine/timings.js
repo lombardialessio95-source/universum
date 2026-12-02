@@ -32,8 +32,12 @@
       : Number(planet.buildings?.roboticsFactory || 0);
     const naniteLv = isMoon ? 0 : Number(planet.buildings?.naniteFactory || 0);
 
+    // F-ECON: riduzione dei primi cinque livelli planetari. Naniti e
+    // strutture lunari mantengono la formula preesistente.
+    const earlyLevelFactor = !isMoon && buildingId !== 'naniteFactory'
+      ? Math.max(4 - Math.max(1, Number(targetLevel) || 1) / 2, 1) : 1;
     const rawSeconds = ((cost.metal + cost.crystal) /
-      (2500 * (1 + roboticsLv) * Math.pow(2, naniteLv) * effectiveSpeed)) * 3600;
+      (2500 * earlyLevelFactor * (1 + roboticsLv) * Math.pow(2, naniteLv) * effectiveSpeed)) * 3600;
 
     return Math.max(1, Math.floor(rawSeconds));
   }
@@ -61,7 +65,7 @@
   }
 
 
-  function getSingleUnitTime(universe, planet, unitId, isDefense = false) {
+  function getSingleUnitTime(universe, planet, unitId, isDefense = false, legacyInternalYard = false) {
     if (universe.creativeMode) return 0;
     const Data = getData();
     const unit = isDefense ? Data.DEFENSES[unitId] : Data.SHIPS[unitId];
@@ -72,7 +76,9 @@
     const naniteLv = Number(planet.buildings?.naniteFactory || 0);
     const secretYardLv = Number(planet.moon?.buildings?.secretShipyard || 0);
 
-    let rawSeconds = (((unit.cost.metal + unit.cost.crystal) + (unit.attack + unit.shield) * 0.5 + (unit.complexity || 1) * 500) /
+    // Il cantiere interno della Suprema è fuori dal perimetro F-ECON.
+    const extra = (legacyInternalYard || unit.specialConstruction === 'bacino') ? (unit.attack + unit.shield) * 0.5 + (unit.complexity || 1) * 500 : 0;
+    let rawSeconds = ((unit.cost.metal + unit.cost.crystal + extra) /
       (2500 * (1 + shipyardLv) * Math.pow(2, naniteLv) * effectiveSpeed)) * 3600;
 
     // Bonus Cantiere Segreto Lunare (-20% tempo per livello max fino al 60%)

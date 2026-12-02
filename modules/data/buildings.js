@@ -39,7 +39,7 @@
       name: 'Centrale Solare',
       icon: '☀️',
       category: 'resource',
-      description: 'Cattura la radiazione stellare per alimentare le miniere. Più efficiente vicino alla stella.',
+      description: 'Cattura la radiazione stellare per alimentare le miniere. La resa dipende dal livello, non dalla temperatura.',
       baseCost: { metal: 75, crystal: 30, deuterium: 0 },
       factor: 1.5,
       requirements: {}

@@ -40,7 +40,7 @@
         if (!['metalMine', 'crystalMine', 'deuteriumSynth'].includes(b.id)) return 0;
         const key = b.id === 'metalMine' ? 'metal' : b.id === 'crystalMine' ? 'crystal' : 'deuterium';
         if (key !== resId) return 0;
-        return Math.floor((Data.getBaseHourlyProduction(b.id, nextLv, planet.maxTemp) - Data.getBaseHourlyProduction(b.id, curLv, planet.maxTemp)) * effSpeed * (prod.efficiency || 1));
+        return Math.floor((Data.getBaseHourlyProduction(b.id, nextLv, planet.maxTemp) - Data.getBaseHourlyProduction(b.id, curLv, planet.maxTemp)) * effSpeed * (prod.efficiency ?? 1));
       };
 
       const hasM = isCreative || planet.resources.metal >= cost.metal;
