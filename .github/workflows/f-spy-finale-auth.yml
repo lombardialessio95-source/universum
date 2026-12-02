@@ -1,0 +1,85 @@
+name: F-SPY-FINALE isolated Auth and Firestore
+on:
+  push:
+    branches: ['diagnostic/F-SPY-FINALE-auth']
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Materialize exact candidate
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/results"
+          bundle="$PWD/.f-spy-finale/checkpoint.bundle"
+          echo "221f03f6c86c10ab776c01f3e1859bc7112ef4063091daa17e88024677f444da  $bundle" | sha256sum -c
+          git bundle verify "$bundle"
+          git fetch "$bundle" refs/heads/candidate/F-SPY-FINALE:refs/heads/final-gate
+          git worktree add --detach "$RUNNER_TEMP/game" final-gate
+          cd "$RUNNER_TEMP/game"
+          test "$(git rev-parse HEAD)" = 9b66a1229e64f34c607a914eda3a476ffda715bd
+          test "$(git rev-parse HEAD^{tree})" = c680ce6785816734ff58193bc22fb176df126e74
+          test "$(git rev-parse HEAD^)" = e6c87cd45d1bd3cdf617f7e7e6418afec94da721
+          test "$(git hash-object firestore.rules)" = 5c5a233d1b0961c2f18256f0d672f671d4f34eca
+          git log -1 --format='%H %T %P' | tee "$RUNNER_TEMP/results/git.log"
+          python3 tools/build_release.py
+          git diff --exit-code HEAD
+      - name: Install isolated demo tools
+        shell: bash
+        run: |
+          set -euo pipefail
+          d="$RUNNER_TEMP/deps"
+          npm install --prefix "$d" --no-audit --no-fund firebase-tools@13.35.1 firebase@10.12.2 firebase-admin@12.7.0 playwright@1.51.1
+          chrome="$(command -v google-chrome || command -v google-chrome-stable)"
+          "$chrome" --version
+          export REAL_CHROME_BIN="$chrome"
+          cat > "$RUNNER_TEMP/chrome-multiprocess" <<'SH'
+          #!/usr/bin/env bash
+          set -euo pipefail
+          args=()
+          for arg in "$@"; do
+            case "$arg" in
+              --single-process|--no-zygote) ;;
+              *) args+=("$arg");;
+            esac
+          done
+          exec "$REAL_CHROME_BIN" "${args[@]}"
+          SH
+          bash -n "$RUNNER_TEMP/chrome-multiprocess"
+          chmod +x "$RUNNER_TEMP/chrome-multiprocess"
+          echo "REAL_CHROME_BIN=$chrome" >> "$GITHUB_ENV"
+          echo "CHROME_BIN=$RUNNER_TEMP/chrome-multiprocess" >> "$GITHUB_ENV"
+          echo "NODE_PATH=$d/node_modules" >> "$GITHUB_ENV"
+          echo "FIREBASE_SDK_DIR=$d/node_modules/firebase" >> "$GITHUB_ENV"
+      - name: Run real Auth and Firestore on loopback with natural mission time
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/game"
+          printf '%s\n' '{"firestore":{"rules":"firestore.rules"},"emulators":{"firestore":{"host":"127.0.0.1","port":8080},"auth":{"host":"127.0.0.1","port":9099},"ui":{"enabled":false},"singleProjectMode":true}}' > "$RUNNER_TEMP/game/spy-demo.json"
+          test -s "$FIREBASE_SDK_DIR/firebase-auth-compat.js"
+          test -s "$FIREBASE_SDK_DIR/firebase-firestore-compat.js"
+          export GCLOUD_PROJECT=demo-universum-f-spy GOOGLE_CLOUD_PROJECT=demo-universum-f-spy
+          "$RUNNER_TEMP/deps/node_modules/.bin/firebase" emulators:exec --project demo-universum-f-spy --only firestore,auth --config spy-demo.json 'test -n "$FIREBASE_AUTH_EMULATOR_HOST" && timeout 180 node tests/smoke_f_spy_emulator.js' | tee "$RUNNER_TEMP/results/sdk.log"
+          grep -F 'identità Firebase Auth Emulator' "$RUNNER_TEMP/results/sdk.log"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: f-spy-finale-auth-logs
+          path: |
+            ${{ runner.temp }}/results
+            ${{ runner.temp }}/game/firestore-debug.log
