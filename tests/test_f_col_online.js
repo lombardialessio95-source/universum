@@ -69,7 +69,9 @@ function fixture(){
    await assert.rejects(MP.scanOnlinePhalanx(uni,0,1,1.5),/Coordinate/);
    assert.equal(store.get(origin).resources.deuterium,D);
    inject='after';
-   const scan=await MP.scanOnlinePhalanx(uni,0,1,2);
+   const request=MP.scanOnlinePhalanx(uni,0,1,2);
+   await assert.rejects(MP.scanOnlinePhalanx(uni,0,1,2),/già in corso/);
+   const scan=await request;
    assert.deepEqual(clone(scan.movements),[{attackerName:'Visible',targetCoords:{g:1,s:2,p:2},arrivalTime:base.arrivalTime}]);
    assert.equal(store.get(origin).resources.deuterium,D-5000);
    assert.equal(p.resources.deuterium,D-5000);

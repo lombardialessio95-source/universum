@@ -87,6 +87,7 @@
   const clone = value => JSON.parse(JSON.stringify(value));
   const appliedEvents = new WeakMap();
   const checkpoints = new WeakMap();
+  const lunarActions = new WeakSet();
   function recordServiceEvent(upd, before, fleet, resources = {}, defenses = {}, previous = {}, hangarOp = null) {
     const services = window.UniversumServices;
     const economic = services?.ids.some(id=>before?.[id] || fleet[id]);
@@ -411,14 +412,16 @@
   // iniziale applica una sola volta produzione, maturazioni e inbox esistenti.
   // La successiva transazione lavora sullo stock confermato dei soli estremi.
   async function runOnlineLunarAction(u, action, planets) {
+    if (!u || lunarActions.has(u)) throw Error('Operazione lunare già in corso.');
     const uid=getAuth().currentUser?.uid;
     const guard=G.ordinaryMutationGuard(u,uid);
+    lunarActions.add(u);
     try {
       if (u.creativeMode || planets.some(p=>!p?.id || !u.planets.includes(p)))
         throw Error('Colonie lunari non disponibili.');
       const op={...action,planets,id:window.UniversumServices.uid(),guard};
       return await syncPlayerState(u,{force:true,lunarAction:op});
-    } finally { guard.release(); }
+    } finally { lunarActions.delete(u); guard.release(); }
   }
 
   async function commitOnlineLunarAction(u,op,uid) {

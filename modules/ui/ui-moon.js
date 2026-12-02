@@ -369,6 +369,14 @@
       .map((pl, i) => ({ pl, i }))
       .filter((item) => item.i !== pIdx && item.pl.moon);
 
+    const gateStatus = moon=>{
+      if (isCreative) return 'Disponibile in modalità Creativa';
+      if (!(moon?.buildings?.jumpGate >= 1)) return 'Portale non costruito';
+      const until=Number(moon.jumpGateCooldownUntil || 0);
+      if (until<=Date.now()) return 'Pronto';
+      return `Ricarica residua <span class="live-timer" data-end="${until}">${formatDuration(Math.ceil((until-Date.now())/1000))}</span>`;
+    };
+
     viewport.innerHTML = `
       <div style="display:flex; flex-direction:column; gap:14px;">
         <div class="glass-panel" style="padding:14px;">
@@ -432,12 +440,14 @@
           <h3 style="font-size:1rem; color:var(--btn-gold); margin-bottom:8px;">PORTALE IPERSPAZIALE</h3>
           ${otherMoons.length === 0 ? '<p class="text-muted">Crea almeno un’altra Luna su una colonia per attivare i salti tra Portali.</p>' : `
             <div class="form-group">
-              <label>Luna di Destinazione</label>
+              <label for="jumpgate-dest-select">Luna di destinazione</label>
               <select id="jumpgate-dest-select" class="form-control">
                 ${otherMoons.map((m) => `<option value="${m.i}">${escapeHTML(m.pl.moon.name || 'Luna')} (${escapeHTML(m.pl.name)} [${m.pl.coords.g}:${m.pl.coords.s}:${m.pl.coords.p}])</option>`).join('')}
               </select>
             </div>
-            <button type="button" id="btn-trigger-jumpgate" class="btn btn-creative" style="width:100%;">${svgIcon('bolt')} TELETRASPORTA TUTTA LA FLOTTA (10.000 D)</button>
+            <p class="text-muted">Origine · ${gateStatus(moon)}</p>
+            <p class="text-muted" id="jumpgate-dest-status">Destinazione · ${gateStatus(otherMoons[0]?.pl.moon)}</p>
+            <button type="button" id="btn-trigger-jumpgate" class="btn btn-creative" style="width:100%;">${svgIcon('bolt')} TELETRASPORTA LA FLOTTA ${isCreative ? '' : '· 10.000 D'}</button>
           `}
         </div>
       </div>
@@ -485,6 +495,11 @@
       } catch (error) {
         if (st.currentUniverse===uni) UI.toast(error.message,'error');
       } finally { button.disabled=false; }
+    });
+
+    document.getElementById('jumpgate-dest-select')?.addEventListener('change',event=>{
+      const selected=uni.planets[Number(event.currentTarget.value)];
+      viewport.querySelector('#jumpgate-dest-status').innerHTML='Destinazione · '+gateStatus(selected?.moon);
     });
 
     document.getElementById('btn-trigger-jumpgate')?.addEventListener('click', async (event) => {

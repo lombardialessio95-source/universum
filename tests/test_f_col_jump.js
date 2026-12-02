@@ -33,7 +33,7 @@ for(const [speed,seconds] of [[1,3600],[5,720],[10,360],[100,36],[1000,3]]) asse
 for (const [setup,error] of [
  [({b})=>b.moon.jumpGateCooldownUntil=now()+600000,/Destinazione:.*ricarica/],
  [({b})=>b.moon.buildings.jumpGate=0,/Destinazione/],
- [({b})=>b.embargo={},/bloccata/],
+ [({a})=>a.moon=null,/Luna/],
  [({a})=>a.resources.deuterium=9999,/10.000/],
  [({a})=>a.mothershipHangars.pop(),/hangar/],
  [({b})=>b.mothershipHangars[0].id='mother_test',/duplicata/],

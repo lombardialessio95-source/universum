@@ -15,7 +15,8 @@ for (const [i,[low,high]] of bounds.entries()) {
   }
   assert.equal(values.size,41);
   const u=uni(1);
-  const targetCoords={g:1,s:1,p:i+1===2?3:i+1};
+  if (i+1===2) u.planets[0].coords.p=1;
+  const targetCoords={g:1,s:1,p:i+1};
   const slot=G.generateProceduralSlot(u,1,1,targetCoords.p);
   const f={targetCoords,mission:'colonize',fleet:{colonyShip:1},cargo:{}};
   handleMissionArrival(u,f);

@@ -528,7 +528,6 @@
         coordKey(toP.coords.g,toP.coords.s,toP.coords.p)) throw Error('Seleziona due pianeti diversi dotati di Luna.');
     if (!fromP.moon || !toP.moon) throw Error('Entrambi i pianeti devono possedere una Luna.');
     for (const [label,p] of [['Origine',fromP],['Destinazione',toP]]) {
-      if (p.embargo || p.occupation) throw Error(`${label}: colonia bloccata da embargo o occupazione.`);
       if (universe.creativeMode) continue;
       if (!(p.moon.buildings?.jumpGate >= 1)) throw Error(`${label}: Portale Iperspaziale non operativo.`);
       const until=Number(p.moon.jumpGateCooldownUntil ?? 0);
@@ -615,7 +614,6 @@
 
   function planPhalanxScan(universe, origin, galaxy, system, incoming, viewer, now = Date.now()) {
     if (!origin?.moon) throw Error('Il pianeta selezionato non ha una Luna.');
-    if (origin.embargo || origin.occupation) throw Error('Colonia bloccata da embargo o occupazione.');
     const g=Number(galaxy), s=Number(system);
     if (!Number.isSafeInteger(g) || !Number.isSafeInteger(s) || g<1 || s<1 ||
         g>Number(universe.galaxies || 3) || s>Number(universe.systemsPerGalaxy || 250)) throw Error('Coordinate di scansione non valide.');
