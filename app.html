@@ -18,6 +18,12 @@
   <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@500;700;900&family=Rajdhani:wght@500;600;700&display=swap" rel="stylesheet">
 
   <link rel="stylesheet" href="./style.css">
+  <style>
+    .maintenance-notice { padding: 10px 12px; margin: 0 0 12px; border: 1px solid #e6ad45; border-radius: 8px; background: #241a0e; color: #ffe1a3; font-size: 0.88rem; line-height: 1.35; }
+    .maintenance-notice strong { display: block; margin-bottom: 4px; }
+    #maintenance-game-notice { display: none; margin: 8px 0 0; }
+    .game-topbar:has(#mp-live-badge:not(.hidden)) #maintenance-game-notice { display: block; }
+  </style>
   <script>if (!new URLSearchParams(location.search).has("release")) location.replace("./");</script>
 </head>
 <body class="lobby-black">
@@ -82,6 +88,10 @@
 
     <!-- PANNELLO 2: ONLINE PvP (FIREBASE) -->
     <div id="lobby-panel-online" class="hidden">
+      <aside id="maintenance-lobby-notice" class="maintenance-notice" role="note">
+        <strong>AVVISO — MANUTENZIONE ONLINE PROGRAMMATA</strong>
+        <p>Giovedì 3 dicembre 2026, ore 22:30 (ora italiana), la modalità online entrerà in manutenzione per un importante aggiornamento. Completate le missioni e fate rientrare tutte le flotte entro tale orario; evitate nuove missioni che terminano dopo la scadenza. Le flotte ancora in viaggio potrebbero andare perse durante l'aggiornamento. La modalità offline resterà disponibile.</p>
+      </aside>
       <!-- FORM LOGIN / REGISTRAZIONE -->
       <div id="mp-auth-box" class="glass-panel" style="padding:20px; max-width:520px; margin:0 auto;">
         <h2 style="font-size:1.1rem; color:var(--res-crystal); margin-bottom:6px; text-align:center;">ACCESSO RETE GALATTICA PvP</h2>
@@ -165,6 +175,10 @@
           <span id="res-energy-val" class="res-val text-energy">0 / 0</span>
         </div>
       </div>
+      <aside id="maintenance-game-notice" class="maintenance-notice" role="note">
+        <strong>AVVISO — MANUTENZIONE ONLINE PROGRAMMATA</strong>
+        <p>Giovedì 3 dicembre 2026, ore 22:30 (ora italiana), la modalità online entrerà in manutenzione per un importante aggiornamento. Completate le missioni e fate rientrare tutte le flotte entro tale orario; evitate nuove missioni che terminano dopo la scadenza. Le flotte ancora in viaggio potrebbero andare perse durante l'aggiornamento. La modalità offline resterà disponibile.</p>
+      </aside>
     </header>
 
     <!-- Dettaglio depositi: fuori dalla topbar per evitare clipping/backdrop filter. -->
