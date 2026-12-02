@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "version": "r73cff495d6b496e29f3e",
+  "version": "rfae49c8cb9217d09e5ab",
   "workerHash": "e6113328911026127c7b936a2bc671e2eddf4a68cf7f6168b1138fb7daa1e923",
   "files": {
     "app.html": "cd3cc5802778e72045370805c36e0cd6325364f9f168c1841cbc4d046bb87c48",
@@ -69,7 +69,7 @@
     "modules/ui/ui-buildings.js": "7e2a461d857422a7067bbe055f5f5995730e1dbc8939f56867b2a1e82db258c3",
     "modules/ui/ui-empire.js": "cdd0066c8f696db6b39ab9ce39286daa7c3a4d397c136600270267d9894ac40a",
     "modules/ui/ui-galattica.js": "1c1c6918afdba8c09a7dd833c53062db36b575b00fbd7c4bb4da28d0d1a1d301",
-    "modules/ui/ui-moon.js": "94b38f69de0f78c66c8898179414d51396ea0efa86841fc496710dc982a10bb8",
+    "modules/ui/ui-moon.js": "52ab6bffba4a2c9adbc391b109184a690dde574067aa216a269904e5fe8350e1",
     "modules/ui/ui-research.js": "4c951c1529dce2c136ede8b225eb62c07b8602bd02774e925a8b17d7678318a4",
     "modules/ui/ui-shipyard.js": "3037a9699324b17c48da8c2e548107be9dfb7f251a2e3ccd78e9a3b247de41bf",
     "modules/ui/work-orders.js": "d6c12ee4fa3c713d168d68c4207e45ca4bf28c6b405b38072525a18ac9a75028",

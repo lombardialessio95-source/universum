@@ -361,6 +361,8 @@
     const moon = planet.moon;
     const usedFields = Data.getMoonUsedFields(moon);
     const maxFields = Data.getMoonMaxFields(moon);
+    const freeFields = Math.max(0, maxFields - usedFields);
+    const lunarOrder = moon.buildQueue?.[0];
     const otherMoons = uni.planets
       .map((pl, i) => ({ pl, i }))
       .filter((item) => item.i !== pIdx && item.pl.moon);
@@ -373,8 +375,9 @@
               <h2 style="font-size:1.2rem; color:#fff; display:inline-flex; align-items:center; gap:6px;">${svgIcon('moon')} ${escapeHTML(moon.name || 'Luna')}</h2>
               <button type="button" id="btn-rename-moon" class="btn btn-blue btn-sm" style="min-width:44px; min-height:44px;">${svgIcon('edit')} Rinomina Luna</button>
             </div>
-            <span class="badge badge-blue">Campi Lunari: ${usedFields} / ${maxFields}</span>
+            <span class="badge badge-blue">Campi lunari · ${usedFields} occupati · ${maxFields} totali · ${freeFields} liberi</span>
           </div>
+          ${lunarOrder ? `<p class="text-muted">In costruzione: ${escapeHTML(Data.MOON_BUILDINGS[lunarOrder.id]?.name || lunarOrder.id)} Lv.${Number(lunarOrder.targetLevel)}</p>` : ''}
         </div>
 
         <div style="display:grid; grid-template-columns:repeat(auto-fill, minmax(305px, 1fr)); gap:12px;">
@@ -382,7 +385,9 @@
             const curLv = Number(moon.buildings?.[mb.id] || 0);
             const nextLv = curLv + 1;
             const cost = Data.getBuildingCost(mb.id, nextLv, true);
-            const buildSec = Engine.getBuildingBuildTime(uni, planet, mb.id, nextLv, true);
+            const maxed = mb.maxLevel && curLv >= mb.maxLevel;
+            const canQueue = isCreative || (!lunarOrder && (mb.id === 'lunarBase' || freeFields > 0));
+            const buildSec = maxed ? 0 : Engine.getBuildingBuildTime(uni, planet, mb.id, nextLv, true);
             return `
               <div class="glass-panel" style="padding:14px; display:flex; flex-direction:column; gap:10px;">
                 <div style="display:flex; gap:12px; align-items:flex-start;">
@@ -393,8 +398,10 @@
                       <span class="badge badge-blue">Lv.${curLv}</span>
                     </div>
                     <p class="text-muted" style="font-size:0.86rem;">${escapeHTML(mb.description)}</p>
+                    ${mb.id === 'lunarBase' ? '<p class="text-muted">Per livello: +3 campi totali, 1 occupato dalla Base, +2 liberi netti.</p>' : ''}
                   </div>
                 </div>
+                ${maxed ? '<p class="text-muted">Livello massimo raggiunto.</p>' : `
                 <div style="font-size:0.88rem; font-weight:700; display:flex; flex-wrap:wrap; gap:10px;">
                   <span class="cost-item text-metal">${resIconTag('metal')} ${formatNum(cost.metal)}</span>
                   <span class="cost-item text-crystal">${resIconTag('crystal')} ${formatNum(cost.crystal)}</span>
@@ -402,8 +409,8 @@
                 </div>
                 <div style="display:flex; justify-content:space-between; align-items:center; margin-top:auto;">
                   <span style="display:inline-flex; align-items:center;">${svgIcon('clock')} ${isCreative ? '<strong class="text-metal">ISTANTANEO (0s)</strong>' : formatDuration(buildSec)}</span>
-                  <button type="button" class="btn btn-green btn-sm btn-build-moon" data-mbid="${mb.id}">COSTRUISCI</button>
-                </div>
+                  <button type="button" class="btn btn-green btn-sm btn-build-moon" data-mbid="${mb.id}" ${canQueue ? '' : 'disabled'}>COSTRUISCI</button>
+                </div>`}
               </div>
             `;
           }).join('')}
