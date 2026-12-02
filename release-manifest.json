@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "version": "r99f8bdedec6d759e9145",
+  "version": "r627b236dc5baeb55b2e9",
   "workerHash": "e6113328911026127c7b936a2bc671e2eddf4a68cf7f6168b1138fb7daa1e923",
   "files": {
     "app.html": "cd3cc5802778e72045370805c36e0cd6325364f9f168c1841cbc4d046bb87c48",
@@ -53,7 +53,7 @@
     "modules/online/galattiche.js": "bf0af73ec246426046adb17938b9d05c1889c4de5eb93eab445f781579ce0add",
     "modules/online/sieges.js": "28cd7d7f5390cf3735d6fc6050bb34120ae669fad58cfa6014972af26a67013e",
     "modules/online/suprema-staging-client.js": "9d5c8d7cf3bacef39ff1a32a596c4ab72b2ea6e3b3300703eb009d5de68e72a9",
-    "modules/online/sync.js": "1af2d3849ab74aea76f3e9ef41a3b0a37095a9785a730e7695aa5b5d5ccd4cab",
+    "modules/online/sync.js": "0868978b14663014310a77edbe2dfd384956db8e3dd85db4d3524bd7675b2752",
     "modules/online/universes.js": "a914e4ff98834ddefc437d6b4bb2cbd3a2933e91aab4749eff11b9f2f9c387b0",
     "modules/ui/diplomacy.js": "167e7f1654c0c3a783dec96f4fd3db43bfc5ef0b6e490efdd75034f530b5a0e1",
     "modules/ui/espionage.js": "7955c38ad8b7c6c9694579f83237ccd615c07753bca27ee71a49ebd75b25eabc",

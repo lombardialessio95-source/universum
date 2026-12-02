@@ -62,3 +62,25 @@ console.log('PASS F-POINTS shared formula: '+tests+' catalog/transfer/loss cases
   Galaxy.processFleetsAndBots(restored,now());assert.equal(P(restored),v,'offline replay');setTime(start);
 }
 console.log('PASS offline siege and actual dispatch/deploy/save/replay');
+{
+  const {E,now}=require('./helpers/game');const t=uni(1),p=t.planets[0];
+  p.fleet={};p.defenses={};t.researches.combustionDrive=6;const base=P(t);
+  E.buildUnits(t,0,'lightFighter',4,false);E.buildUnits(t,0,'rocketLauncher',4,true);
+  assert.equal(P(t),base,'paid, not yet built');
+  const end=Math.max(p.shipyardQueue[0].endTime,p.defenseQueue[0].endTime);
+  const saved=plain(t), advance=win.__UniversumEngineModules.advanceQueuesAtTimestamp;
+  advance(saved,end);assert.equal(P(saved),base+4*4+4*2,'actually built');
+  advance(saved,end);assert.equal(P(saved),base+4*4+4*2,'queue replay');
+  const battle=win.UniversumGalaxy.resolveCombat({deathStar:1},{weaponsTech:100},{fleet:{},defenses:{rocketLauncher:4},tech:{},resources:{metal:0,crystal:0,deuterium:0},buildings:{}},{random:()=>0.9});
+  const loss=Object.values(battle.repairedDefenses || {}).reduce((a,b)=>a+b,0);
+  saved.planets[0].defenses=battle.repairedDefenses;
+  assert.equal(P(saved),base+16+2*loss,'combat uses repaired survivors only');
+}
+{
+  const t=uni(1),p=t.planets[0];p.fleet={solarSatellite:2};const original=P(t);t.planets.push({...plain(p),id:'copy',buildings:{},fleet:{solarSatellite:1}});p.fleet.solarSatellite=1;
+  assert.equal(P(t),original,'fractional weight independent of planet partition');
+  const ui=win.UniversumUI;ui.state.currentUniverse=t;ui.state.isMultiplayerMode=false;ui.formatNum=String;ui.escapeHTML=String;
+  const viewport={innerHTML:'',querySelectorAll:()=>[]};
+  ui.renderHighscoreAndQuests(viewport).then(()=>{assert(viewport.innerHTML.includes('Difese:'));assert(viewport.innerHTML.includes('>'+original+' pt<'));console.log('PASS offline ranking renders shared score');}).catch(e=>{console.error(e);process.exitCode=1;});
+}
+console.log('PASS construction, maturation, combat survivors, fractional weight');

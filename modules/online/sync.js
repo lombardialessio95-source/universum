@@ -157,6 +157,9 @@
   }
   async function pointFlightsAtCheckpoint(tx, uniRef, u, uid, checked, newFlights) {
     const roster = pointRosters.get(u);
+    // Senza una lista server iniziale il punteggio resta quello confermato.
+    // Non pagare letture che non possono ancora produrre un totale affidabile.
+    if (roster?.complete===false) return {flights:newFlights,readIds:[],activeIds:new Set(newFlights.map(f=>f.id)),complete:false};
     const ids = new Set(roster?.ids || []);
     for (const f of u.fleetsInFlight || []) {
       if ((!f.attackerUid || f.attackerUid===uid) && !f.resolved && f.status!=='completed' && pointFleetId(f.id)) ids.add(f.id);
