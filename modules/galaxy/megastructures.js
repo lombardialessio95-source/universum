@@ -264,11 +264,11 @@
   }
 
 
-  function assignCrepuscoloWreck(universe, planet) {
+  function assignCrepuscoloWreck(universe, planet, now = Date.now()) {
     const def = window.UniversumData.CREPUSCOLO;
     if (!planet || !isBacinoVuoto(planet, universe) || getCrepuscoloState(universe).has) return false;
     planet.bacinoSpaziale.everUsed = true;
-    planet.bacinoSpaziale.crepuscolo = makeCrepuscoloProject('wreck', def.wreckRepairDays, Date.now());
+    planet.bacinoSpaziale.crepuscolo = makeCrepuscoloProject('wreck', def.wreckRepairDays, now);
     return true;
   }
 

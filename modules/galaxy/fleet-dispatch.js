@@ -359,7 +359,8 @@
       returnTime: timeline?.returnTime ?? now + durationSec * 2000,
       durationSec,
       ...(timeline || {}),
-      ...(mission === 'explore' ? { exploreHours } : {})
+      ...(mission === 'explore' || mission === 'expedition' ? {exploreHours,rewardRulesVersion:G.explorationRewardVersion,
+        ...(cleanFleet.crepuscolo ? {expeditionCrepuscoloAt:originP.bacinoSpaziale.crepuscolo.startedAt ?? null} : {})} : {})
     };
 
     if (isGalatticaOrigin) {

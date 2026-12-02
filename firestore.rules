@@ -530,11 +530,29 @@ service cloud.firestore {
         && (d.mission!='recycle' || d.ships.get('recycler',0)>0)
         && (d.mission!='destroyMoon' || d.ships.get('deathStar',0)>0);
     }
+    function validExpeditionVersion(d) {
+      return !('rewardRulesVersion' in d)
+        ? !d.keys().hasAny(['expeditionPilotAt','expeditionPilotJoinedAt','expeditionCrepuscoloAt','expeditionOriginPlanetId'])
+        : (d.rewardRulesVersion==2 && d.rewardRulesVersion is int
+          && d.mission in ['explore','expedition'] && d.attackerUid==request.auth.uid
+          && (d.expeditionPilotAt==null || d.expeditionPilotAt is timestamp)
+          && (d.expeditionPilotJoinedAt==null || d.expeditionPilotJoinedAt is int)
+          && (('originGalatticaKey' in d) || d.expeditionOriginPlanetId is string)
+          && (!('expeditionCrepuscoloAt' in d) || (d.ships.get('crepuscolo',0)==1
+            && (d.expeditionCrepuscoloAt==null || d.expeditionCrepuscoloAt is int))));
+    }
+    function expeditionPilotMatches(uniId,d) {
+      let pilot=get(pilotPath(uniId,d.attackerUid)).data;
+      return d.expeditionPilotAt==pilot.get('at05ProfileCreatedAt',null)
+        && d.expeditionPilotJoinedAt==pilot.get('joinedAt',null);
+    }
     function validNewFleetCreate(uniId,fleetId) {
       let d=request.resource.data;
       let npc=d.attackerUid!=request.auth.uid;
       return validFleetAlias(d) && validNewFleetCargo(d) && validNewFleetClock(d,npc)
         && validFleetCoordinatePair(uniId,d,npc)
+        && validExpeditionVersion(d)
+        && (!('rewardRulesVersion' in d) || expeditionPilotMatches(uniId,d))
         && (npc ? (validNpcRaidCreate(uniId,fleetId) && validRaidShipQuantities())
           : ((d.defenderUid==null || (d.defenderUid is string && d.defenderUid!=''))
             && validHumanFleetTarget(uniId,d) && validMissionPrerequisites(d)
@@ -800,7 +818,8 @@ service cloud.firestore {
         // Questo impedisce a un client malevolo di cambiare attackerUid, targetCoords, originCoords,
         // o di riscrivere ships/cargo con valori inventati durante il volo.
         allow update: if signedIn() && fleetParty() ? (
-          request.resource.data.diff(resource.data).affectedKeys().hasOnly(fleetFieldsForUpdate())
+          (resource.data.get('rewardRulesVersion',0)!=2 || resource.data.attackerUid==request.auth.uid)
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(fleetFieldsForUpdate())
           && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['crepuscoloDamaged'])
             || (resource.data.status == 'outbound' && request.resource.data.status in ['returning','embargo','occupy']
               && resource.data.ships.crepuscolo == 1 && request.resource.data.crepuscoloDamaged == true))

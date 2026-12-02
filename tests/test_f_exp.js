@@ -1,5 +1,5 @@
 'use strict';
-// F-EXP: cap dei nuovi premi, non una nuova tabella probabilità.
+// F-EXP: cap dei nuovi premi e tabella condivisa fra risolutori.
 // Usa i risolutori produttivi, l'orologio VM e il mock Firestore versionato F3.
 const assert=require('node:assert/strict');
 const fs=require('node:fs'),path=require('node:path'),Module=require('node:module');
@@ -21,7 +21,7 @@ function rng(values,fn){const old=Math.random;let pos=0;Math.random=()=>values[p
 const epoch=now();
 function fixture(ships={smallCargo:10},load=cargo(),bh=false,hours=1){
   setTime(epoch);const u=uni(1);u.activeSieges=[];u.incomingSieges=[];u.speed=5;u.researches.expeditionTech=30;
-  const f={id:'exp',mission:'explore',status:'outbound',originPlanetId:u.planets[0].id,
+  const f={id:'exp',mission:'explore',status:'outbound',rewardRulesVersion:2,originPlanetId:u.planets[0].id,
     originCoords:plain(u.planets[0].coords),targetCoords:{g:1,s:1,p:16},fleet:plain(ships),ships:plain(ships),cargo:plain(load),
     options:{blackHole:bh},exploreHours:hours,departureTime:epoch-60000,zoneArrivalTime:epoch-30000,
     explorationEndTime:epoch,arrivalTime:epoch,returnTime:epoch+30000,carrierHangars:[]};
@@ -29,6 +29,7 @@ function fixture(ships={smallCargo:10},load=cargo(),bh=false,hours=1){
 }
 function arrival(t,draws,enhanced=false){const oldTime=t.f.returnTime;const oldArrival=t.f.arrivalTime;
   rng(draws,()=>enhanced?S.tickSiegesAndMissions(t.u):api.handleMissionArrival(t.u,t.f,epoch));
+  if (!Object.values(t.f.ships).some(n=>n>0)) return t;
   assert.equal(t.f.status,'returning');assert.equal(t.f.returnTime,oldTime);assert.equal(t.f.arrivalTime,oldArrival);
   return t;
 }
@@ -46,11 +47,11 @@ family('blackhole',()=>test('singolarità: stiva e premio effettivamente riporta
   arrival(t,[.049999]);eq(t.f.cargo,add(before,reference(t.f.fleet,before,cargo(500000,300000,200000))));
   assert.equal(sum(t.f.cargo),50000);assert.match(t.u.messages[0].body,/Caricato:/);
 }));
-family('multi',()=>test('bonus multi-ora storico del tick: nessun premio oltre stiva',()=>{
-  const t=fixture({smallCargo:1},cargo(100,0,0),false,4);const before=plain(t.f.cargo);const draws=[.4,.5,.6];
-  const found=cargo(...[2500+draws[0]*6000,1800+draws[1]*4500,900+draws[2]*2500].map(n=>Math.floor(n*4*Math.sqrt(5))));
-  arrival(t,draws,true);eq(t.f.cargo,add(before,reference(t.f.fleet,before,found)));
-  const after=plain(t.f);rng([0],()=>S.tickSiegesAndMissions(t.u));eq(t.f,after,'replay offline');
+family('multi',()=>test('multi-ora: il tick assedi non assegna premi e il resolver usa la tabella comune',()=>{
+  const t=fixture({smallCargo:1},cargo(100,0,0),false,4);const before=plain(t.f);
+  S.tickSiegesAndMissions(t.u);eq(t.f,before);
+  arrival(t,[.90]);eq(t.f.cargo,before.cargo);
+  const after=plain(t.f);G.processFleetsAndBots(t.u);eq(t.f,after,'replay offline');
 }));
 family('pirates',()=>test('pirati: identificativo del vettore realmente superstite e carico residuo',()=>{
   const t=fixture({mothership:2,smallCargo:2},cargo(49980,0,0));
@@ -152,7 +153,7 @@ family('events',()=>{
   for(const key of ['metal','crystal']){const t=fixture({smallCargo:1},cargo(5,0,0));t.p.resources[key]=0;const before=plain(t.p.resources);
     arrival(t,[.55]);eq(t.f.cargo,cargo(5000,0,0));eq(t.f.ships,{smallCargo:1});eq(t.p.resources,before);groups++;}
   for(const roll of [.35,.999999]){const t=fixture({smallCargo:1},cargo(0,20,30),true);arrival(t,[roll]);eq(t.f.cargo,cargo(0,20,4980));groups++;}
-  for(const roll of [.05,.349999]){const t=fixture({smallCargo:1},cargo(10,20,30),true);arrival(t,[roll]);eq(t.f.fleet,{smallCargo:0});eq(t.f.cargo,cargo(10,20,30));groups++;}
+  for(const roll of [.05,.349999]){const t=fixture({smallCargo:1},cargo(10,20,30),true);arrival(t,[roll]);eq(t.f.fleet,{});eq(t.f.cargo,cargo());groups++;}
   for(const kind of ['free','occupied','none','blackhole','threshold-hours','threshold-ships','threshold-roll']){
     const def=D.CREPUSCOLO;
     const t=fixture({deathStar:kind==='threshold-ships'?def.wreckMinDeathStars-1:def.wreckMinDeathStars},cargo(),kind==='blackhole',kind==='threshold-hours'?def.wreckExploreHours-1:def.wreckExploreHours);
@@ -185,7 +186,7 @@ if(mode==='all'||mode==='online'){
  let groups=0;const seed=(ships,load,opts={})=>{
    const {uni,p}=setup();game.setTime(Date.now());p.fleet={};p.mothershipHangars=[];store.set(t+'/planets/1_1_2',clone(p));
    const id='expedition-test',ref=docRef(t+'/fleets/'+id),now=Date.now();
-   const f={id,schemaVersion:2,status:'outbound',phase:'IN VIAGGIO',resolved:false,mission:'expedition',attackerUid:'u1',attackerName:'Alice',
+   const f={id,schemaVersion:2,rewardRulesVersion:2,expeditionPilotAt:null,expeditionPilotJoinedAt:null,expeditionOriginPlanetId:p.id,status:'outbound',phase:'IN VIAGGIO',resolved:false,mission:'expedition',attackerUid:'u1',attackerName:'Alice',
      attackerTech:{expeditionTech:4},expeditionHours:4,originKey:'1_1_2',originCoords:{g:1,s:1,p:2},targetKey:'1_1_16',targetCoords:{g:1,s:1,p:16},
      departureTime:now-120000,arrivalTime:now-1000,returnTime:now+60000,ships:clone(ships),fleet:clone(ships),cargo:clone(load),carrierHangars:[],...opts};
    store.set(ref.path,clone(f));win.UniversumUI.state.currentUniverse=uni;uni.fleetsInFlight=[clone(f)];
@@ -193,7 +194,7 @@ if(mode==='all'||mode==='online'){
  };
  async function draw(seq,fn){const old=Math.random;let i=0;Math.random=()=>seq[i++]??.99;try{return await fn();}finally{Math.random=old;}}
  const resolve=()=>MP.resolveArrivedOnlineFleets('F3',1);
- function expected(f,draws){const mult=(1+4*.25)*(1+(4-1)*.22),found=res(Math.floor((8000+draws[1]*14000)*mult),Math.floor((5000+draws[2]*9000)*mult),Math.floor((2000+draws[3]*5000)*mult));
+ function expected(f,draws){const found=f.blackHole?res(500000,300000,200000):res(Math.floor(15000+draws[1]*45000),Math.floor(10000+draws[2]*30000),0);
    const cap=Object.entries(f.ships).reduce((n,[k,q])=>n+game.D.SHIPS[k].cargo*q,0),free=Math.max(0,cap-sum(f.cargo)),total=sum(found);
    return {found,load:add(f.cargo,Object.fromEntries(keys.map(k=>[k,total>free?Math.floor(found[k]*free/total):found[k]])))};
  }
@@ -215,10 +216,34 @@ if(mode==='all'||mode==='online'){
    const home=store.get(t+'/planets/1_1_2');eq(home.inbox.fleet,{smallCargo:10});eq(home.inbox.resources,e.load);const snap=clone(home);await resolve();eq(store.get(t+'/planets/1_1_2'),snap);groups++;
    // Historical return is not re-capped, and recall grants no fresh loot.
    for(const mission of ['expedition','recall']){const x=seed({smallCargo:1},res(60000,10,20),{mission,status:'returning',returnTime:Date.now()-1,arrivalTime:Date.now()-1});await draw([0],resolve);eq(store.get(t+'/planets/1_1_2').inbox.resources,x.f.cargo);groups++;}
-   for(const roll of [.55,.779999,.78,.99999]){const x=seed({smallCargo:1},res(100));await draw([roll,.5],resolve);const after=store.get(x.ref.path);eq(after.cargo,x.f.cargo);assert.equal(after.ships.lightFighter||0,roll<.78?Math.max(1,Math.floor((1+.5*3)*(1+4*.15))):0);groups++;}
-   // Existing BH flag is deliberately NOT a version discriminator: diagnostic only.
-   // Both legacy unresolved modes retain their existing event selection in this candidate.
-   const h=seed({smallCargo:10},res(),{blackHole:true});const he=expected(h.f,draws);await draw(draws,resolve);eq(store.get(h.ref.path).cargo,he.load);assert.equal(store.get(h.ref.path).blackHole,true);groups++;
+   for(const roll of [.35,.549999,.80,.99999]){const x=seed({smallCargo:1},res(100));await draw([roll,.5],resolve);const after=store.get(x.ref.path);eq(after.cargo,x.f.cargo);assert.equal(after.ships.lightFighter||0,roll<.55?5:0);assert.equal(after.ships.cruiser||0,roll<.55?1:0);groups++;}
+   const h=seed({smallCargo:10},res(),{blackHole:true});const he=expected(h.f,draws);await draw([.01],resolve);eq(store.get(h.ref.path).cargo,he.load);assert.equal(store.get(h.ref.path).blackHole,true);groups++;
+   const legacy=seed({smallCargo:1},res(70000,15,2),{rewardRulesVersion:undefined,blackHole:true});
+   const beforeLegacy=clone(legacy.f);await draw([.09],resolve);const old=store.get(legacy.ref.path);
+   eq(old.cargo,beforeLegacy.cargo);eq(old.ships,beforeLegacy.ships);assert.equal(old.returnTime,beforeLegacy.returnTime);groups++;
+   const wreck=seed({smallCargo:1},res());await draw([.59],resolve);const repaired=store.get(wreck.ref.path);
+   assert.equal(repaired.ships.deathStar,1);
+   eq(store.get(t+'/planets/1_1_2').inbox.resources,{metal:-250000,crystal:-125000});
+   await draw([.59],resolve);eq(store.get(t+'/planets/1_1_2').inbox.resources,{metal:-250000,crystal:-125000});groups++;
+   const abandoned=seed({smallCargo:1},res());store.get(t+'/planets/1_1_2').resources.metal=0;
+   await draw([.59],resolve);assert.equal(store.get(abandoned.ref.path).cargo.metal,5000);
+   assert.equal(store.get(abandoned.ref.path).ships.deathStar,undefined);groups++;
+   const rare=seed({deathStar:4},res(),{expeditionHours:24});
+   store.get(t+'/planets/1_1_2').bacinoSpaziale={status:'active',startedAt:1700,invictusActive:0,invictusConstructions:[]};
+   await draw([.001],resolve);const dock=store.get(t+'/planets/1_1_2').bacinoSpaziale;
+   assert.equal(dock.crepuscolo.projectKind,'wreck');assert.equal(dock.crepuscolo.daysTotal,30);
+   assert.equal(store.get(rare.ref.path).status,'returning');groups++;
+   const pending=seed({deathStar:4},res(),{expeditionHours:24});
+   const pendingPlanet=store.get(t+'/planets/1_1_2');
+   pendingPlanet.bacinoSpaziale={status:'active',startedAt:1700,invictusActive:0,invictusConstructions:[]};
+   pendingPlanet.inbox={dockReturns:{oldReturn:{originPlanetId:'destroyed-world',ships:{crepuscolo:1}}}};
+   await draw([.001],resolve);assert.equal(pendingPlanet.bacinoSpaziale.crepuscolo,undefined);
+   assert.equal(store.get(pending.ref.path).status,'returning');groups++;
+   const loss=seed({crepuscolo:1},res(600,2,1),{blackHole:true,originPlanetId:'A',birthBacinoAt:2300,expeditionCrepuscoloAt:2400});
+   store.get(t+'/planets/1_1_2').bacinoSpaziale={status:'active',startedAt:2300,crepuscolo:{status:'inMission',startedAt:2400}};
+   await draw([.12],resolve);const sunk=store.get(loss.ref.path);
+   assert.equal(sunk.status,'completed');eq(sunk.ships,{});eq(sunk.cargo,res());
+   assert.equal(store.get(t+'/planets/1_1_2').bacinoSpaziale.crepuscolo,undefined);groups++;
    // A failed transaction leaves cargo, ships, and messages unchanged; a lost ACK
    // after commit cannot reroll the event on the next resolver pass.
    for(const afterCommit of [false,true]){const x=seed({smallCargo:10},res());const before=clone([...store]);const orig=db.runTransaction,notify=api._mpNotifyError;let errors=0;
@@ -247,17 +272,40 @@ if(mode==='all'||mode==='online'){
    api.processEmbargoFleets=async()=>{};await draw(draws,resolve);const after=clone(store.get(fr.path));assert.equal(after.status,'returning');assert.equal(after.returnTime,plannedReturn);eq(after.cargo,expected({...originalFlight,ships:{smallCargo:10}},draws).load);
    await fr.update({arrivalTime:Date.now()-1,returnTime:Date.now()-1});await resolve();assert.equal(store.get(fr.path).status,'completed');const gs=clone(store.get(gr.path).state);eq(gs.resources,add(beforeGal.resources,after.cargo));assert.equal(gs.orbitingFleet.smallCargo,10);
    await resolve();eq(store.get(gr.path).state,gs);groups++;
-   // Real ordinary departure transaction, then the unchanged legacy outcome
-   // policy and new cap. The paid black-hole fee remains distinct.
+   // Real ordinary departure transaction, then the dedicated black-hole table
+   // and the existing cap. The paid black-hole fee remains distinct.
    const b=setup();game.setTime(Date.now());b.p.fleet={smallCargo:10};b.p.mothershipHangars=[];b.uni.researches.expeditionTech=4;store.set(t+'/planets/1_1_2',clone(b.p));win.UniversumUI.state.currentUniverse=b.uni;
    const q=game.win.UniversumMissionsCore.getAdjustedFlightStats(b.uni,{smallCargo:10},game.G.calculateDistance(b.p.coords,{g:1,s:1,p:16}),50,4,'explore','online');const pre=clone(b.p.resources);
    const dep=await MP.launchOnlineFleet(b.uni,0,{g:1,s:1,p:16},'explore',{smallCargo:10},res(100),{exploreHours:4,fuelPercent:50,blackHole:true});
    eq(b.p.resources,{...pre,metal:pre.metal-100,deuterium:pre.deuterium-q.fuelCost-q.holdFuelCost-50000});assert.equal(dep.blackHole,true);
    const originalDeparture=clone(dep);const dr=docRef(t+'/fleets/'+dep.id);await dr.update({arrivalTime:Date.now()-1,returnTime:Date.now()+60000});api.getLiveFleetDocs=()=>[{id:dep.id,ref:dr,data:()=>clone(store.get(dr.path))}];
-   await draw(draws,resolve);eq(store.get(dr.path).cargo,expected(originalDeparture,draws).load);assert.equal(store.get(dr.path).status,'returning');groups++;
+   await draw([.01],resolve);eq(store.get(dr.path).cargo,expected(originalDeparture,draws).load);assert.equal(store.get(dr.path).status,'returning');groups++;
    console.log('PASS online real resolver + versioned Firestore mock',groups,'groups; no SDK');
  })().catch(e=>{console.error(e.stack);process.exitCode=1;});
  `;
  const m=new Module(__filename,module);m.filename=__filename;m.paths=module.paths;m._compile(code,__filename);
 }
 console.log('F-EXP offline groups',groups,'PASS');
+
+family('distribution',()=>{
+  let state=0x1e876acd;
+  const random=()=>{state=(Math.imul(state,1664525)+1013904223)>>>0;return state/2**32;};
+  for (const [label,blackHole,hours,ships,probabilities] of [
+    ['standard',false,8,{smallCargo:1},{asteroids:.35,abandoned:.20,wreck:.07,pirates:.18,nothing:.20}],
+    ['Buco Nero',true,24,{deathStar:4},{singularity:.05,anomaly:.30,isotopes:.65}],
+    ['raro',false,24,{deathStar:4},{crepuscolo:.005,asteroids:.995*.35,abandoned:.995*.20,
+      wreck:.995*.07,pirates:.995*.18,nothing:.995*.20}]
+  ]) {
+    const n=100000, count={};
+    const mission={rewardRulesVersion:2,blackHole,exploreHours:hours,ships};
+    for (let i=0;i<n;i++) {
+      const event=api.explorationEvent(mission,random);
+      count[event]=(count[event]||0)+1;
+    }
+    assert.equal(Object.keys(count).length,Object.keys(probabilities).length);
+    for (const [event,p] of Object.entries(probabilities))
+      assert(Math.abs(count[event]-n*p)<5*Math.sqrt(n*p*(1-p)),label+' '+event);
+    console.log('PASS distribuzione '+label,JSON.stringify(count));
+  }
+  assert.equal(api.explorationEvent({blackHole:true},()=>{throw Error('Legacy non deve estrarre');}),'legacy');
+});

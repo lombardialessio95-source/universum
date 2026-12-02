@@ -703,8 +703,15 @@
         tx.set(write.ref,write.data);
         if (write.marker) tx.set(write.mapRef,write.marker);
       }
-      if (galLaunch?.ref) tx.set(galLaunch.ref,galLaunch.doc);
-      if (dispatch) tx.set(dispatch.ref,dispatch.doc);
+      const writeFlight = ({ref,doc}) => {
+        if (doc.rewardRulesVersion===window.__UniversumGalaxyModules?.explorationRewardVersion && doc.rewardRulesVersion!=null) Object.assign(doc,{
+          expeditionPilotAt:identity.at05ProfileCreatedAt ?? null,
+          expeditionPilotJoinedAt:identity.joinedAt ?? null
+        });
+        tx.set(ref,doc);
+      };
+      if (galLaunch?.ref) writeFlight(galLaunch);
+      if (dispatch) writeFlight(dispatch);
       if (dispatch?.ordinary) tx.set(uniRef.collection('ordinaryDispatchOps').doc(dispatch.ref.id),{uid:user.uid,receipt:terminalReceipt,proof:debitProof});
       const playerPayload = {
         ...(terminalReceipt ? {ordinaryDispatchReceipt:terminalReceipt} : {}),

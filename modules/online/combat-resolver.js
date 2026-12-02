@@ -43,6 +43,89 @@
     return work;
   }
 
+  async function explorationEffects(tx,base,fleet,event,now) {
+    const logic=window.__UniversumGalaxyModules;
+    const mayLoseCrepuscolo=fleet.ships.crepuscolo>0 && ['anomaly','pirates'].includes(event);
+    if (event!=='wreck' && event!=='crepuscolo' && !mayLoseCrepuscolo) return {};
+    const profileRef=base.collection('players').doc(fleet.attackerUid);
+    const profile=(await tx.get(profileRef)).data();
+    const timestamp=profile?.at05ProfileCreatedAt;
+    const sameTimestamp=(a,b)=>a==null && b==null ||
+      a!=null && b!=null && a.seconds===b.seconds && a.nanoseconds===b.nanoseconds;
+    if (!profile || !sameTimestamp(timestamp,fleet.expeditionPilotAt) ||
+        (profile.joinedAt ?? null)!==fleet.expeditionPilotJoinedAt) return {};
+    const planetCol=base.collection('planets');
+    let owned=[], active=[];
+    if (event==='crepuscolo') {
+      // Only a rare roll needs a current empire/active fleet inventory.
+      // Re-read documents in the transaction; the profile revision serializes
+      // dock orders, fleet dispatches and competing recoveries.
+      const [worlds,flights]=await Promise.all([
+        planetCol.where('ownerUid','==',fleet.attackerUid).get({source:'server'}),
+        base.collection('fleets').where('attackerUid','==',fleet.attackerUid)
+          .where('resolved','==',false).get({source:'server'})
+      ]);
+      const snapshots=await Promise.all(worlds.docs.map(d=>tx.get(d.ref)));
+      owned=snapshots.filter(s=>s.exists && s.data().ownerUid===fleet.attackerUid)
+        .sort((a,b)=>a.id.localeCompare(b.id));
+      const relevant=flights.docs.filter(d=>d.data().ships?.crepuscolo || d.data().ships?.invictus ||
+        d.data().fleet?.crepuscolo || d.data().fleet?.invictus);
+      active=(await Promise.all(relevant.map(d=>tx.get(d.ref)))).filter(d=>d.exists)
+        .map(d=>normalizeOnlineFleet(d.data(),d.id)).filter(f=>!f.resolved && f.attackerUid===fleet.attackerUid);
+    } else {
+      const key=fleet.originGalatticaKey ? profile.checkpointPlanets?.[0] : fleet.originKey || coordsToKey(fleet.originCoords);
+      if (key) owned=[await tx.get(planetCol.doc(key))].filter(s=>s.exists && s.data().ownerUid===fleet.attackerUid);
+      if (event==='wreck' && (!owned.length || (!fleet.originGalatticaKey && owned[0].data().id!==fleet.expeditionOriginPlanetId))) {
+        const query=await planetCol.where('ownerUid','==',fleet.attackerUid).get({source:'server'});
+        owned=(await Promise.all(query.docs.map(d=>tx.get(d.ref))))
+          .filter(s=>s.exists && s.data().ownerUid===fleet.attackerUid).sort((a,b)=>a.id.localeCompare(b.id));
+      }
+    }
+    const planets=owned.map(d=>d.data());
+    const empire={planets,fleetsInFlight:active,crepuscoloLimbo:profile.crepuscoloLimbo};
+    const dockReceipts=event==='crepuscolo' ? planets.flatMap(p=>Object.values(p.inbox?.dockReturns || {})) : [];
+    const revision=Number(profile.serviceRevision ?? 0);
+    const writesAllowed=Number.isSafeInteger(revision) && revision>=0 && revision<Number.MAX_SAFE_INTEGER;
+    function writeDock(i) {
+      if (!writesAllowed) throw Error('Revisione del Bacino non valida.');
+      tx.update(owned[i].ref,{bacinoSpaziale:planets[i].bacinoSpaziale,serviceRevision:revision+1});
+      tx.update(profileRef,{serviceRevision:revision+1});
+    }
+    let repair;
+    if (event==='wreck' && owned.length) {
+      const home=planets[0];
+      // Pay from persisted stock and prior credits. Future production and
+      // provisional local balances cannot authorize the recovery.
+      const funds=Object.fromEntries(Object.keys(logic.explorationRepairCost).map(k=>
+        [k,(Number(home.resources?.[k]) || 0)+(Number(home.inbox?.resources?.[k]) || 0)]));
+      if (logic.canRepairExplorationWreck(funds)) repair=home;
+    }
+    return {
+      repairDeathStar() {
+        if (!repair || !writesAllowed) return false;
+        const before=_snapshotForDiff(repair);
+        const resources={...repair.resources};
+        for (const [k,cost] of Object.entries(logic.explorationRepairCost)) resources[k] = (Number(resources[k]) || 0)-cost;
+        _writePlanetResult(tx,owned[0].ref,before,{...repair,resources},fleet.id);
+        tx.update(profileRef,{serviceRevision:revision+1});
+        return true;
+      },
+      recoverCrepuscolo() {
+        if (!writesAllowed || logic.getCrepuscoloState(empire).has ||
+            dockReceipts.some(receipt=>receipt.ships?.crepuscolo>0)) return 'owned';
+        const i=planets.findIndex(p=>logic.isBacinoVuoto(p,empire) &&
+          !dockReceipts.some(r=>r.originPlanetId===p.id && r.ships?.invictus>0));
+        if (i<0 || !logic.assignCrepuscoloWreck(empire,planets[i],now)) return 'no-dock';
+        writeDock(i);
+        return 'recovered';
+      },
+      loseCrepuscolo() {
+        const i=planets.findIndex(p=>p.id===fleet.originPlanetId);
+        if (i>=0 && logic.clearExplorationCrepuscolo(planets[i],fleet)) writeDock(i);
+      }
+    };
+  }
+
   async function _resolveArrivedOnlineFleetsImpl(uniId, knownSpeed) {
     // AT05: le risoluzioni server proseguono, ma un callback tardivo non
     // deve proiettare un risultato sulla partita sostituita dal recupero.
@@ -103,6 +186,7 @@
     const arrivedDocs = authorizedDocs
       .map((d) => ({ doc: d, fleet: normalizeOnlineFleet(d.data(), d.id) }))
       .filter(({ fleet }) => !fleet.resolved && (fleet.status === 'outbound' || fleet.status === 'returning') && _fleetDueTime(fleet) <= now
+        && !(fleet.mission==='expedition' && fleet.attackerUid!==resolverUid)
         && !(fleet.status==='returning' && (fleet.originGalatticaKey || fleet.originPlanetId) && fleet.attackerUid!==resolverUid))
       .sort((a, b) => _fleetDueTime(a.fleet) - _fleetDueTime(b.fleet))
       .slice(0, 10);
@@ -154,6 +238,7 @@
         ? await _resolveCreditRef(uniRef, fleetNorm.attackerUid, fleetNorm.originCoords)
         : null;
       let localReturning = null,galCredit=null;
+      const explorationDraws=[];
 
       try {
         await db.runTransaction(async (tx) => {
@@ -174,7 +259,8 @@
 
           const targeted = fleet.status==='outbound' && fleet.targetGalatticaId;
           const selected = targeted ? await tx.get(G.galatticaMarkers(uniId).doc(fleet.targetGalatticaId)) : null;
-          const targetSnap = targeted && !G.atGalatticaTarget(selected,fleet) ? {exists:false} : await tx.get(targetPlanetRef);
+          const targetSnap = fleet.mission==='expedition' || (targeted && !G.atGalatticaTarget(selected,fleet))
+            ? {exists:false} : await tx.get(targetPlanetRef);
 
           const targetPlanet = !targeted && targetSnap.exists ? (fleet.status === 'outbound'
             ? await G.combatPlanet(tx,uniRef,targetSnap,speed,Date.now()) : _effectivePlanetView(targetSnap.data(),speed)) : null;
@@ -352,29 +438,27 @@
             _writePlanetResult(tx, targetPlanetRef, targetBefore, targetPlanet, fDoc.id);
             reportTitle = `Raccolta Detriti [${fleet.targetKey}]`;
             reportBody = `Riciclati ${takeM} M e ${takeC} C. Detriti rimasti: ${targetPlanet.debris.metal} M, ${targetPlanet.debris.crystal} C.`;
-          } else if (fleet.mission === 'expedition' || fleet.mission === 'explore') {
-            const expLv = fleet.attackerTech?.expeditionTech || 0;
-            const hrs = fleet.expeditionHours || 1;
-            const mult = (1 + expLv * 0.25) * (1 + (hrs - 1) * 0.22);
-            const roll = Math.random();
-            if (roll < 0.55) {
-              const foundM = Math.floor((8000 + Math.random() * 14000) * mult);
-              const foundC = Math.floor((5000 + Math.random() * 9000) * mult);
-              const foundD = Math.floor((2000 + Math.random() * 5000) * mult);
-              const found = {metal:foundM,crystal:foundC,deuterium:foundD};
-              const loot = window.__UniversumGalaxyModules;
-              const accepted = loot.creditExplorationLoot(returnShips,returnCargo,found);
-              reportTitle = `Esplorazione Profonda [${fleet.targetKey}] (${hrs}h)`;
-              reportBody = `Relitti recuperati nello spazio profondo. ${loot.explorationLootText(accepted,found)}`;
-            } else if (roll < 0.78) {
-              const bonusShips = Math.max(1, Math.floor((1 + Math.random() * 3) * (1 + expLv * 0.15)));
-              returnShips.lightFighter = (returnShips.lightFighter || 0) + bonusShips;
-              reportTitle = `Esplorazione Profonda [${fleet.targetKey}] (${hrs}h)`;
-              reportBody = `La spedizione ha riattivato ${bonusShips} Caccia Leggeri abbandonati alla deriva!`;
-            } else {
-              reportTitle = `Esplorazione Profonda [${fleet.targetKey}] (${hrs}h)`;
-              reportBody = 'Nessuna anomalia rilevata nel settore esplorato. Flotta rientrata alla base.';
-            }
+          } else if (fleet.mission === 'expedition') {
+            if (getAuth().currentUser?.uid!==fleet.attackerUid) return;
+            const logic=window.__UniversumGalaxyModules;
+            let draw=0;
+            const nextRandom=()=>{
+              const i=draw++;
+              return explorationDraws[i] ?? (explorationDraws[i]=Math.random());
+            };
+            const event=logic.explorationEvent(fleet,nextRandom);
+            const effects=await explorationEffects(tx,uniRef,fleet,event,now);
+            if (getAuth().currentUser?.uid!==fleet.attackerUid) return;
+            const result=logic.resolveExploration(fleet,fleet.attackerTech,effects,nextRandom,event);
+            if (result.crepuscoloLost) effects.loseCrepuscolo?.();
+            returnShips=result.ships;
+            returnCargo=result.cargo;
+            returnHangars=result.hangars || [];
+            crepuscoloDamaged=crepuscoloDamaged || result.crepuscoloDamaged;
+            reportTitle=result.title;
+            reportBody=result.body;
+            completeNow=result.destroyed;
+            if (completeNow) tx.update(fleetRef,{ships:returnShips,fleet:returnShips,cargo:returnCargo,carrierHangars:returnHangars});
           } else if (fleet.mission === 'incursion') {
             const H=window.UniversumHangars;
             if (!H) throw Error('Hangar non disponibile: missione rinviata.');
@@ -685,7 +769,9 @@
             });
           }
 
-          const msgAttRef = uniRef.collection('messages').doc();
+          const reportId = fleet.mission==='expedition' ? 'exp_'+fDoc.id+'_'+fleet.status : undefined;
+          const reports = uniRef.collection('messages');
+          const msgAttRef = reportId ? reports.doc(reportId) : reports.doc();
           tx.set(msgAttRef, {
             recipientUid: fleet.attackerUid,
             type: fleet.mission,
@@ -694,7 +780,7 @@
             timestamp: now
           });
 
-          if (fleet.status === 'outbound' && fleet.defenderUid && fleet.defenderUid !== fleet.attackerUid && !targetWasNpc && (fleet.mission !== 'spy' || defenderBody)) {
+          if (fleet.status === 'outbound' && fleet.mission!=='expedition' && fleet.defenderUid && fleet.defenderUid !== fleet.attackerUid && !targetWasNpc && (fleet.mission !== 'spy' || defenderBody)) {
             const msgDefRef = uniRef.collection('messages').doc();
             tx.set(msgDefRef, {
               recipientUid: fleet.defenderUid,

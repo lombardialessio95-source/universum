@@ -3,12 +3,9 @@
   'use strict';
   const G = window.__UniversumGalaxyModules;
   // Bridge lazy per le funzioni definite negli altri moduli.
-  const assignCrepuscoloWreck = (...args) => G.assignCrepuscoloWreck(...args);
   const coordKey = (...args) => G.coordKey(...args);
   const findGalatticaAt = (...args) => G.findGalatticaAt(...args);
   const generateProceduralSlot = (...args) => G.generateProceduralSlot(...args);
-  const getCrepuscoloState = (...args) => G.getCrepuscoloState(...args);
-  const isBacinoVuoto = (...args) => G.isBacinoVuoto(...args);
   const makeMoon = (...args) => G.makeMoon(...args);
   const resolveCombat = (...args) => G.resolveCombat(...args);
 
@@ -275,103 +272,27 @@
       return;
     }
 
-    if (flt.mission === 'explore') {
-      const crepDef = window.UniversumData.CREPUSCOLO;
-      const exploreHours = Number(flt.exploreHours || flt.options?.exploreHours || 1);
-      const deathStarsArrived = Math.max(0, Math.floor(Number((flt.fleet || {}).deathStar || 0)));
-      if (!(flt.options && flt.options.blackHole) && exploreHours >= crepDef.wreckExploreHours && deathStarsArrived >= crepDef.wreckMinDeathStars && Math.random() < crepDef.wreckChance) {
-        if (getCrepuscoloState(universe).has) {
-          addMessage(universe, 'expedition', `Relitto Crepuscolo Perso [${key}]`,
-            'Avete trovato il relitto di una Crepuscolo degli Dei, ma ne possedete già una nel vostro impero (max 1): il relitto è andato perso.');
-        } else {
-          const emptyPlanet = (universe.planets || []).find((pl) => isBacinoVuoto(pl, universe));
-          if (!emptyPlanet) {
-            addMessage(universe, 'expedition', `Relitto Crepuscolo Sparito [${key}]`,
-              'Avete trovato il relitto di una Crepuscolo degli Dei, ma non esiste un Bacino Spaziale vuoto (Bacini inesistenti oppure attualmente occupati): il relitto è sparito nello spazio profondo.');
-          } else if (assignCrepuscoloWreck(universe, emptyPlanet)) {
-            addMessage(universe, 'expedition', `🌌 RELITTO CREPUSCOLO RECUPERATO [${key}]!`,
-              `Il relitto di una Crepuscolo degli Dei è stato agganciato al Bacino Spaziale vuoto su ${emptyPlanet.name}: riparazione di ${crepDef.wreckRepairDays} giorni reali avviata.`);
-          }
+    if (G.isExploration(flt.mission)) {
+      const result = G.resolveExploration(flt,universe.researches,{
+        repairDeathStar:()=>{
+          const origin = universe.planets.find(p=>p.id === flt.originPlanetId) || universe.planets[0];
+          if (!G.canRepairExplorationWreck(origin?.resources)) return false;
+          for (const [k,cost] of Object.entries(G.explorationRepairCost)) origin.resources[k] -= cost;
+          return true;
+        },
+        recoverCrepuscolo:()=>{
+          if (G.getCrepuscoloState(universe).has) return 'owned';
+          const dock = universe.planets.find(p=>G.isBacinoVuoto(p,universe));
+          return G.assignCrepuscoloWreck(universe,dock) ? 'recovered' : 'no-dock';
         }
-        flt.status = 'returning';
-        return;
-      }
-      const roll = Math.random();
-      if (flt.options && flt.options.blackHole) {
-        if (roll < 0.05) {
-          const found = {metal:500000,crystal:300000,deuterium:200000};
-          const accepted = creditExplorationLoot(flt.fleet,flt.cargo,found);
-          addMessage(universe, 'expedition', `🌌 SINGOLARITÀ SUPERATA [${key}]!`, `La flotta emerge dall’orizzonte degli eventi con risorse esotiche! ${explorationLootText(accepted,found)}`);
-        } else if (roll < 0.35) {
-          const manifest = flt.carrierHangars?.length
-            ? window.UniversumHangars.verifyManifest(flt.carrierHangars,Number(flt.fleet.mothership || 0)) : null;
-          for (const id of Object.keys(flt.fleet)) {
-            flt.fleet[id] = Math.floor(flt.fleet[id] * 0.7);
-          }
-          // Stessa selezione non bellica già applicata al rientro, ma subito:
-          // un manifesto di un vettore perso non deve restare in volo.
-          if (manifest) flt.carrierHangars = manifest.slice(0,flt.fleet.mothership || 0);
-          flt.ships = Object.assign({}, flt.fleet);
-          addMessage(universe, 'expedition', `⚠️ Anomalia Gravitazionale [${key}]`, 'Il Buco Nero ha danneggiato il 30% della flotta esplorativa.');
-        } else {
-          const found = {deuterium:25000};
-          const accepted = creditExplorationLoot(flt.fleet,flt.cargo,found);
-          addMessage(universe, 'expedition', `Spedizione Buco Nero [${key}]`, `Isotopi di Deuterio puro dalla corona. ${explorationLootText(accepted,found)}`);
-        }
-      } else {
-        if (roll < 0.35) {
-          const foundM = Math.floor(15000 + Math.random() * 45000);
-          const foundC = Math.floor(10000 + Math.random() * 30000);
-          const found = {metal:foundM,crystal:foundC};
-          const accepted = creditExplorationLoot(flt.fleet,flt.cargo,found);
-          addMessage(universe, 'expedition', `Giacimento Asteroidi [${key}]`, `Trovati ${foundM.toLocaleString()} Metallo e ${foundC.toLocaleString()} Cristallo. ${explorationLootText(accepted,found)}`);
-        } else if (roll < 0.55) {
-          flt.fleet.lightFighter = (flt.fleet.lightFighter || 0) + 5;
-          flt.fleet.cruiser = (flt.fleet.cruiser || 0) + 1;
-          flt.ships = Object.assign({}, flt.fleet);
-          addMessage(universe, 'expedition', `Relitto Flotta Abbandonata [${key}]`, 'Recuperati 5 Caccia Leggeri e 1 Incrociatore ancora funzionanti!');
-        } else if (roll < 0.62) {
-          const originP = universe.planets.find((p) => p.id === flt.originPlanetId) || universe.planets[0];
-          if (originP && originP.resources.metal >= 250000 && originP.resources.crystal >= 125000) {
-            originP.resources.metal -= 250000;
-            originP.resources.crystal -= 125000;
-            flt.fleet.deathStar = (flt.fleet.deathStar || 0) + 1;
-            flt.ships = Object.assign({}, flt.fleet);
-            addMessage(universe, 'expedition', `☠️ RELITTO ANTICO RIPARATO [${key}]!`, 'I tuoi ingegneri hanno riparato una Morte Nera antica usando 250k Metallo e 125k Cristallo!');
-          } else {
-            const found = {metal:80000};
-            const accepted = creditExplorationLoot(flt.fleet,flt.cargo,found);
-            addMessage(universe, 'expedition', `Relitto Antico [${key}]`, `Trovato scafo di Morte Nera irrecuperabile senza 250k M / 125k C: smantellati 80.000 Metallo. ${explorationLootText(accepted,found)}`);
-          }
-        } else if (roll < 0.80) {
-          const manifest = flt.carrierHangars?.length
-            ? window.UniversumHangars.verifyManifest(flt.carrierHangars,Number(flt.fleet.mothership || 0)) : null;
-          const pirateCombat = resolveCombat(flt.fleet, universe.researches, {
-            fleet: { lightFighter: 12, cruiser: 3 },
-            defenses: {},
-            tech: { weaponsTech: 3, shieldingTech: 3, armourTech: 3 },
-            resources: { metal: 12000, crystal: 8000, deuterium: 2000 }
-          },manifest ? {attackerTags:{mothership:manifest.map(h=>h.id)}} : {});
-          let survivingHangars;
-          if (manifest) {
-            const alive = new Set(pirateCombat.attackerTagsAlive?.mothership || []);
-            survivingHangars = manifest.filter(h=>alive.has(h.id));
-            if (survivingHangars.length !== Number(pirateCombat.attackerSurvivors.mothership || 0) || survivingHangars.length !== alive.size)
-              throw Error('Superstiti degli hangar di esplorazione incoerenti.');
-          }
-          // Il resolver storico delle esplorazioni accredita soltanto M e C.
-          // Non introdurre il premio D senza una decisione di gameplay.
-          const found = {metal:pirateCombat.loot.metal,crystal:pirateCombat.loot.crystal};
-          const accepted = creditExplorationLoot(pirateCombat.attackerSurvivors,flt.cargo,found);
-          if (manifest) flt.carrierHangars = survivingHangars;
-          flt.fleet = pirateCombat.attackerSurvivors;
-          flt.ships = Object.assign({}, flt.fleet);
-          if (pirateCombat.attackerCrepuscoloDamaged && Number(flt.fleet.crepuscolo || 0) > 0) flt.crepuscoloDamaged = true;
-          addMessage(universe, 'combat', `Imboscata Pirata [${key}]`, `Esito: ${pirateCombat.result}. Round: ${pirateCombat.roundsPlayed}. ${explorationLootText(accepted,found)} Detriti: ${pirateCombat.debris.metal.toLocaleString()} M, ${pirateCombat.debris.crystal.toLocaleString()} C. ${formatCombatDetails(pirateCombat)}`);
-        } else {
-          addMessage(universe, 'expedition', `Spedizione Tranquilla [${key}]`, 'Nessuna anomalia rilevata nel settore.');
-        }
-      }
+      });
+      if (result.crepuscoloLost)
+        G.clearExplorationCrepuscolo(universe.planets.find(p=>p.id===flt.originPlanetId),flt);
+      Object.assign(flt,{fleet:result.ships,ships:{...result.ships},cargo:result.cargo,
+        ...(result.hangars ? {carrierHangars:result.hangars} : {}),
+        ...(result.crepuscoloDamaged ? {crepuscoloDamaged:true} : {})});
+      addMessage(universe,result.type,result.title,result.body);
+      if (result.destroyed) return 'remove';
       flt.status = 'returning';
       return;
     }

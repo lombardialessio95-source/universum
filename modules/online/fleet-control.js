@@ -600,6 +600,8 @@
       carrierHangars,
       cargo: { metal: cargoM, crystal: cargoC, deuterium: cargoD },
       blackHole: Boolean(options.blackHole),
+      ...(normalizedMission==='expedition' ? {rewardRulesVersion:window.__UniversumGalaxyModules?.explorationRewardVersion || 2,expeditionOriginPlanetId:planet.id,
+        ...(cleanShips.crepuscolo ? {expeditionCrepuscoloAt:planet.bacinoSpaziale.crepuscolo.startedAt ?? null} : {})} : {}),
       status: 'outbound',
       departureTime: now,
       arrivalTime,

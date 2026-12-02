@@ -316,6 +316,8 @@
         fuelPercent,
         exploreHours,
         options: { blackHole: Boolean(options.blackHole) },
+        ...(['explore','expedition'].includes(mission) ? {rewardRulesVersion:window.__UniversumGalaxyModules?.explorationRewardVersion || 2,
+          ...(ships.crepuscolo ? {expeditionCrepuscoloAt:planet.bacinoSpaziale.crepuscolo.startedAt ?? null} : {})} : {}),
         ransomDemand,
         status: 'outbound',
         departureTime: now,
@@ -330,7 +332,7 @@
       return missionObj;
     },
 
-    // Processa l'arrivo e il mantenimento continuo di Embargo, Occupazione ed Esplorazione potenziata
+    // Processa l'arrivo e il mantenimento continuo di Embargo e Occupazione
     tickSiegesAndMissions(universe) {
       if (!universe) return;
       const now = Date.now();
@@ -442,24 +444,7 @@
               `Round: ${combat.roundsPlayed}. ${SiegeMissions.combatDetails(combat)}`,
             time: now
           });
-        } else if (f.mission === 'explore' && Number(f.exploreHours || 1) > 1) {
-          // Bonus moltiplicato per le ore di esplorazione extra
-          const mult = Number(f.exploreHours || 1);
-          const bonusM = Math.floor((2500 + Math.random() * 6000) * mult * Math.sqrt(universe.speed || 1));
-          const bonusC = Math.floor((1800 + Math.random() * 4500) * mult * Math.sqrt(universe.speed || 1));
-          const bonusD = Math.floor((900 + Math.random() * 2500) * mult * Math.sqrt(universe.speed || 1));
 
-          const found = {metal:bonusM,crystal:bonusC,deuterium:bonusD};
-          const loot = window.__UniversumGalaxyModules;
-          const accepted = loot.creditExplorationLoot(f.fleet || f.ships,f.cargo,found);
-          f.status = 'returning';
-
-          universe.messages.unshift({
-            id: 'msg_' + now + '_' + Math.random().toString(36).slice(2, 5),
-            title: `Spedizione Profonda (${mult}h) completata`,
-            body: `Anomalie mappate con successo! ${loot.explorationLootText(accepted,found)}`,
-            time: now
-          });
         }
       }
 
