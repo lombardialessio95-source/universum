@@ -105,6 +105,7 @@ function loadModule(file, win, extra = {}) {
 
   const systemCalls=[];
   const sysWin={
+    __UniversumGalaxyModules:require("./helpers/game").win.__UniversumGalaxyModules,
     __UniversumMPModules:{
       getDB:()=>({collection:()=>({doc:()=>({collection:()=>({where:()=>({where:()=>({get:async()=>{systemCalls.push('planets');return {docs:[]};}})})}),get:async()=>{systemCalls.push('meta'); return {data:()=>({speed:10})}}})})}),
       generatePlanetSpecs:()=>({minTemp:0,maxTemp:20,fieldsMax:150}),
