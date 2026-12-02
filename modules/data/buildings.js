@@ -205,7 +205,7 @@
       name: 'Portale Iperspaziale',
       icon: '🌀',
       category: 'moon',
-      description: 'Teletrasporta flotte tra due Lune (10.000 Deuterio a salto, cooldown 30 min a 1x, 0s a 100x+).',
+      description: 'Teletrasporta flotte tra due Lune. Costa 10.000 Deuterio e ricarica entrambi i Portali (60 min a 1×).',
       baseCost: { metal: 2000000, crystal: 4000000, deuterium: 2000000 },
       factor: 2.0,
       maxLevel: 1,

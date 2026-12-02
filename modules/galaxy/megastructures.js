@@ -516,58 +516,99 @@
   }
 
 
-  function useJumpGate(universe, fromPlanetIndex, toPlanetIndex, fleetSelection) {
-    const fromP = universe.planets[fromPlanetIndex];
-    const toP = universe.planets[toPlanetIndex];
-    if (!fromP || !toP || fromP.id === toP.id) {
-      throw new Error('Seleziona due pianeti diversi dotati di Luna.');
-    }
-    if (!fromP.moon || !toP.moon) {
-      throw new Error('Entrambi i pianeti devono possedere una Luna.');
-    }
-    if (!universe.creativeMode) {
-      if ((fromP.moon.buildings?.jumpGate || 0) < 1 || (toP.moon.buildings?.jumpGate || 0) < 1) {
-        throw new Error('Entrambe le Lune devono avere un Portale Iperspaziale operativo.');
-      }
-      const now = Date.now();
-      if ((fromP.moon.jumpGateCooldownUntil || 0) > now) {
-        const remSec = Math.ceil((fromP.moon.jumpGateCooldownUntil - now) / 1000);
-        throw new Error(`Portale in ricarica: attendi ${remSec} secondi.`);
-      }
-      if (fromP.resources.deuterium < 10000) {
-        throw new Error('Servono 10.000 Deuterio per alimentare il Portale Iperspaziale.');
-      }
+  const jumpGateFuel = 10000;
+  const gateExcludedShips = new Set(['solarSatellite','invictus','crepuscolo','suprema']);
+
+  function getJumpGateCooldownSeconds(universe) {
+    // Velocità base delle flotte. Il turbo di produzione non cambia il Portale.
+    return Math.max(1,Math.floor(3600/Math.max(1,Number(universe.speed) || 1)));
+  }
+
+  function planJumpGate(universe, fromP, toP, fleetSelection = fromP?.fleet, now = Date.now()) {
+    if (!fromP || !toP || fromP.id === toP.id || coordKey(fromP.coords.g,fromP.coords.s,fromP.coords.p) ===
+        coordKey(toP.coords.g,toP.coords.s,toP.coords.p)) throw Error('Seleziona due pianeti diversi dotati di Luna.');
+    if (!fromP.moon || !toP.moon) throw Error('Entrambi i pianeti devono possedere una Luna.');
+    for (const [label,p] of [['Origine',fromP],['Destinazione',toP]]) {
+      if (p.embargo || p.occupation) throw Error(`${label}: colonia bloccata da embargo o occupazione.`);
+      if (universe.creativeMode) continue;
+      if (!(p.moon.buildings?.jumpGate >= 1)) throw Error(`${label}: Portale Iperspaziale non operativo.`);
+      const until=Number(p.moon.jumpGateCooldownUntil ?? 0);
+      if (!Number.isFinite(until) || until<0) throw Error(`${label}: ricarica del Portale non valida.`);
+      if (until>now) throw Error(`${label}: Portale in ricarica per altri ${Math.ceil((until-now)/1000)} secondi.`);
     }
 
-    const selected = Object.entries(fleetSelection || {}).map(([id,n])=>[id,Math.max(0,Math.floor(Number(n) || 0))])
-      .filter(([id,n])=>n > 0 && id !== 'solarSatellite');
+    const selected = Object.entries(fleetSelection || {}).filter(([id,n])=>!gateExcludedShips.has(id) && Number(n)!==0);
     if (!selected.length) throw Error('Seleziona almeno una nave da teletrasportare.');
-    if (selected.some(([id,n])=>(fromP.fleet?.[id] || 0) < n)) throw Error('Navi insufficienti per il salto.');
-    const at = Date.now();
-    const specialist = selected.some(([id])=>window.UniversumServices?.ids.includes(id));
-    if (specialist) {
-      window.UniversumServices.settlePlanet(universe,fromP,at);
-      window.UniversumServices.settlePlanet(universe,toP,at);
-    }
-    let movedCount = 0;
-    for (const [id,n] of selected) {
-      fromP.fleet[id] -= n;
-      toP.fleet[id] = (toP.fleet[id] || 0) + n;
-      movedCount += n;
-    }
-    if (specialist) {
-      window.UniversumServices.settlePlanet(universe,fromP,at);
-      window.UniversumServices.settlePlanet(universe,toP,at);
+    const specs=window.UniversumData.SHIPS;
+    for (const [id,raw] of selected) {
+      const n=Number(raw), from=Number(fromP.fleet?.[id] ?? 0), to=Number(toP.fleet?.[id] ?? 0);
+      if (!Object.hasOwn(specs,id) || ![n,from,to,to+n].every(Number.isSafeInteger) || n<=0 || to<0 || from<n)
+        throw Error('Navi insufficienti o quantità non valida per il salto.');
     }
 
+    const stage = p=>JSON.parse(JSON.stringify(p));
+    const origin=stage(fromP), destination=stage(toP);
+    destination.fleet ||= {};
+    const H=window.UniversumHangars, services=window.UniversumServices;
+    const mother=Number(fleetSelection.mothership || 0);
+    if (mother>0) {
+      const manifest=p=>{
+        const count=Number(p.fleet?.mothership || 0), list=p.mothershipHangars || [];
+        if (count===0 && list.length===0) return [];
+        return H.verifyManifest(list,count);
+      };
+      const a=manifest(origin), b=manifest(destination);
+      const ids=new Set(a.map(h=>h.id));
+      if (b.some(h=>ids.has(h.id))) throw Error('Identità Nave Madre duplicata: salto annullato.');
+      const travelling=a.slice(0,mother);
+      origin.mothershipHangars=a.slice(mother);
+      destination.mothershipHangars=b.concat(travelling);
+    }
+
+    const specialist=selected.some(([id])=>services?.ids.includes(id));
+    if (specialist) {
+      services.settlePlanet(universe,origin,now);
+      services.settlePlanet(universe,destination,now);
+    }
+    const fuel=Number(origin.resources?.deuterium);
+    if (!universe.creativeMode && (!Number.isFinite(fuel) || fuel<jumpGateFuel))
+      throw Error('Servono 10.000 Deuterio per alimentare il Portale Iperspaziale.');
+    let movedCount=0;
+    for (const [id,raw] of selected) {
+      const n=Number(raw);
+      origin.fleet[id]-=n;
+      destination.fleet[id]=Number(destination.fleet[id] || 0)+n;
+      movedCount+=n;
+    }
+    if (!Number.isSafeInteger(movedCount)) throw Error('Dimensione della flotta non rappresentabile.');
     if (!universe.creativeMode) {
-      fromP.resources.deuterium -= 10000;
-      const speed = universe.speed || 1;
-      const cooldownSec = speed >= 100 ? 0 : Math.floor((30 * 60) / speed);
-      fromP.moon.jumpGateCooldownUntil = Date.now() + cooldownSec * 1000;
+      origin.resources.deuterium-=jumpGateFuel;
+      const until=now+getJumpGateCooldownSeconds(universe)*1000;
+      origin.moon.jumpGateCooldownUntil=until;
+      destination.moon.jumpGateCooldownUntil=until;
     }
+    if (specialist) {
+      services.settlePlanet(universe,origin,now);
+      services.settlePlanet(universe,destination,now);
+    }
+    return {origin,destination,movedCount};
+  }
 
-    return { movedCount };
+  function applyJumpGatePlanet(planet, staged) {
+    planet.fleet=staged.fleet;
+    planet.resources=staged.resources;
+    if (staged.mothershipHangars) planet.mothershipHangars=staged.mothershipHangars;
+    if (staged.services) planet.services=staged.services;
+    if (staged.moon.jumpGateCooldownUntil!==undefined)
+      planet.moon.jumpGateCooldownUntil=staged.moon.jumpGateCooldownUntil;
+  }
+
+  function useJumpGate(universe, fromPlanetIndex, toPlanetIndex, fleetSelection) {
+    const fromP=universe.planets[fromPlanetIndex], toP=universe.planets[toPlanetIndex];
+    const {origin,destination,movedCount}=planJumpGate(universe,fromP,toP,fleetSelection);
+    applyJumpGatePlanet(fromP,origin);
+    applyJumpGatePlanet(toP,destination);
+    return {movedCount};
   }
 
 
@@ -604,6 +645,6 @@
     return { system: sysData, movements };
   }
 
-  Object.assign(G, { getMoonCreationCost, makeMoon, createMoon, startBacinoSpaziale, getInvictusCount, getInvictusJumpCost, addInvictusDebris, startInvictusConstruction, isBacinoVuoto, getCrepuscoloState, makeCrepuscoloProject, beginCrepuscoloBattleRepair, startCrepuscoloConstruction, assignCrepuscoloWreck, findGalatticaAt, getGalatticaCount, findGalattica, startGalatticaConstruction, getGalatticaJumpCost, jumpGalattica, upgradeGalatticaStructure, buildGalatticaDefense, buildGalatticaShip, cancelBacinoConstruction, destroyBacinoAndFormMoon, useJumpGate, scanWithPhalanx });
+  Object.assign(G, { getMoonCreationCost, makeMoon, createMoon, startBacinoSpaziale, getInvictusCount, getInvictusJumpCost, addInvictusDebris, startInvictusConstruction, isBacinoVuoto, getCrepuscoloState, makeCrepuscoloProject, beginCrepuscoloBattleRepair, startCrepuscoloConstruction, assignCrepuscoloWreck, findGalatticaAt, getGalatticaCount, findGalattica, startGalatticaConstruction, getGalatticaJumpCost, jumpGalattica, upgradeGalatticaStructure, buildGalatticaDefense, buildGalatticaShip, cancelBacinoConstruction, destroyBacinoAndFormMoon, useJumpGate, getJumpGateCooldownSeconds, planJumpGate, applyJumpGatePlanet, scanWithPhalanx });
 
 })();

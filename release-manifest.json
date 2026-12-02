@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "version": "rfae49c8cb9217d09e5ab",
+  "version": "r53800292c954371b2392",
   "workerHash": "e6113328911026127c7b936a2bc671e2eddf4a68cf7f6168b1138fb7daa1e923",
   "files": {
     "app.html": "cd3cc5802778e72045370805c36e0cd6325364f9f168c1841cbc4d046bb87c48",
@@ -16,7 +16,7 @@
     "index.html": "4366ed055caeb0208730f0f28af99735d45fdd4e013032c7a6f8fe66286b2e9b",
     "manifest.json": "3fc3ea3c6c1548500f31775e6d807008522dcb8bae36037a00da767f0d8cae77",
     "missions-core.js": "179c8fa8587cc99ef584e8d5657077264ca784e4880e56060bc4da3169b1035a",
-    "modules/data/buildings.js": "6f9eb5ee8302533210cc1a2a9f3eb27e5c84891f5675ffad0ee12f654302e8e1",
+    "modules/data/buildings.js": "8a3219878909ec8310b1c59c4f9fed51ec121f97ccf843760afec762679f3080",
     "modules/data/defenses.js": "6420aa411be58a2e05d38d6c171b13684d229e1148f701f46a07ff7636c599d8",
     "modules/data/megastructures.js": "bc29932cce269ab2bcfe9936aec944d439afa8b6821eb81ca256cb2647a64113",
     "modules/data/researches.js": "a6efe901a78b8da86356215dbc39ceaa7ffa9f6fed2889327994c26e056f5a06",
@@ -40,7 +40,7 @@
     "modules/galaxy/fleet-tick.js": "4e76b34444398d064788f6da99d3c3ea47a37df4306739baa882e5fff0d8ec2e",
     "modules/galaxy/generation.js": "2deb33a0c8b20af3422f65b862660d52e74375820b73d25c829d30254cfe340c",
     "modules/galaxy/hangars.js": "e05831361de6396a93fc0424651b4a79cc3c117422eb302c3bc6886db863610d",
-    "modules/galaxy/megastructures.js": "da046b8ad54121d01db48c23aaef57809d69d5d58a2b78f17f57e5b7d04b102a",
+    "modules/galaxy/megastructures.js": "0bb7f2831ff83c30b5a6a47e57f4c83dbadccc5acc8d83d3a34360c91411b4cc",
     "modules/galaxy/suprema-siege.js": "5196c974d09808d50c6fc55f26fa96f7ccf4ab823b460075f7994fd335a9240f",
     "modules/galaxy/trade.js": "f59dfa44e3c8103963461fc5369d1da29f620efa8aa043f59b88b78843e453ab",
     "modules/offline/storage.js": "daf5b61eee50a5c1ffe9df077170c5717a147104b7516a44e00c73e38458330d",
