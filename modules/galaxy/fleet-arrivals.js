@@ -321,8 +321,16 @@
       }
       const H=window.UniversumHangars;
       const defendingHangars=ownPlanet?.fleet?.mothership && H ? H.normalizePlanet(ownPlanet).slice() : [];
-      const combat = resolveCombat(flt.fleet, universe.researches, defenderData,
-        defendingHangars.length ? {defenderTags:{mothership:defendingHangars.map(h=>h.id)}} : {});
+      const attackingHangars=flt.carrierHangars || [];
+      const combat = resolveCombat(flt.fleet, universe.researches, defenderData, {
+        ...(attackingHangars.length ? {attackerTags:{mothership:attackingHangars.map(h=>h.id)}} : {}),
+        ...(defendingHangars.length ? {defenderTags:{mothership:defendingHangars.map(h=>h.id)}} : {})
+      });
+      if (attackingHangars.length) {
+        const survivors=new Set(combat.attackerTagsAlive?.mothership || []);
+        flt.carrierHangars=attackingHangars.filter(h=>survivors.has(h.id));
+      }
+      if (combat.attackerCrepuscoloDamaged && combat.attackerSurvivors?.crepuscolo) flt.crepuscoloDamaged=true;
       if (defendingHangars.length) {
         const survivors=new Set(combat.defenderTagsAlive?.mothership || []);
         ownPlanet.mothershipHangars=defendingHangars.filter(h=>survivors.has(h.id));
@@ -357,6 +365,10 @@
       universe.activeSieges.push({
         id: 'siege_' + now + '_' + Math.random().toString(36).slice(2, 6),
         type: siegeType,
+        originGalatticaId: flt.originGalatticaId,
+        birthBacinoAt: flt.birthBacinoAt,
+        crepuscoloDamaged: flt.crepuscoloDamaged,
+        carrierHangars: flt.carrierHangars,
         originPlanetId: flt.originPlanetId,
         originCoords: { ...flt.originCoords },
         targetCoords: { ...flt.targetCoords },

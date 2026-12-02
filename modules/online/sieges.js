@@ -85,11 +85,17 @@
 
         const tData = freshTarget.data();
         const o = tData.occupation;
-        if (!o || o.occupierUid !== occ.occupierUid) return;
+        if (!o || o.occupierUid !== occ.occupierUid || o.fleetId !== occ.fleetId ||
+            !o.originCoords || coordsToKey(o.originCoords) !== coordsToKey(occ.originCoords) ||
+            o.startedAt !== occ.startedAt) return;
 
         const last = Number(o.lastTributeAt || o.startedAt || 0);
         const cycles = Math.floor((Date.now() - last) / DAY_MS);
         if (!last || cycles < 1) return;
+        // Verifica puntuale solo per un tributo realmente maturato, nella stessa
+        // transazione del prelievo: la colonia può avere cambiato proprietario.
+        const receiving = await tx.get(creditRef);
+        if (!receiving.exists || receiving.data().ownerUid !== o.occupierUid) return;
 
         const eff = _effectivePlanetView(tData, occSpeed);
         const rate = Math.min(0.5, 0.05 * cycles);
@@ -110,8 +116,8 @@
           upd['resources.metal'] = Math.max(0, eff.resources.metal - tribM);
           upd['resources.crystal'] = Math.max(0, eff.resources.crystal - tribC);
           upd['resources.deuterium'] = Math.max(0, eff.resources.deuterium - tribD);
-          upd.lastUpdated = Date.now();
-          upd.inbox = FV.delete();
+          upd.lastUpdated = tData.growthEnabled === false ? Date.now() : eff.lastUpdated;
+          if (tData.inbox?.resources) upd['inbox.resources'] = FV.delete();
         } else {
           if (tribM) upd['inbox.resources.metal'] = FV.increment(-tribM);
           if (tribC) upd['inbox.resources.crystal'] = FV.increment(-tribC);

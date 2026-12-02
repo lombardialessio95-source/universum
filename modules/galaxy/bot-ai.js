@@ -33,8 +33,9 @@
       const atk = universe.incomingAttacks[i];
       if (now >= atk.arrivalTime) {
         universe.incomingAttacks.splice(i, 1);
-        const targetPlanet = universe.planets.find((p) => p.id === atk.targetPlanetId) || universe.planets[0];
-        if (!targetPlanet) continue;
+        const targetPlanet = universe.planets.find((p) => p.id === atk.targetPlanetId);
+        if (!targetPlanet || (atk.targetCoords && coordKey(targetPlanet.coords.g, targetPlanet.coords.s, targetPlanet.coords.p) !==
+            coordKey(atk.targetCoords.g, atk.targetCoords.s, atk.targetCoords.p))) continue;
 
         const defenderFleet = Object.assign({}, targetPlanet.fleet);
         if (targetPlanet.bacinoSpaziale && targetPlanet.bacinoSpaziale.status === 'active') {

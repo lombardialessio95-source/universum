@@ -265,7 +265,10 @@
           const targetSnap = fleet.mission==='expedition' || (targeted && !G.atGalatticaTarget(selected,fleet))
             ? {exists:false} : await tx.get(targetPlanetRef);
 
-          const targetPlanet = !targeted && targetSnap.exists ? (fleet.status === 'outbound'
+          const cancelledRaid = fleet.status === 'outbound' && fleet.mission === 'attack' &&
+            String(fleet.attackerUid || '').startsWith('npc_raid_') &&
+            (!targetSnap.exists || targetSnap.data().ownerUid !== fleet.defenderUid);
+          const targetPlanet = !cancelledRaid && !targeted && targetSnap.exists ? (fleet.status === 'outbound'
             ? await G.combatPlanet(tx,uniRef,targetSnap,speed,Date.now()) : _effectivePlanetView(targetSnap.data(),speed)) : null;
           const targetBefore = _snapshotForDiff(targetPlanet);
           const targetWasNpc = Boolean(targetPlanet && targetPlanet.isNpc);
@@ -283,7 +286,14 @@
           let defenderTitle;
 
           let creditEvents;
-          if (fleet.status === 'returning' || fleet.mission === 'recall') {
+          if (cancelledRaid) {
+            // Il raid NPC non ha una base a cui rientrare; nessun nuovo bersaglio.
+            completeNow = true;
+            returnShips = {};
+            returnCargo = {metal:0,crystal:0,deuterium:0};
+            reportTitle = `Raid BOT annullato [${fleet.targetKey}]`;
+            reportBody = 'Il bersaglio originario non è più disponibile.';
+          } else if (fleet.status === 'returning' || fleet.mission === 'recall') {
             if (fleet.ships?.invictus || fleet.ships?.crepuscolo || fleet.carrierHangars?.length || fleet.ships?.mothership || window.UniversumServices?.ids.some(id=>fleet.ships?.[id])) {
               const receiving = creditRef && (await tx.get(creditRef)).data();
               if (receiving?.ownerUid !== fleet.attackerUid) throw Error('Colonia di rientro non disponibile.');
