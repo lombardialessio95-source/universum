@@ -295,7 +295,7 @@
   }
 
 
-  function _writePlanetResult(tx, ref, before, after, resolutionFleetId = null, returningHangars = false) {
+  function _writePlanetResult(tx, ref, before, after, resolutionFleetId = null, returningHangars = false, spyInterception = false) {
     if (!before || !after) return;
     const FV = firebase.firestore.FieldValue;
     const upd = {};
@@ -327,6 +327,9 @@
       upd.defenseQueue = [];
       upd.lastUpdated = Date.now();
       upd.inbox = FV.delete();
+    } else if (after.isNpc && spyInterception) {
+      if (!same(before.fleet,after.fleet)) upd.fleet=floorMap(after.fleet);
+      if (!same(before.defenses,after.defenses)) upd.defenses=floorMap(after.defenses);
     } else if (after.isNpc) {
       upd.resources = floorMap(after.resources);
       upd.fleet = floorMap(after.fleet);
@@ -359,7 +362,10 @@
       }
       recordServiceEvent(upd,before.fleet,delta.fleet,delta.resources,delta.defenses,before.serviceEvents,hangarOp);
     }
-    if (Object.keys(upd).length > 0) tx.update(ref, upd);
+    if (Object.keys(upd).length > 0) {
+      if (spyInterception) upd.lastSpyInterceptionId=resolutionFleetId;
+      tx.update(ref, upd);
+    }
   }
 
 

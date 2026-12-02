@@ -586,6 +586,7 @@
         espionageTech: universeObj.researches?.espionageTech || 0
       },
       defenderUid,
+      ...(normalizedMission==='spy' ? {spyTargetId:targetSnap.data()?.id || null} : {}),
       ...(targeted ? {targetGalatticaId:selected.id} : {}),
       ...(dockDispatch ? {originPlanetId:planet.id,birthBacinoAt:planet.bacinoSpaziale.startedAt ?? null} : {}),
       originCoords: Object.assign({}, planet.coords),

@@ -109,6 +109,7 @@
     const doc={...flight,id:ref.id,originGalatticaId:id,originGalatticaKey:uid+'~'+id,originKey:G.coordsToKey(source.coords),
       departureDriveTech:driveTech(u),targetKey,mission:mission==='explore'?'expedition':mission==='blockade'?'embargo':mission,
       attackerUid:uid,attackerName:u.emperor || 'Comandante',attackerTech:attackTech(u),
+      ...(mission==='spy' ? {spyTargetId:dest.data()?.id || null} : {}),
       defenderUid:dest.data()?.ownerUid || null,phase:'IN VIAGGIO',resolved:false,
       blackHole:Boolean(options.blackHole),expeditionHours:flight.exploreHours || 1,schemaVersion:window.__UniversumMPVariables.FLEET_SCHEMA_VERSION};
     const committed=await G.syncPlayerState(u,{force:true,galLaunch:{ref,doc,state,key:doc.originGalatticaKey,expected,before}});

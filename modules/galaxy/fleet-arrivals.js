@@ -111,19 +111,16 @@
           flt.status = 'returning';
           return;
         }
-        const myEsp = Number(universe.researches?.espionageTech || 0);
+        const tech=flt.spyDepartureTech || universe.researches || {};
+        const myEsp = Number(tech.espionageTech || 0);
         const defEsp = Number(slot.tech?.espionageTech || 0);
-        const defProbes = Number(slot.fleet?.espionageProbe || 0);
-
-        const {diff,probesLost} = G.evaluateEspionage(probes,myEsp,defEsp,defProbes);
-        // Prima preparare i detriti, poi modificare il manifesto. Un valore
-        // non rappresentabile non deve lasciare una perdita applicata a metà.
-        const debris = probesLost > 0 ? G.espionageDebris(probesLost, slot.debris) : null;
-        flt.fleet.espionageProbe = Math.max(0, probes - probesLost);
-        flt.ships = Object.assign({}, flt.fleet);
-        if (debris) {
-          universe.galaxyDeltas[key] = Object.assign({}, universe.galaxyDeltas[key], {debris});
-        }
+        const diff=myEsp-defEsp+Math.floor(Math.sqrt(probes));
+        const chance=G.spyInterceptionChance(probes,myEsp,defEsp,slot.fleet);
+        const combat=chance>0 && Math.random()<chance
+          ? G.resolveSpyInterception(flt.fleet,tech,slot,flt.carrierHangars,[],G.spyBattleRandom(Math.floor(Math.random()*4294967296)))
+          : null;
+        const probesLost=combat?.attackerLosses.espionageProbe || 0;
+        const debris=combat ? G.mergeSpyDebris(slot.debris,combat.debris) : null;
 
         if (!Array.isArray(universe.spyReports)) universe.spyReports = [];
         const prevScans = universe.spyReports.filter((r) => r.key === key).length;
@@ -152,14 +149,21 @@
           universe,
           'spy',
           `Rapporto Spia: ${slot.name} [${key}]`,
-          `Scansione #${report.scanCount} completata su ${slot.emperor} (${slot.tier}). Risorse: ${slot.resources.metal.toLocaleString()} M, ${slot.resources.crystal.toLocaleString()} C, ${slot.resources.deuterium.toLocaleString()} D. Sonde perse: ${probesLost}.`
+          `Scansione #${report.scanCount} completata su ${slot.emperor} (${slot.tier}). Risorse: ${slot.resources.metal.toLocaleString()} M, ${slot.resources.crystal.toLocaleString()} C, ${slot.resources.deuterium.toLocaleString()} D. Sonde perse: ${probesLost}.${combat ? ' Intercettazione. Perdite della tua flotta: '+formatUnitList(combat.attackerLosses)+'.' : ''}`
         );
-        // Il rapporto è già acquisito. Se l'ultima unità è stata distrutta
-        // non esiste un vettore che possa restituire il carico o rientrare.
-        if (probesLost > 0 && !Object.values(flt.fleet).some(q => Number(q)>0)) {
-          flt.cargo = {metal:0,crystal:0,deuterium:0};
-          flt.status = 'completed';
-          return 'remove';
+        if (combat) {
+          universe.galaxyDeltas[key] = {...universe.galaxyDeltas[key],
+            fleetOverride:combat.defenderFleetSurvivors,defensesOverride:combat.repairedDefenses,
+            debris};
+          flt.fleet=combat.attackerSurvivors;
+          flt.ships={...flt.fleet};
+          flt.carrierHangars=combat.attackerHangars;
+          if (combat.attackerCrepuscoloDamaged) flt.crepuscoloDamaged=true;
+          if (!Object.values(flt.fleet).some(q=>Number(q)>0)) {
+            flt.cargo={metal:0,crystal:0,deuterium:0};
+            flt.status='completed';
+            return 'remove';
+          }
         }
       }
       flt.status = 'returning';

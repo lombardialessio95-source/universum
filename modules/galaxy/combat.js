@@ -68,19 +68,65 @@
     return {diff,catchChance,intercepted,probesLost};
   }
 
-  // Contabilizza solo sonde effettivamente sottratte dal manifesto, usando
-  // la percentuale M/C già approvata in F-COMB. Nessuna nuova aliquota.
-  function espionageDebris(probesLost, previous) {
-    if (!Number.isSafeInteger(probesLost) || probesLost < 0) throw Error('Perdite sonde non rappresentabili.');
-    const spec = window.UniversumData.SHIPS.espionageProbe;
-    const updated = Object.fromEntries(['metal','crystal'].map(k => {
-      const existing = Number(previous?.[k] ?? 0);
-      const added = Number(BigInt(spec.cost[k]) * BigInt(probesLost) * 3n / 10n);
-      if (!Number.isFinite(existing) || existing < 0 || !Number.isSafeInteger(added) ||
-          existing > Number.MAX_SAFE_INTEGER - added) throw Error('Detriti sonde non rappresentabili.');
-      return [k, existing + added];
-    }));
-    return {...previous, ...updated};
+  // F-SPY-FINALE: curva di rischio UNIVERSUM. Le soglie del rapporto
+  // sono indipendenti dall'intercettazione e rimangono quelle storiche.
+  function spyInterceptionChance(probes, attackerLevel, defenderLevel, fleet) {
+    if (!Number.isSafeInteger(probes) || probes<=0) return 0;
+    let ships = 0;
+    const catalog=window.UniversumData.SHIPS;
+    for (const [id,quantity] of Object.entries(fleet || {})) {
+      if (Object.hasOwn(catalog,id) && Number.isSafeInteger(quantity) && quantity>0) ships+=quantity;
+    }
+    if (!ships) return 0;
+    const level = n=>Number.isSafeInteger(n) && n>=0 ? n : 0;
+    const logOdds = Math.log(probes)+Math.log(ships)-Math.log(400)
+      +(level(defenderLevel)-level(attackerLevel))*Math.LN2/2;
+    return .85/(1+Math.exp(-logOdds));
+  }
+
+  function spyBattleRandom(seed) {
+    return ()=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296;};
+  }
+
+  function mergeSpyDebris(previous, added) {
+    const result={...previous};
+    for (const key of ['metal','crystal']) {
+      const current=Number(previous?.[key] ?? 0), delta=added[key];
+      if (!Number.isFinite(current) || current<0 || !Number.isSafeInteger(delta) ||
+          delta<0 || current>Number.MAX_SAFE_INTEGER-delta) throw Error('Detriti di spionaggio non rappresentabili.');
+      result[key]=current+delta;
+    }
+    return result;
+  }
+
+  function resolveSpyInterception(fleet, tech, defender, attackerHangars = [], defenderHangars = [], random = Math.random) {
+    const H=window.UniversumHangars, Data=window.UniversumData;
+    // Un ID sconosciuto legacy non combatte e non può sparire dal manifesto.
+    const retainUnknown = (source,catalog) => Object.fromEntries(Object.entries(source || {})
+      .filter(([id])=>!Object.hasOwn(catalog,id)));
+    const manifest = (items,ships) => ships?.mothership ? H.verifyManifest(items,ships.mothership) : [];
+    const attacking = manifest(attackerHangars,fleet);
+    const defending = manifest(defenderHangars,defender.fleet);
+    const combat=G.resolveCombat(fleet,tech,{
+      fleet:defender.fleet,defenses:defender.defenses,tech:defender.tech
+    },{
+      random,spyInterception:true,
+      ...(attacking.length ? {attackerTags:{mothership:attacking.map(h=>h.id)}} : {}),
+      ...(defending.length ? {defenderTags:{mothership:defending.map(h=>h.id)}} : {})
+    });
+    const survive = (items,tags,expected) => {
+      const ids=new Set(tags?.mothership || []);
+      const kept=items.filter(h=>ids.has(h.id));
+      if (kept.length!==(expected || 0) || kept.length!==ids.size)
+        throw Error('Superstiti degli hangar di spionaggio incoerenti.');
+      return kept;
+    };
+    return {...combat,
+      attackerSurvivors:{...combat.attackerSurvivors,...retainUnknown(fleet,Data.SHIPS)},
+      defenderFleetSurvivors:{...combat.defenderFleetSurvivors,...retainUnknown(defender.fleet,Data.SHIPS)},
+      repairedDefenses:{...combat.repairedDefenses,...retainUnknown(defender.defenses,Data.DEFENSES)},
+      attackerHangars:survive(attacking,combat.attackerTagsAlive,combat.attackerSurvivors.mothership),
+      defenderHangars:survive(defending,combat.defenderTagsAlive,combat.defenderFleetSurvivors.mothership)};
   }
 
   // Ogni difesa distrutta ha una probabilità indipendente di riparazione.
@@ -313,7 +359,7 @@
     else if (attackers.length === 0 && defenders.length > 0) result = 'defender_win';
 
     const loot = { metal: 0, crystal: 0, deuterium: 0 };
-    if (result === 'attacker_win') {
+    if (result === 'attacker_win' && !options.spyInterception) {
       const bunkerLv = Math.min(9, Number(defenderData.buildings?.hiddenBunker || 0));
       const unprotectedRatio = Math.max(0.1, 1 - bunkerLv * 0.1);
       const maxLootM = Math.floor((defenderData.resources?.metal || 0) * unprotectedRatio * 0.5);
@@ -340,7 +386,7 @@
     let planetDestroyed = false;
     const survivingDeathStars = attackerSurvivors.deathStar || 0;
 
-    if (survivingDeathStars > 0) {
+    if (survivingDeathStars > 0 && !options.spyInterception) {
       for (let i = 0; i < survivingDeathStars; i++) {
         if (defenderData.moon && !moonDestroyed && random() < 0.10) {
           moonDestroyed = true;
@@ -492,6 +538,6 @@
     };
   }
 
-  Object.assign(G, { evaluateEspionage, espionageDebris, expandUnitPool, summarizePool, resolveCombat, simulateBattle, repairDestroyedDefenses, collectDebris });
+  Object.assign(G, { evaluateEspionage, spyInterceptionChance, spyBattleRandom, mergeSpyDebris, resolveSpyInterception, expandUnitPool, summarizePool, resolveCombat, simulateBattle, repairDestroyedDefenses, collectDebris });
 
 })();

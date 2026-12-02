@@ -515,6 +515,10 @@ service cloud.firestore {
       let ships=request.resource.data.ships;
       return ships.keys().hasOnly(['lightFighter','heavyFighter','cruiser','battleship','bomber']) && validShipValues(ships);
     }
+    function spyTargetMatches(d, target) {
+      return !('spyTargetId' in d)
+        || (d.mission=='spy' && d.spyTargetId==target.get('id',null));
+    }
     function validHumanFleetTarget(uniId,d) {
       let target=originPath(uniId,d.targetKey);
       return ('targetGalatticaId' in d)
@@ -522,7 +526,9 @@ service cloud.firestore {
           && d.defenderUid!=request.auth.uid
           && get(/databases/$(database)/documents/online_universes/$(uniId)/galatticheMap/$(d.targetGalatticaId)).data.ownerUid==d.defenderUid
           && get(/databases/$(database)/documents/online_universes/$(uniId)/galatticheMap/$(d.targetGalatticaId)).data.coordKey==d.targetKey)
-        : (exists(target) ? (d.mission!='colonize' && d.defenderUid==get(target).data.get('ownerUid',null)) : (d.defenderUid==null && d.mission!='incursion'));
+        : (exists(target) ? (d.mission!='colonize' && d.defenderUid==get(target).data.get('ownerUid',null)
+          && spyTargetMatches(d,get(target).data))
+          : (d.defenderUid==null && d.mission!='incursion' && spyTargetMatches(d,{})));
     }
     function validMissionPrerequisites(d) {
       return (d.mission!='colonize' || d.ships.get('colonyShip',0)>0)
@@ -662,6 +668,28 @@ service cloud.firestore {
         && get(/databases/$(database)/documents/online_universes/$(uniId)/fleets/$(request.resource.data.lastResolutionFleetId)).data.arrivalTime <= request.time.toMillis();
     }
 
+    function validSpyInterceptionPlanet(uniId, planetId, fleetId) {
+      let ref=flightPath(uniId,fleetId);
+      let before=get(ref).data;
+      let after=getAfter(ref).data;
+      let owner=resource.data.get('ownerUid',null);
+      let embargo=resource.data.get('embargo',null);
+      let occupation=resource.data.get('occupation',null);
+      let stockFields=resource.data.get('isNpc',false) ? ['fleet','defenses','debris','lastSpyInterceptionId']
+        : ['inbox','debris','lastSpyInterceptionId'];
+      return before.mission=='spy' && before.status=='outbound' && before.get('resolved',false)==false
+        && fleetOldArrival(before)>0 && fleetDue(before,'outbound',request.time.toMillis())
+        && before.targetKey==planetId && before.spyTargetId==resource.data.id
+        && before.defenderUid==owner && before.attackerUid!=owner
+        && (owner!=null || resource.data.get('isNpc',false))
+        && (request.auth.uid==before.attackerUid || request.auth.uid==owner)
+        && (embargo==null || embargo.attackerUid==before.attackerUid)
+        && (occupation==null || occupation.occupierUid==before.attackerUid)
+        && before.ships.get('espionageProbe',0) is int && before.ships.espionageProbe>0
+        && after.mission=='spy' && after.status in ['returning','completed']
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(stockFields)
+        && request.resource.data.get('inbox',{}).get('dockReturns',{})==resource.data.get('inbox',{}).get('dockReturns',{});
+    }
     // P-R5: validazione schema per un messaggio di rapporto (messages)
     function validReport() {
       return request.resource.data.recipientUid is string
@@ -726,7 +754,7 @@ service cloud.firestore {
 
       match /planets/{planetId} {
         allow read: if signedIn();
-        allow create: if signedIn() && !('ordinaryDispatchId' in request.resource.data) && (
+        allow create: if signedIn() && !request.resource.data.keys().hasAny(['ordinaryDispatchId','lastSpyInterceptionId']) && (
           request.resource.data.ownerUid == request.auth.uid
           || (request.resource.data.isNpc == true && isFounder(uniId))
           || (request.resource.data.isNpc == true
@@ -735,7 +763,10 @@ service cloud.firestore {
             && 'botConfig' in get(/databases/$(database)/documents/online_universes/$(uniId)).data)
         );
         allow update: if signedIn()
-          && (
+          && (request.resource.data.diff(resource.data).affectedKeys().hasAny(['lastSpyInterceptionId'])
+          ? (request.resource.data.lastSpyInterceptionId is string
+            && validSpyInterceptionPlanet(uniId,planetId,request.resource.data.lastSpyInterceptionId))
+          : (
             (resource.data.ownerUid == request.auth.uid && validOwnerCheckpoint(uniId) && validOriginStamp(uniId,planetId))
             || (resource.data.ownerUid != request.auth.uid
               && request.resource.data.diff(resource.data).affectedKeys().hasOnly(planetFieldsForOthers())
@@ -754,7 +785,7 @@ service cloud.firestore {
                     && hasArrivalEvidence(uniId, planetId))
               )
             )
-          );
+          ));
         allow delete: if signedIn()
           && (resource.data.ownerUid == request.auth.uid || isFounder(uniId));
       }

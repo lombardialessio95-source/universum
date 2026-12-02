@@ -341,6 +341,8 @@
       : null;
     if (specialistTransfer) window.UniversumServices.settlePlanet(universe,originP);
     const missionObj = {
+      ...(mission==='spy' ? {spyDepartureTech:Object.fromEntries(
+        ['espionageTech','weaponsTech','shieldingTech','armourTech'].map(id=>[id,Number(universe.researches?.[id] || 0)]))} : {}),
       id: 'flt_' + now + '_' + Math.random().toString(36).substring(2, 6),
       mission,
       originPlanetId: isGalatticaOrigin ? null : originP.id,

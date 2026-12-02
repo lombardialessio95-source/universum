@@ -304,6 +304,8 @@
       } : null;
 
       const missionObj = {
+        ...(mission==='spy' ? {spyDepartureTech:Object.fromEntries(
+          ['espionageTech','weaponsTech','shieldingTech','armourTech'].map(id=>[id,Number(universe.researches?.[id] || 0)]))} : {}),
         id: 'flt_' + now + '_' + Math.random().toString(36).slice(2, 7),
         originPlanetId: planet.id,
         carrierHangars,
