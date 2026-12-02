@@ -239,10 +239,13 @@
         : null;
       let localReturning = null,galCredit=null;
       const explorationDraws=[];
+      // Stessa estrazione in un retry della transazione, come F-EXP.
+      // Non è una ricevuta persistente né un RNG autorevole server.
+      let spyDraw, spyResolutionApplied=false;
 
       try {
         await db.runTransaction(async (tx) => {
-          galCredit=null; localReturning=null;
+          galCredit=null; localReturning=null; spyResolutionApplied=false;
           const freshFleetSnap = await tx.get(fleetRef);
           if (!freshFleetSnap.exists || freshFleetSnap.data().resolved) return;
           const fleet = normalizeOnlineFleet(freshFleetSnap.data(), fDoc.id);
@@ -314,42 +317,58 @@
           } else if (fleet.mission === 'spy' && targetPlanet) {
             const Data = window.UniversumData;
             const probes = Math.max(0, Number(fleet.ships?.espionageProbe || 0));
-            const myEsp = Number(fleet.attackerTech?.espionageTech || 0);
-            let defEsp = 0;
-            if (targetPlanet.ownerUid && !targetPlanet.isNpc) {
-              const defSpySnap = await tx.get(uniRef.collection('players').doc(targetPlanet.ownerUid));
-              if (defSpySnap.exists) defEsp = Number(defSpySnap.data().researches?.espionageTech || 0);
-            }
-            const defProbes = Number(targetPlanet.fleet?.espionageProbe || 0);
-            const spyDiff = (myEsp - defEsp) + Math.floor(Math.sqrt(probes));
-            const catchChance = Math.min(0.85, Math.max(0.02, (defProbes / (Math.max(1, probes) * 8)) * 0.25 - spyDiff * 0.03));
-            const probesLost = (probes > 0 && Math.random() < catchChance) ? Math.min(probes, Math.ceil(probes * 0.5)) : 0;
-            if (probes > 0) returnShips.espionageProbe = Math.max(0, probes - probesLost);
-
-            const nameOf = (id) => (Data?.SHIPS?.[id] || Data?.DEFENSES?.[id])?.name || id;
-            const listUnits = (map) => {
-              const parts = Object.entries(map || {})
-                .filter(([, q]) => Number(q) > 0)
-                .map(([id, q]) => `${nameOf(id)} x${Number(q).toLocaleString('it-IT')}`);
-              return parts.length > 0 ? parts.join(', ') : 'nessuna';
-            };
-            const resInfo = `Risorse: ${Math.floor(targetPlanet.resources.metal)} M, ${Math.floor(targetPlanet.resources.crystal)} C, ${Math.floor(targetPlanet.resources.deuterium)} D.`;
-            const fleetInfo = spyDiff >= 0 ? ` Flotta: ${listUnits(targetPlanet.fleet)}.` : ' Flotta: non rilevata.';
-            const defInfo = spyDiff >= 1 ? ` Difese: ${listUnits(targetPlanet.defenses)}.` : ' Difese: non rilevate.';
-            reportTitle = `Rapporto Spionaggio su ${targetPlanet.name} [${fleet.targetKey}]`;
-            reportBody = resInfo + fleetInfo + defInfo + ` Sonde perse: ${probesLost}.`;
-
-            if (probesLost > 0) {
-              defenderTitle = `Sonde spia intercettate [${fleet.targetKey}]`;
-              defenderBody = `Le tue difese hanno distrutto ${probesLost} sonde spia di ${fleet.attackerName}.`;
+            if (probes <= 0) {
+              reportTitle = `Spionaggio [${fleet.targetKey}]`;
+              reportBody = 'Nessuna Sonda Spia disponibile: scansione non effettuata.';
+              completeNow = !Object.values(returnShips).some(q => Number(q)>0);
             } else {
-              defenderBody = null;
-            }
+              const myEsp = Number(fleet.attackerTech?.espionageTech || 0);
+              let defEsp = 0;
+              if (targetPlanet.ownerUid && !targetPlanet.isNpc) {
+                const defSpySnap = await tx.get(uniRef.collection('players').doc(targetPlanet.ownerUid));
+                if (defSpySnap.exists) defEsp = Number(defSpySnap.data().researches?.espionageTech || 0);
+              }
+              const defProbes = Number(targetPlanet.fleet?.espionageProbe || 0);
+              const logic = window.__UniversumGalaxyModules;
+              const {diff:spyDiff,probesLost} = logic.evaluateEspionage(probes,myEsp,defEsp,defProbes,
+                () => spyDraw ?? (spyDraw = Math.random()));
+              returnShips.espionageProbe = Math.max(0, probes - probesLost);
+              if (probesLost > 0) {
+                // Solo il campo detriti del bersaglio letto dalla transazione:
+                // nessuna modifica a scorte, code, difese o servizi del difensore.
+                tx.update(targetPlanetRef,{debris:logic.espionageDebris(probesLost,targetSnap.data().debris)});
+              }
 
-            const spyShipsLeft = Object.values(returnShips).reduce((a, q) => a + Math.max(0, Number(q) || 0), 0);
-            if (spyShipsLeft <= 0) {
-              completeNow = true;
-              reportBody += ' Tutte le sonde sono andate perdute.';
+              const nameOf = (id) => (Data?.SHIPS?.[id] || Data?.DEFENSES?.[id])?.name || id;
+              const listUnits = (map) => {
+                const parts = Object.entries(map || {})
+                  .filter(([, q]) => Number(q) > 0)
+                  .map(([id, q]) => `${nameOf(id)} x${Number(q).toLocaleString('it-IT')}`);
+                return parts.length > 0 ? parts.join(', ') : 'nessuna';
+              };
+              const resInfo = `Risorse: ${Math.floor(targetPlanet.resources.metal)} M, ${Math.floor(targetPlanet.resources.crystal)} C, ${Math.floor(targetPlanet.resources.deuterium)} D.`;
+              const fleetInfo = spyDiff >= 0 ? ` Flotta: ${listUnits(targetPlanet.fleet)}.` : ' Flotta: non rilevata.';
+              const defInfo = spyDiff >= 1 ? ` Difese: ${listUnits(targetPlanet.defenses)}.` : ' Difese: non rilevate.';
+              reportTitle = `Rapporto Spionaggio su ${targetPlanet.name} [${fleet.targetKey}]`;
+              reportBody = resInfo + fleetInfo + defInfo + ` Sonde perse: ${probesLost}.`;
+
+              if (probesLost > 0 && fleet.defenderUid === targetPlanet.ownerUid) {
+                defenderTitle = `Sonde spia intercettate [${fleet.targetKey}]`;
+                defenderBody = `Intercettate e perdute ${probesLost} sonde spia di ${fleet.attackerName}.`;
+              } else {
+                defenderBody = null;
+              }
+
+              const spyShipsLeft = Object.values(returnShips).reduce((a, q) => a + Math.max(0, Number(q) || 0), 0);
+              if (spyShipsLeft <= 0) {
+                completeNow = true;
+                // Come la perdita totale F-EXP: documento terminale coerente,
+                // nessuna nave o risorsa fantasma e nessun accredito di rientro.
+                returnShips = {};
+                returnCargo = {metal:0,crystal:0,deuterium:0};
+                tx.update(fleetRef,{ships:returnShips,fleet:returnShips,cargo:returnCargo});
+                reportBody += ' Tutte le sonde sono andate perdute.';
+              }
             }
           } else if (fleet.mission === 'transport' && targetPlanet && (targetPlanet.ownerUid === fleet.attackerUid || !window.UniversumServices?.ids.some(id=>fleet.ships?.[id]))) {
             targetPlanet.resources.metal += returnCargo.metal;
@@ -778,8 +797,12 @@
               timestamp: now
             });
           }
+          if (fleet.mission==='spy' && fleet.status==='outbound') spyResolutionApplied=true;
         });
 
+        // Se un altro risolutore ha già concluso l'andata, questo callback
+        // non deve rimuovere dalla memoria una flotta ancora in rientro.
+        if (fleetNorm.mission==='spy' && fleetNorm.status==='outbound' && !spyResolutionApplied) continue;
         const currentLocal = window.UniversumUI?.state?.currentUniverse;
         const localUni = currentLocal && currentLocal===projectionUniverse && currentLocal.id===uniId &&
           getAuth().currentUser?.uid===projectionUid &&

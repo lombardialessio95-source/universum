@@ -57,11 +57,30 @@
   }
 
 
+  // F-SPY: unico calcolo della politica storica UNIVERSUM. La formula
+  // esatta OGame non è documentata: non spacciare questa probabilità per
+  // controspionaggio OGame, né la perdita storica per esito di battaglia.
   function evaluateEspionage(probes, myEsp, defEsp, defProbes, random = Math.random) {
     const diff = (myEsp-defEsp)+Math.floor(Math.sqrt(probes));
-    const catchChance = Math.min(0.85,Math.max(0.02,(defProbes/(Math.max(1,probes)*8))*0.25-diff*0.03));
-    const probesLost = probes>0 && random()<catchChance ? Math.min(probes,Math.ceil(probes*0.5)) : 0;
-    return {diff,probesLost};
+    const catchChance = probes>0 ? Math.min(0.85,Math.max(0.02,(defProbes/(Math.max(1,probes)*8))*0.25-diff*0.03)) : 0;
+    const intercepted = probes>0 && random()<catchChance;
+    const probesLost = intercepted ? Math.min(probes,Math.ceil(probes*0.5)) : 0;
+    return {diff,catchChance,intercepted,probesLost};
+  }
+
+  // Contabilizza solo sonde effettivamente sottratte dal manifesto, usando
+  // la percentuale M/C già approvata in F-COMB. Nessuna nuova aliquota.
+  function espionageDebris(probesLost, previous) {
+    if (!Number.isSafeInteger(probesLost) || probesLost < 0) throw Error('Perdite sonde non rappresentabili.');
+    const spec = window.UniversumData.SHIPS.espionageProbe;
+    const updated = Object.fromEntries(['metal','crystal'].map(k => {
+      const existing = Number(previous?.[k] ?? 0);
+      const added = Number(BigInt(spec.cost[k]) * BigInt(probesLost) * 3n / 10n);
+      if (!Number.isFinite(existing) || existing < 0 || !Number.isSafeInteger(added) ||
+          existing > Number.MAX_SAFE_INTEGER - added) throw Error('Detriti sonde non rappresentabili.');
+      return [k, existing + added];
+    }));
+    return {...previous, ...updated};
   }
 
   // Ogni difesa distrutta ha una probabilità indipendente di riparazione.
@@ -473,6 +492,6 @@
     };
   }
 
-  Object.assign(G, { evaluateEspionage, expandUnitPool, summarizePool, resolveCombat, simulateBattle, repairDestroyedDefenses, collectDebris });
+  Object.assign(G, { evaluateEspionage, espionageDebris, expandUnitPool, summarizePool, resolveCombat, simulateBattle, repairDestroyedDefenses, collectDebris });
 
 })();

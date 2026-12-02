@@ -103,14 +103,27 @@
       if (slot.ownerType !== 'bot') {
         addMessage(universe, 'spy', `Spionaggio [${key}]`, 'Nessuna civiltà rilevata alle coordinate indicate.');
       } else {
-        const probes = flt.fleet.espionageProbe || 1;
+        const probes = Number(flt.fleet.espionageProbe || 0);
+        // Un ordine storico senza sonda non può crearne una dal nulla né
+        // produrre intelligence. Le altre unità e il carico restano intatti.
+        if (!Number.isSafeInteger(probes) || probes <= 0) {
+          addMessage(universe, 'spy', `Spionaggio [${key}]`, 'Nessuna Sonda Spia disponibile: scansione non effettuata.');
+          flt.status = 'returning';
+          return;
+        }
         const myEsp = Number(universe.researches?.espionageTech || 0);
         const defEsp = Number(slot.tech?.espionageTech || 0);
         const defProbes = Number(slot.fleet?.espionageProbe || 0);
 
         const {diff,probesLost} = G.evaluateEspionage(probes,myEsp,defEsp,defProbes);
+        // Prima preparare i detriti, poi modificare il manifesto. Un valore
+        // non rappresentabile non deve lasciare una perdita applicata a metà.
+        const debris = probesLost > 0 ? G.espionageDebris(probesLost, slot.debris) : null;
         flt.fleet.espionageProbe = Math.max(0, probes - probesLost);
         flt.ships = Object.assign({}, flt.fleet);
+        if (debris) {
+          universe.galaxyDeltas[key] = Object.assign({}, universe.galaxyDeltas[key], {debris});
+        }
 
         if (!Array.isArray(universe.spyReports)) universe.spyReports = [];
         const prevScans = universe.spyReports.filter((r) => r.key === key).length;
@@ -141,6 +154,13 @@
           `Rapporto Spia: ${slot.name} [${key}]`,
           `Scansione #${report.scanCount} completata su ${slot.emperor} (${slot.tier}). Risorse: ${slot.resources.metal.toLocaleString()} M, ${slot.resources.crystal.toLocaleString()} C, ${slot.resources.deuterium.toLocaleString()} D. Sonde perse: ${probesLost}.`
         );
+        // Il rapporto è già acquisito. Se l'ultima unità è stata distrutta
+        // non esiste un vettore che possa restituire il carico o rientrare.
+        if (probesLost > 0 && !Object.values(flt.fleet).some(q => Number(q)>0)) {
+          flt.cargo = {metal:0,crystal:0,deuterium:0};
+          flt.status = 'completed';
+          return 'remove';
+        }
       }
       flt.status = 'returning';
       return;
