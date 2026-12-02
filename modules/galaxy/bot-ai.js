@@ -72,6 +72,17 @@
         targetPlanet.fleet = fleetSurvivors;
         window.UniversumServices?.settlePlanet(universe,targetPlanet,now);
         targetPlanet.defenses = combat.repairedDefenses;
+        // Come il resolver online, conserva i detriti effettivi della battaglia
+        // nel campo orbitale, non soltanto nel rapporto del raid.
+        if (combat.debris.metal || combat.debris.crystal) {
+          const key = coordKey(targetPlanet.coords.g, targetPlanet.coords.s, targetPlanet.coords.p);
+          universe.galaxyDeltas ||= {};
+          const prev = universe.galaxyDeltas[key] || {};
+          universe.galaxyDeltas[key] = {...prev, debris:{
+            metal:(prev.debris?.metal || 0) + combat.debris.metal,
+            crystal:(prev.debris?.crystal || 0) + combat.debris.crystal
+          }};
+        }
         if (combat.invictusLost > 0 && !targetPlanet.moon && !targetPlanet.bacinoSpaziale) {
           const moonChance = Math.min(1, combat.invictusLost * window.UniversumData.INVICTUS.moonChancePerLost);
           if (Math.random() < moonChance) targetPlanet.moon = makeMoon('Luna');

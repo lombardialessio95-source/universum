@@ -247,25 +247,11 @@
     if (flt.mission === 'recycle') {
       const slot = generateProceduralSlot(universe, flt.targetCoords.g, flt.targetCoords.s, flt.targetCoords.p);
       const debris = slot.debris || { metal: 0, crystal: 0 };
-      const Data = window.UniversumData;
-      let recCap = 0;
-      for (const [id, qty] of Object.entries(flt.fleet)) {
-        recCap += (Data.SHIPS[id]?.cargo || 0) * qty;
-      }
-      const alreadyLoaded = flt.cargo.metal + flt.cargo.crystal + flt.cargo.deuterium;
-      const freeCap = Math.max(0, recCap - alreadyLoaded);
-
-      const takeM = Math.min(debris.metal, Math.floor(freeCap * 0.6));
-      const takeC = Math.min(debris.crystal, freeCap - takeM);
-
-      flt.cargo.metal += takeM;
-      flt.cargo.crystal += takeC;
-      universe.galaxyDeltas[key] = Object.assign({}, universe.galaxyDeltas[key], {
-        debris: {
-          metal: Math.max(0, debris.metal - takeM),
-          crystal: Math.max(0, debris.crystal - takeC)
-        }
-      });
+      const {collected, remaining} = G.collectDebris(flt.fleet, flt.cargo, debris);
+      const {metal:takeM, crystal:takeC} = collected;
+      flt.cargo.metal = Number(flt.cargo.metal ?? 0) + takeM;
+      flt.cargo.crystal = Number(flt.cargo.crystal ?? 0) + takeC;
+      universe.galaxyDeltas[key] = Object.assign({}, universe.galaxyDeltas[key], {debris:remaining});
 
       addMessage(universe, 'fleet', `Raccolta Detriti [${key}]`, `Riciclati ${takeM.toLocaleString()} Metallo e ${takeC.toLocaleString()} Cristallo.`);
       flt.status = 'returning';

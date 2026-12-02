@@ -64,6 +64,46 @@
     return {diff,probesLost};
   }
 
+  // Ogni difesa distrutta ha una probabilità indipendente di riparazione.
+  // Le trappole consumate non arrivano qui. Il numero di perdite in battaglia
+  // resta distinto dal numero di difese disponibili dopo la riparazione.
+  function repairDestroyedDefenses(lost, random = Math.random) {
+    const count = Math.floor(lost);
+    if (!Number.isSafeInteger(count) || count < 0) throw Error('Perdite difensive non rappresentabili.');
+    let recovered = 0;
+    for (let i = 0; i < count; i++) if (random() < 0.7) recovered++;
+    return recovered;
+  }
+
+  // Mantiene la ripartizione esistente 60% M, poi C; il posto rimasto
+  // dopo il cristallo torna disponibile per il metallo residuo.
+  // Calcolo puro, condiviso dai due resolver: nessun prelievo prima del commit.
+  function collectDebris(ships, cargo, debris) {
+    const Data = window.UniversumData;
+    const amount = value => {
+      const n = Number(value ?? 0);
+      if (!Number.isFinite(n) || n < 0 || n > Number.MAX_SAFE_INTEGER)
+        throw Error('Quantità di riciclaggio non rappresentabile.');
+      return n;
+    };
+    let capacity = 0;
+    for (const [id, qty] of Object.entries(ships || {})) {
+      capacity += (Data.SHIPS[id]?.cargo || 0) * Math.floor(amount(qty));
+    }
+    const loaded = amount(cargo?.metal) + amount(cargo?.crystal) + amount(cargo?.deuterium);
+    if (!Number.isSafeInteger(capacity) || loaded > Number.MAX_SAFE_INTEGER)
+      throw Error('Capacità di riciclaggio non rappresentabile.');
+    const free = Math.max(0, Math.floor(capacity - loaded));
+    const metal = amount(debris?.metal), crystal = amount(debris?.crystal);
+    // La divisione intera evita errori floating point nel 60% a grande scala.
+    const quota = Math.floor(free / 5) * 3 + Math.floor((free % 5) * 3 / 5);
+    let takeM = Math.min(Math.floor(metal), quota);
+    const takeC = Math.min(Math.floor(crystal), free - takeM);
+    takeM += Math.min(Math.floor(metal) - takeM, free - takeM - takeC);
+    return {collected:{metal:takeM,crystal:takeC},
+      remaining:{metal:metal-takeM,crystal:crystal-takeC}};
+  }
+
   function resolveCombat(attackerFleet, attackerTech, defenderData, options = {}) {
     const Data = window.UniversumData;
     const random = options.random || Math.random;
@@ -249,20 +289,6 @@
       }
     }
 
-    const repairedDefenses = Object.assign({}, defenderDefenseSurvivors);
-    for (const [id, initCnt] of Object.entries(defClean)) {
-      const surv = defenderDefenseSurvivors[id] || 0;
-      const lost = Math.max(0, initCnt - surv);
-      if (lost > 0) {
-        defenderLosses[id] = lost;
-        const recovered = Math.floor(lost * 0.7);
-        if (recovered > 0) {
-          repairedDefenses[id] = (repairedDefenses[id] || 0) + recovered;
-        }
-      }
-    }
-    if (trapCount > 0) defenderLosses.spaceTrap = trapCount;
-
     let result = 'draw';
     if (attackers.length > 0 && defenders.length === 0) result = 'attacker_win';
     else if (attackers.length === 0 && defenders.length > 0) result = 'defender_win';
@@ -312,6 +338,20 @@
         }
       }
     }
+
+    const repairedDefenses = Object.assign({}, defenderDefenseSurvivors);
+    for (const [id, initCnt] of Object.entries(defClean)) {
+      const surv = defenderDefenseSurvivors[id] || 0;
+      const lost = Math.max(0, initCnt - surv);
+      if (lost > 0) {
+        defenderLosses[id] = lost;
+        const recovered = Data.DEFENSES[id] ? repairDestroyedDefenses(lost, random) : Math.floor(lost * 0.7);
+        if (recovered > 0) {
+          repairedDefenses[id] = (repairedDefenses[id] || 0) + recovered;
+        }
+      }
+    }
+    if (trapCount > 0) defenderLosses.spaceTrap = trapCount;
 
     return {
       result,
@@ -433,6 +473,6 @@
     };
   }
 
-  Object.assign(G, { evaluateEspionage, expandUnitPool, summarizePool, resolveCombat, simulateBattle });
+  Object.assign(G, { evaluateEspionage, expandUnitPool, summarizePool, resolveCombat, simulateBattle, repairDestroyedDefenses, collectDebris });
 
 })();

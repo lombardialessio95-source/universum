@@ -419,22 +419,11 @@
               reportBody = 'Lo slot era già occupato. La Colonizzatrice rientra alla base.';
             }
           } else if (fleet.mission === 'recycle' && targetPlanet) {
-            const Data = window.UniversumData;
-            const debris = targetPlanet.debris || { metal: 0, crystal: 0 };
-            let recCap = 0;
-            for (const [sId, qty] of Object.entries(returnShips)) {
-              recCap += (Data?.SHIPS?.[sId]?.cargo || 0) * Number(qty || 0);
-            }
-            const alreadyLoaded = (returnCargo.metal || 0) + (returnCargo.crystal || 0) + (returnCargo.deuterium || 0);
-            const freeCap = Math.max(0, recCap - alreadyLoaded);
-            const takeM = Math.min(debris.metal || 0, Math.floor(freeCap * 0.6));
-            const takeC = Math.min(debris.crystal || 0, freeCap - takeM);
+            const {collected,remaining} = window.__UniversumGalaxyModules.collectDebris(returnShips, returnCargo, targetPlanet.debris);
+            const {metal:takeM, crystal:takeC} = collected;
             returnCargo.metal += takeM;
             returnCargo.crystal += takeC;
-            targetPlanet.debris = {
-              metal: Math.max(0, (debris.metal || 0) - takeM),
-              crystal: Math.max(0, (debris.crystal || 0) - takeC)
-            };
+            targetPlanet.debris = remaining;
             _writePlanetResult(tx, targetPlanetRef, targetBefore, targetPlanet, fDoc.id);
             reportTitle = `Raccolta Detriti [${fleet.targetKey}]`;
             reportBody = `Riciclati ${takeM} M e ${takeC} C. Detriti rimasti: ${targetPlanet.debris.metal} M, ${targetPlanet.debris.crystal} C.`;
