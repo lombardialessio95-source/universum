@@ -53,5 +53,16 @@ for(const type of ['missing','other-coords','valid']) test(`BOT raid ${type}: no
   try {const before=plain(p);M.processBotAI(u);M.processBotAI(u);assert.equal(u.incomingAttacks.length,0);assert.equal(calls,type==='valid'?1:0);if(type==='valid')assert.equal(p.resources.metal,before.resources.metal-13);else eq(p,before);}
   finally {M.resolveCombat=old;}
 });
+for(const scenario of ['moved','destroyed']) test(`Reroute ${scenario}: x20, no extra fuel, stable ETA and exact credit`,()=>{
+ setTime(epoch);const u=uni(2),gal={id:'gal',coords:{g:1,s:3,p:2},resources:{metal:100,crystal:50,deuterium:1e8},orbitingFleet:{mothership:1},mothershipHangars:[{id:'m17',fighters:17}]};u.galattiche=[gal];
+ const f=G.launchFleet(u,0,u.planets[1].coords,'transport',{mothership:1},{metal:75},{originType:'galattica',originGalatticaId:gal.id});f.status='returning';
+ const src=plain(f.targetCoords),due=f.returnTime,flight=plain(f.fleet),cargo=plain(f.cargo);const afterDebit=plain(gal.resources);
+ let destination;if(scenario==='moved'){gal.coords.s=5;destination=gal;}else{u.galattiche=[];destination=u.planets[1];}
+ const base=G.getFleetSpeedAndFuel(u,flight,G.calculateDistance(src,destination.coords)).durationSec,expected=due+Math.max(1,base)*20000;
+ M.processFleetsAndBots(u,due-1);assert.equal(u.fleetsInFlight[0].returnTime,due);M.processFleetsAndBots(u,due);
+ const redirect=u.fleetsInFlight[0];assert.equal(redirect.arrivalTime,expected);eq(redirect.cargo,cargo);eq(redirect.carrierHangars,[{id:'m17',fighters:17}]);eq(gal.resources,afterDebit);
+ const saved=plain(u),receiver=scenario==='moved'?saved.galattiche[0]:saved.planets[1],before=plain(receiver.resources);M.processFleetsAndBots(saved,expected-1);assert.equal(saved.fleetsInFlight.length,1);eq(receiver.resources,before);
+ M.processFleetsAndBots(saved,expected);M.processFleetsAndBots(saved,expected+1);assert.equal(saved.fleetsInFlight.length,0);eq(receiver.mothershipHangars,[{id:'m17',fighters:17}]);assert.equal((receiver.orbitingFleet || receiver.fleet).mothership,1);assert.equal(receiver.resources.metal,before.metal+75);assert.equal(receiver.resources.deuterium,before.deuterium+(cargo.deuterium||0));
+});
 let bad=0;for(const [name,fn] of tests){try{fn();console.log('PASS',name);}catch(e){bad++;console.error('FAIL',name,e.message);}}
 console.log('M-RESIDUI',tests.length-bad+'/'+tests.length);if(bad)process.exitCode=1;

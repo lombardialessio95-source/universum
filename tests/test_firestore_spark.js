@@ -94,14 +94,21 @@ function loadModule(file, win, extra = {}) {
 
   const updates=[];
   const activeTime=Date.now();
-  const shipDoc=(elapsed)=>({id:'emb', data:()=>({attackerUid:uid,status:'embargo', resolved:false, siegeDeuterium:100000, ships:{lightFighter:10}, lastSiegeTickAt:activeTime-elapsed*1000, targetKey:'1_1_2'}),ref:{update: async(data)=>updates.push(['fleet',data])}});
-  const ref={collection:()=>({doc:()=>({update:async(data)=>updates.push(['planet',data])})})};
+  const fleetRef={kind:'fleet'},planetRef={kind:'planet'};
+  const shipDoc=(elapsed)=>({id:'emb', data:()=>({attackerUid:uid,status:'embargo', resolved:false, siegeDeuterium:100000, ships:{lightFighter:10}, lastSiegeTickAt:activeTime-elapsed*1000, targetKey:'1_1_2'}),ref:fleetRef});
+  const ref={collection:()=>({doc:()=>planetRef})};
+  let fresh=shipDoc(10),reads=0,transactions=0;
+  db.runTransaction=async fn=>{transactions++;return fn({get:async r=>{reads++;return {exists:true,data:()=>r===fleetRef?fresh.data():{embargo:{fleetId:'emb',attackerUid:uid,deuterium:100000}}};},update:(r,data)=>updates.push([r.kind,data])});};
   win.UniversumData={SHIPS:{lightFighter:{fuelConsumption:10}},getShipFuelConsumption:()=>10};
-  await G.processEmbargoFleets(ref,[shipDoc(10)],activeTime,10);
+  await G.processEmbargoFleets(ref,[fresh],activeTime,10);
   assert.strictEqual(updates.length,0,'embargo non scritto ogni 3s');
-  await G.processEmbargoFleets(ref,[shipDoc(31)],activeTime,10);
+  assert.strictEqual(reads,0,'nessuna lettura transazionale prima del tick maturato');
+  fresh=shipDoc(31);
+  await G.processEmbargoFleets(ref,[fresh],activeTime,10);
   assert.strictEqual(updates.length,2,'embargo aggiornato dopo 30s');
-  console.log('✓ embargo: 0 scritture a 10 secondi, 2 a 31 secondi');
+  assert.strictEqual(reads,2,'solo due letture puntuali al tick maturato');
+  assert.strictEqual(transactions,1,'flotta e marcatore aggiornati in una transazione');
+  console.log('✓ embargo: 0 letture/scritture a 10s; 2 letture puntuali, 2 scritture atomiche a 31s');
 
   const systemCalls=[];
   const sysWin={

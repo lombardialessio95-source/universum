@@ -879,51 +879,63 @@
       const uniSnap = await uniRef.get().catch(() => null);
       realSpeed = uniSnap && uniSnap.exists ? (uniSnap.data().speed || 10) : 10;
     }
+    function dueBurn(fleet) {
+      if (fleet.status !== 'embargo' || fleet.resolved) return null;
+      const elapsedSec = Math.max(0, (now - Number(fleet.lastSiegeTickAt || now)) / 1000);
+      if (elapsedSec < 1) return null;
+      let hourlyBurn = 0;
+      for (const [sid, qty] of Object.entries(fleet.ships || {})) {
+        hourlyBurn += Data.getShipFuelConsumption(sid) * Number(qty || 0);
+      }
+      const remaining = Math.max(0, Number(fleet.siegeDeuterium || 0) - (Math.max(40, hourlyBurn) / 3600) * elapsedSec);
+      // Mantiene la frequenza e il consumo approvati; nessuna lettura se non maturato.
+      return remaining > 0 && elapsedSec < 30 ? null : remaining;
+    }
     for (const fDoc of fleetDocs) {
-      const fleet = normalizeOnlineFleet(fDoc.data(), fDoc.id);
-      if (fleet.status !== 'embargo' || fleet.resolved) continue;
+      const cached = normalizeOnlineFleet(fDoc.data(), fDoc.id);
+      if (dueBurn(cached) === null) continue;
       try {
-        const elapsedSec = Math.max(0, (now - Number(fleet.lastSiegeTickAt || now)) / 1000);
-        if (elapsedSec < 1) continue;
-        let hourlyBurn = 0;
-        for (const [sid, qty] of Object.entries(fleet.ships || {})) {
-          hourlyBurn += Data.getShipFuelConsumption(sid) * Number(qty || 0);
-        }
-        hourlyBurn = Math.max(40, hourlyBurn);
-        let remaining = Math.max(0, Number(fleet.siegeDeuterium || 0) - (hourlyBurn / 3600) * elapsedSec);
-        // Il tempo avanza matematicamente anche senza scrivere ogni 3 secondi.
-        // Quando il carburante termina la transizione avviene al prossimo tick.
-        if (remaining > 0 && elapsedSec < 30) continue;
-        const targetRef = uniRef.collection('planets').doc(fleet.targetKey);
-        if (remaining > 0) {
-          await fDoc.ref.update({ siegeDeuterium: remaining, lastSiegeTickAt: now });
-          await targetRef.update({ 'embargo.deuterium': remaining }).catch((e) => _mpNotifyError('tick deuterio embargo', e));
-        } else {
-          // P1 FIX: usa la velocità reale dell'universo (era hardcoded 10)
+        const ended = await getDB().runTransaction(async (tx) => {
+          const fresh = await tx.get(fDoc.ref);
+          if (!fresh.exists) return null;
+          const fleet = normalizeOnlineFleet(fresh.data(), fDoc.id);
+          const remaining = dueBurn(fleet);
+          if (remaining === null) return null;
+          const targetRef = uniRef.collection('planets').doc(fleet.targetKey);
+          const target = await tx.get(targetRef);
+          const marker = target.exists ? target.data().embargo : null;
+          // Non ripristinare un embargo già rimosso né alterarne uno successivo.
+          const matching = marker && marker.attackerUid === fleet.attackerUid &&
+            (marker.fleetId ? marker.fleetId === fDoc.id :
+              marker.startedAt != null && marker.startedAt === fleet.siegeStartedAt);
+          if (remaining > 0) {
+            tx.update(fDoc.ref, {siegeDeuterium:remaining,lastSiegeTickAt:now});
+            if (matching) tx.update(targetRef, {'embargo.deuterium':remaining});
+            return null;
+          }
           const durationSec = window.UniversumGalaxy?.getFleetSpeedAndFuel
             ? Math.max(5, window.UniversumGalaxy.getFleetSpeedAndFuel({ speed: realSpeed, researches: {} }, fleet.ships, window.UniversumGalaxy.calculateDistance(fleet.targetCoords, fleet.originCoords)).durationSec || 60)
             : 60;
-          await targetRef.update({ embargo: null }).catch((e) => _mpNotifyError('fine embargo', e));
-          await fDoc.ref.update({
-            status: 'returning', phase: 'IN RITORNO', siegeDeuterium: 0, lastSiegeTickAt: now,
-            arrivalTime: now + durationSec * 1000, returnTime: now + durationSec * 1000
+          tx.update(fDoc.ref, {
+            status:'returning', phase:'IN RITORNO', siegeDeuterium:0,lastSiegeTickAt:now,
+            arrivalTime:now+durationSec*1000,returnTime:now+durationSec*1000
           });
-          if (fleet.attackerUid) {
-            await uniRef.collection('messages').add({
-              recipientUid: fleet.attackerUid,
-              title: `Embargo terminato [${fleet.targetKey}]`,
-              body: 'Deuterio nella stiva esaurito: la flotta embargo sta rientrando automaticamente alla base.',
-              timestamp: now
-            }).catch(() => {});
-          }
-          if (fleet.defenderUid) {
-            await uniRef.collection('messages').add({
-              recipientUid: fleet.defenderUid,
-              title: `Embargo terminato [${fleet.targetKey}]`,
-              body: 'Il Deuterio della flotta embargo si e esaurito: le rotte del pianeta sono di nuovo libere.',
-              timestamp: now
-            }).catch(() => {});
-          }
+          if (matching) tx.update(targetRef, {embargo:null});
+          return {fleet,cleared:Boolean(matching)};
+        });
+        if (!ended) continue;
+        const finished=ended.fleet;
+        if (finished.attackerUid) {
+          await uniRef.collection('messages').add({
+            recipientUid:finished.attackerUid,title:`Embargo terminato [${finished.targetKey}]`,
+            body:'Deuterio nella stiva esaurito: la flotta embargo sta rientrando automaticamente alla base.',timestamp:now
+          }).catch(() => {});
+        }
+        if (ended.cleared && finished.defenderUid) {
+          await uniRef.collection('messages').add({
+            recipientUid:finished.defenderUid,title:`Embargo terminato [${finished.targetKey}]`,
+            body:'Il Deuterio della flotta embargo si e esaurito: le rotte del pianeta sono di nuovo libere.',timestamp:now
+          }).catch(() => {});
         }
       } catch (e) { /* il prossimo tick riprova; mai bloccare le altre missioni */ }
     }

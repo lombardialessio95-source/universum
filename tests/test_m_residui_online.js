@@ -56,4 +56,56 @@ test('Occupation: replacement siege between query and transaction; no old-route 
  try{await api.processAllOccupations('F3',{onlyUid:'u1'});assert.deepEqual(store.get(botKey),replacement);assert.equal(store.get(home).inbox,undefined);}
  finally{api._resolveCreditRef=original;}
 });
+function embargoFixture(fuel=500){
+ const {enemy}=setup();const id='emb1',key=t+'/fleets/'+id;
+ const f={id,mission:'embargo',status:'embargo',phase:'IN EMBARGO',resolved:false,attackerUid:'u1',defenderUid:'u2',originCoords:{g:1,s:1,p:2},targetCoords:{...enemy.coords},targetKey:'1_3_2',ships:{smallCargo:1},fleet:{smallCargo:1},cargo:{metal:17,crystal:0,deuterium:500},siegeDeuterium:fuel,siegeStartedAt:time-3600000,lastSiegeTickAt:time-3600000};
+ store.set(key,clone(f));store.get(botKey).embargo={fleetId:id,attackerUid:'u1',deuterium:fuel};return {f,key,id,doc:{id,ref:docRef(key),data:()=>clone(f)}};
+}
+test('Embargo: stale snapshot of returning fleet must not recreate or overwrite marker',async()=>{
+ const {key,doc}=embargoFixture();Object.assign(store.get(key),{status:'returning',phase:'IN RITORNO',arrivalTime:time+1000,returnTime:time+1000});store.get(botKey).embargo={fleetId:'new',attackerUid:'u3',deuterium:777};
+ const before=clone(store.get(key)),planet=clone(store.get(botKey));await api.processEmbargoFleets(docRef(t),[doc],time,1);assert.deepEqual(store.get(key),before);assert.deepEqual(store.get(botKey),planet);
+});
+test('Embargo: due expiry concurrent; one return, two notices, exact remaining cargo',async()=>{
+ const {key,doc}=embargoFixture(20);await Promise.all([api.processEmbargoFleets(docRef(t),[doc],time,1),api.processEmbargoFleets(docRef(t),[doc],time,1)]);await api.processEmbargoFleets(docRef(t),[doc],time,1);
+ const f=store.get(key);assert.equal(f.status,'returning');assert.equal(f.siegeDeuterium,0);assert.equal(store.get(botKey).embargo,null);assert.deepEqual(clone(api.returnCargoWithRansom(f)),{metal:17,crystal:0,deuterium:0});assert.equal([...store.keys()].filter(k=>k.startsWith(t+'/messages/')).length,2);
+});
+test('Embargo: expiry of former fleet must not remove different active embargo',async()=>{
+ const {key,doc}=embargoFixture(20);const marker={fleetId:'new',attackerUid:'u3',deuterium:777};store.get(botKey).embargo=clone(marker);await api.processEmbargoFleets(docRef(t),[doc],time,1);assert.equal(store.get(key).status,'returning');assert.deepEqual(store.get(botKey).embargo,marker);
+});
+test('Embargo: burn from fresh state, same 40 D/hour floor, no repeat',async()=>{
+ const {key,doc}=embargoFixture();await Promise.all([api.processEmbargoFleets(docRef(t),[doc],time,1),api.processEmbargoFleets(docRef(t),[doc],time,1)]);await api.processEmbargoFleets(docRef(t),[doc],time,1);assert.equal(store.get(key).siegeDeuterium,460);assert.equal(store.get(botKey).embargo.deuterium,460);assert.equal(store.get(key).lastSiegeTickAt,time);
+});
+test('Online reroute: snapshot drive tech, x20, no extra debit, one credit',async()=>{
+ const {uni}=setup();const gal={id:'g1',name:'Galattica',coords:{g:1,s:5,p:1},resources:{metal:500,crystal:0,deuterium:1e8},orbitingFleet:{mothership:1},mothershipHangars:[{id:'mother_gal',fighters:9}]};uni.galattiche=[gal];
+ const flight=await api.launchGalattica(uni,'g1',{g:1,s:6,p:3},'transport',{mothership:1},{metal:50},{});
+ const gref=docRef(t+'/galattiche/u1~g1'),fref=docRef(t+'/fleets/'+flight.id);gal.coords.s=9;await MP.syncPlayerState(uni,{force:true});
+ await fref.update({status:'returning',phase:'IN RITORNO',returnTime:time,arrivalTime:time});const stored=clone(store.get(fref.path)),stateBefore=clone(store.get(gref.path).state);
+ const dur=win.UniversumGalaxy.getFleetSpeedAndFuel({speed:1,researches:stored.departureDriveTech || stored.attackerTech},stored.ships,win.UniversumGalaxy.calculateDistance(stored.targetCoords,stateBefore.coords)).durationSec;
+ const prev=api.getLiveFleetDocs;api.getLiveFleetDocs=()=>[{id:flight.id,ref:fref,data:()=>clone(store.get(fref.path))}];
+ try{await MP.resolveArrivedOnlineFleets('F3',1);const redirected=clone(store.get(fref.path));assert.equal(redirected.returnTime,time+Math.max(1,dur)*20000);assert.deepEqual(redirected.cargo,stored.cargo);assert.deepEqual(store.get(gref.path).state,stateBefore);
+ await MP.resolveArrivedOnlineFleets('F3',1);assert.deepEqual(store.get(fref.path),redirected);await fref.update({returnTime:time,arrivalTime:time});await MP.resolveArrivedOnlineFleets('F3',1);await MP.resolveArrivedOnlineFleets('F3',1);
+ assert.equal(store.get(fref.path).status,'completed');const fin=store.get(gref.path).state;assert.equal(fin.resources.metal,500);assert.equal(fin.resources.deuterium,stateBefore.resources.deuterium);assert.equal(fin.orbitingFleet.mothership,1);assert.deepEqual(fin.mothershipHangars,[{id:'mother_gal',fighters:9}]);}
+ finally{api.getLiveFleetDocs=prev;}
+});
+test('Ransom with explicit fleetId: one debit, one identified return, no other fleet',async()=>{
+ const {p,enemy}=setup();const ransom={metal:100,crystal:50,deuterium:25};const mk=id=>({id,mission:'embargo',status:'embargo',phase:'IN EMBARGO',resolved:false,attackerUid:'u2',defenderUid:'u1',originCoords:{...enemy.coords},targetCoords:{...p.coords},targetKey:'1_1_2',ships:{smallCargo:1},fleet:{smallCargo:1},cargo:{metal:17,crystal:0,deuterium:500},siegeDeuterium:300,siegeStartedAt:time-1000,lastSiegeTickAt:time-1000});
+ const a=t+'/fleets/pay1',b=t+'/fleets/pay2';store.set(a,mk('pay1'));store.set(b,mk('pay2'));store.get(home).embargo={fleetId:'pay1',attackerUid:'u2',originCoords:enemy.coords,ships:{smallCargo:1},ransom,deuterium:300,startedAt:time-1000};const other=clone(store.get(b));
+ await api.payOnlineSiegeRansom('F3',p.coords);assert.equal(store.get(home).embargo,null);assert.deepEqual(store.get(home).inbox.resources,{metal:-100,crystal:-50,deuterium:-25});assert.equal(store.get(a).status,'returning');assert.deepEqual(store.get(a).pendingRansom,ransom);assert.deepEqual(store.get(b),other);
+ await assert.rejects(api.payOnlineSiegeRansom('F3',p.coords),/Nessun embargo/);assert.deepEqual(store.get(home).inbox.resources,{metal:-100,crystal:-50,deuterium:-25});
+ const prev=api.getLiveFleetDocs,who=win.fbAuth.currentUser;win.fbAuth.currentUser={uid:'u2'};const ref=docRef(a);await ref.update({arrivalTime:time,returnTime:time});api.getLiveFleetDocs=()=>[{id:'pay1',ref,data:()=>clone(store.get(a))}];
+ try{await MP.resolveArrivedOnlineFleets('F3',1);await MP.resolveArrivedOnlineFleets('F3',1);assert.equal(store.get(a).status,'completed');assert.deepEqual(store.get(botKey).inbox.resources,{metal:117,crystal:50,deuterium:325});assert.equal(store.get(botKey).inbox.fleet.smallCargo,1);assert.deepEqual(store.get(b),other);}
+ finally{api.getLiveFleetDocs=prev;win.fbAuth.currentUser=who;}
+});
+test('Ransom with modern missing fleet: no debit or lost marker',async()=>{
+ const {p,enemy}=setup();store.get(home).embargo={fleetId:'missing',attackerUid:'u2',originCoords:enemy.coords,ships:{smallCargo:1},ransom:{metal:100,crystal:50,deuterium:25},deuterium:300,startedAt:time-1000};const before=clone([...store]);await assert.rejects(api.payOnlineSiegeRansom('F3',p.coords),/Flotta|flotta/);assert.deepEqual([...store],before);
+});
+test('Lift with explicit fleetId: other siege fleet untouched',async()=>{
+ const {p,enemy}=setup();const mk=id=>({id,mission:'occupy',status:'occupy',phase:'IN OCCUPAZIONE',resolved:false,attackerUid:'u1',defenderUid:'u2',originCoords:{...p.coords},targetCoords:{...enemy.coords},targetKey:'1_3_2',ships:{smallCargo:1},fleet:{smallCargo:1},cargo:{metal:17,crystal:0,deuterium:0},siegeDeuterium:0,siegeStartedAt:time-1000,lastSiegeTickAt:time-1000});const a=t+'/fleets/lift1',b=t+'/fleets/lift2';store.set(a,mk('lift1'));store.set(b,mk('lift2'));store.get(botKey).occupation={fleetId:'lift1',occupierUid:'u1',originCoords:p.coords,garrisonShips:{smallCargo:1},startedAt:time-1000};const other=clone(store.get(b));
+ await api.liftOnlineSiege('F3',enemy.coords);assert.equal(store.get(botKey).occupation,null);assert.equal(store.get(a).status,'returning');assert.deepEqual(store.get(b),other);
+});
+test('Ransom with two explicit markers: existing occupation priority, one ransom only',async()=>{
+ const {p,enemy}=setup();const ransom={metal:100,crystal:50,deuterium:25};const mk=(id,mission)=>({id,mission,status:mission,phase:mission==='occupy'?'IN OCCUPAZIONE':'IN EMBARGO',resolved:false,attackerUid:'u2',defenderUid:'u1',originCoords:{...enemy.coords},targetCoords:{...p.coords},targetKey:'1_1_2',ships:{smallCargo:1},fleet:{smallCargo:1},cargo:{metal:17,crystal:0,deuterium:500},siegeDeuterium:300,siegeStartedAt:time-1000,lastSiegeTickAt:time-1000});
+ const a=t+'/fleets/occ-pay',b=t+'/fleets/emb-pay';store.set(a,mk('occ-pay','occupy'));store.set(b,mk('emb-pay','embargo'));const marker={originCoords:enemy.coords,startedAt:time-1000};store.get(home).occupation={...marker,fleetId:'occ-pay',occupierUid:'u2',ransom};store.get(home).embargo={...marker,fleetId:'emb-pay',attackerUid:'u2',ransom:{metal:777,crystal:0,deuterium:0}};
+ await api.payOnlineSiegeRansom('F3',p.coords);assert.equal(store.get(home).occupation,null);assert.equal(store.get(home).embargo,null);assert.deepEqual(store.get(home).inbox.resources,{metal:-100,crystal:-50,deuterium:-25});assert.equal(store.get(a).status,'returning');assert.equal(store.get(b).status,'returning');assert.deepEqual(store.get(a).pendingRansom,ransom);assert.equal(store.get(b).pendingRansom,undefined);
+});
 (async()=>{const old=Date.now;Date.now=()=>time;let bad=0;try{for(const [n,f] of tests){try{await f();console.log('PASS',n);}catch(e){bad++;console.error('FAIL',n,e.stack);}}}finally{Date.now=old;}console.log('M-RESIDUI ONLINE',tests.length-bad+'/'+tests.length);if(bad)process.exitCode=1;})();

@@ -177,6 +177,68 @@
   }
 
 
+  // I marcatori attuali hanno già l'identità della flotta. Per questi casi,
+  // riscatto/rilascio e rientro devono essere una sola transazione: non una
+  // ricerca di tutte le flotte che condividono le coordinate.
+  function siegeMarkers(planet,uid,pay) {
+    return [['occupy',planet?.occupation],['embargo',planet?.embargo]]
+      .filter(([type,m])=>m && (pay || (type==='occupy' ? m.occupierUid : m.attackerUid)===uid));
+  }
+  async function settleIdentifiedSieges(uniRef,planetRef,key,uid,pre,guard,speed,pay) {
+    const expected=siegeMarkers(pre,uid,pay);
+    if (!expected.length || expected.some(([,m])=>!m.fleetId)) throw Error('Flotta assediante non identificabile.');
+    const ids=new Set(expected.map(([,m])=>m.fleetId));
+    if (ids.size!==expected.length) throw Error('Identità delle flotte assedianti incoerente.');
+    await getDB().runTransaction(async tx=>{
+      guard.check();
+      const snap=await tx.get(planetRef);
+      if (!snap.exists) throw Error('Pianeta non trovato.');
+      const pl=snap.data();
+      if (pay && pl.ownerUid!==uid) throw Error('Non sei il proprietario di questo pianeta.');
+      const current=siegeMarkers(pl,uid,pay);
+      if (!current.length) throw Error(pay ? 'Nessun embargo o occupazione attiva su questo pianeta.' : 'Non hai assedi attivi su questo pianeta.');
+      if (current.length!==expected.length || current.some(([type,m],i)=>type!==expected[i][0] ||
+          m.fleetId!==expected[i][1].fleetId || m.startedAt!==expected[i][1].startedAt)) throw Error('Assedio cambiato: ripetere l’operazione.');
+      const reads=await Promise.all(current.map(([,m])=>tx.get(uniRef.collection('fleets').doc(m.fleetId))));
+      const flights=reads.map((f,i)=>{
+        const [type,m]=current[i], owner=type==='occupy' ? m.occupierUid : m.attackerUid;
+        if (!f.exists) throw Error('Flotta assediante non disponibile.');
+        const fleet=normalizeOnlineFleet(f.data(),f.id);
+        if (fleet.resolved || fleet.status!==type || fleet.attackerUid!==owner || fleet.targetKey!==key ||
+            (pay && fleet.defenderUid!==uid) || !m.originCoords ||
+            coordsToKey(fleet.originCoords)!==coordsToKey(m.originCoords)) throw Error('Flotta assediante non coerente.');
+        return fleet;
+      });
+      const selected=current[0][1]; // precedenza Occupazione come nel riscatto esistente
+      const ransom=selected.ransom || {metal:0,crystal:0,deuterium:0};
+      const upd={};
+      for (const [type] of current) upd[type==='occupy' ? 'occupation' : 'embargo']=null;
+      if (pay) {
+        const eff=_effectivePlanetView(pl,speed),old=expected[0][1].ransom || {};
+        for (const k of ['metal','crystal','deuterium']) {
+          const amount=Number(ransom[k] || 0);
+          if (amount!==Number(old[k] || 0) || !Number.isFinite(amount) || amount<0) throw Error('Riscatto cambiato o non valido.');
+          if ((eff.resources[k] || 0)<amount) throw Error('Risorse insufficienti sul pianeta per pagare il riscatto.');
+          if (amount) upd['inbox.resources.'+k]=firebase.firestore.FieldValue.increment(-Math.round(amount));
+        }
+      }
+      const now=Date.now();
+      guard.check();
+      tx.update(planetRef,upd);
+      for (let i=0;i<flights.length;i++) {
+        const fleet=flights[i];
+        const durationSec=window.UniversumGalaxy?.getFleetSpeedAndFuel
+          ? Math.max(5,window.UniversumGalaxy.getFleetSpeedAndFuel({speed,researches:{}},fleet.ships,window.UniversumGalaxy.calculateDistance(fleet.targetCoords,fleet.originCoords)).durationSec || 60) : 60;
+        tx.update(reads[i].ref,{status:'returning',phase:'IN RITORNO',resolved:false,arrivalTime:now+durationSec*1000,returnTime:now+durationSec*1000,
+          ...(pay && i===0 ? {pendingRansom:ransom} : {})});
+      }
+      if (pay) tx.set(uniRef.collection('messages').doc(),{
+        recipientUid:flights[0].attackerUid,title:`Riscatto Pagato [${key}]`,
+        body:`${pl.ownerName} ha pagato ${ransom.metal || 0} M, ${ransom.crystal || 0} C, ${ransom.deuterium || 0} D. Le tue navi stanno rientrando.`,timestamp:now
+      });
+    });
+  }
+
   async function payOnlineSiegeRansom(uniId, targetCoords) {
     const guard=G.ordinaryMutationGuard({id:uniId});
     try {
@@ -194,6 +256,10 @@
     const paySpeed = uniSnapPay && uniSnapPay.exists ? (uniSnapPay.data().speed || 10) : 10;
     const prePlSnap = await planetRef.get().catch(() => null);
     const prePl = prePlSnap && prePlSnap.exists ? prePlSnap.data() : null;
+    if (siegeMarkers(prePl,user.uid,true).some(([,m])=>m.fleetId)) {
+      await settleIdentifiedSieges(uniRef,planetRef,key,user.uid,prePl,guard,paySpeed,true);
+      return;
+    }
     const preSiege = prePl ? (prePl.occupation || prePl.embargo) : null;
     const preAttackerUid = preSiege ? (prePl.occupation ? preSiege.occupierUid : preSiege.attackerUid) : null;
     const creditRef = preSiege && preAttackerUid
@@ -216,6 +282,7 @@
       const siege = pl.occupation || pl.embargo;
       const isOcc = Boolean(pl.occupation);
       if (!siege) throw new Error('Nessun embargo o occupazione attiva su questo pianeta.');
+      if (siegeMarkers(pl,user.uid,true).some(([,m])=>m.fleetId)) throw Error('Assedio cambiato: ripetere l’operazione.');
 
       const ransom = siege.ransom || { metal: 0, crystal: 0, deuterium: 0 };
       const effPl = _effectivePlanetView(pl, paySpeed);
@@ -277,6 +344,12 @@
     const planetRef = uniRef.collection('planets').doc(key);
     const prePlSnapL = await planetRef.get().catch(() => null);
     const prePlL = prePlSnapL && prePlSnapL.exists ? prePlSnapL.data() : null;
+    if (siegeMarkers(prePlL,user.uid,false).some(([,m])=>m.fleetId)) {
+      const uniSnap=await uniRef.get().catch(()=>null);
+      const speed=uniSnap?.exists ? (uniSnap.data().speed || 10) : 10;
+      await settleIdentifiedSieges(uniRef,planetRef,key,user.uid,prePlL,guard,speed,false);
+      return;
+    }
     const preSiegeL = prePlL
       ? ((prePlL.occupation && prePlL.occupation.occupierUid === user.uid) ? prePlL.occupation
         : ((prePlL.embargo && prePlL.embargo.attackerUid === user.uid) ? prePlL.embargo : null))
@@ -302,6 +375,7 @@
       }
 
       const siege = isMyOccupation ? pl.occupation : pl.embargo;
+      if (siegeMarkers(pl,user.uid,false).some(([,m])=>m.fleetId)) throw Error('Assedio cambiato: ripetere l’operazione.');
       guard.check();
       tx.update(planetRef, {
         embargo: isMyEmbargo ? null : pl.embargo,
