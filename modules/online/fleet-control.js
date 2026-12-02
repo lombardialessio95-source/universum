@@ -765,6 +765,7 @@
       .onSnapshot((snap) => {
         if (getAuth().currentUser?.uid!==user.uid || G.isOnlineSessionCurrent?.(universeObj)===false) return;
         _updateLiveFleetDocs(uniId, user.uid, 'own', snap.docs);
+        G.recordPointFleetSnapshot?.(universeObj,snap);
         const list = snap.docs
           .map((d) => normalizeOnlineFleet(d.data(), d.id))
           .filter((f) => !f.resolved);

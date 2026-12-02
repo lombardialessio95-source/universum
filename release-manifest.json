@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "version": "rc7bb72c310c0c5722b08",
+  "version": "r99f8bdedec6d759e9145",
   "workerHash": "e6113328911026127c7b936a2bc671e2eddf4a68cf7f6168b1138fb7daa1e923",
   "files": {
     "app.html": "cd3cc5802778e72045370805c36e0cd6325364f9f168c1841cbc4d046bb87c48",
@@ -48,13 +48,13 @@
     "modules/online/combat-resolver.js": "b4e7985f7773f7b5e30167e8c050aeac9d8624d8ece6d4dbd16221e7138cf5ca",
     "modules/online/communications.js": "2846a2d023c944730b82a282481fc7f72dae43a3e8cf15cb9868f306df616643",
     "modules/online/context.js": "a122cdb2bcff42d48b7b1875d48fd5818243346e9e931e8872b8c9d54af1907b",
-    "modules/online/fleet-control.js": "2e063037191c96a05b15db2e5d58a65344f1c5a7256ced3214d5b1568342351e",
+    "modules/online/fleet-control.js": "1712ee75a2eb0b4b73786cc6fb67b42b26344be0961deff0e50d1ed9f1b12040",
     "modules/online/foundation.js": "4ceee7ac4455d69118352aaa462d350d8aef4fe888f05df792a4c43ff4222371",
-    "modules/online/galattiche.js": "166972cfa71bc238e7e39bb882e3ab29f6739cfa2157058b4c342227ad64cf31",
+    "modules/online/galattiche.js": "bf0af73ec246426046adb17938b9d05c1889c4de5eb93eab445f781579ce0add",
     "modules/online/sieges.js": "28cd7d7f5390cf3735d6fc6050bb34120ae669fad58cfa6014972af26a67013e",
     "modules/online/suprema-staging-client.js": "9d5c8d7cf3bacef39ff1a32a596c4ab72b2ea6e3b3300703eb009d5de68e72a9",
-    "modules/online/sync.js": "7c7ce50c6235d07ed7adaf938ed722371238dc90e84fc9624252708828350400",
-    "modules/online/universes.js": "3af8ee532f5ac6ac5e94d4a12fcad9e41dd5091bed3310555dd9a22b19ebf02b",
+    "modules/online/sync.js": "1af2d3849ab74aea76f3e9ef41a3b0a37095a9785a730e7695aa5b5d5ccd4cab",
+    "modules/online/universes.js": "a914e4ff98834ddefc437d6b4bb2cbd3a2933e91aab4749eff11b9f2f9c387b0",
     "modules/ui/diplomacy.js": "167e7f1654c0c3a783dec96f4fd3db43bfc5ef0b6e490efdd75034f530b5a0e1",
     "modules/ui/espionage.js": "7955c38ad8b7c6c9694579f83237ccd615c07753bca27ee71a49ebd75b25eabc",
     "modules/ui/fleet.js": "ff936e444064d39055308076d9ea76f541feea96a0c5ee0c009365a71b06da73",
@@ -81,7 +81,7 @@
     "ui-core.js": "fa5a6d0354d73bf3f3e309d64696323e14f18d91fc5169c438bafbe7e6df0816",
     "ui-fleet-movements.js": "c86afaf6b82d9ccbd2aaf2148706582e5308d5798caab3b29c71b741d81c3372",
     "ui-guide.js": "9cbebd4c8985b5ca848af3323b6693861d1d5dd85820d448882ad6ef4bb2fd69",
-    "ui-social.js": "2cee5ba2637fee1ad98001dfc3bcc6651e8ca1c33d3e4b2b9ee91d63621b17f5",
+    "ui-social.js": "8cf3795bc79c8ebf116110aff5f9d4ae3830b1cbb4fd2a35264bf5769c7f79b4",
     "update-client.js": "de94990036b3a4caa87f6b6b41f4c1c1ba3d7905c6752124a34dd1676e9e9256"
   }
 }

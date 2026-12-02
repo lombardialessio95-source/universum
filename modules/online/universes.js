@@ -610,6 +610,7 @@
       spyReports: [],
       messages
     };
+    G.recordPointFleetSnapshot?.(output,activeFleetsSnap);
     const recoveredAt=Date.now();
     await G.restoreGalattiche(output,user.uid,recovered ? {snapshot:recovered.galattiche,now:recoveredAt} : undefined);
     Object.defineProperty(output,'roomPasscode',{value:passcode});

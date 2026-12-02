@@ -46,30 +46,85 @@
   }
 
 
-  function computePlayerPoints(universeObj) {
+  // Inventario logico dell'impero: una classe ha lo stesso peso ovunque
+  // si trovi. Nessuna normalizzazione o modifica del salvataggio per i punti.
+  function computePointBreakdown(universeObj, {online=Number.isSafeInteger(universeObj.serviceRevision),uid=null} = {}) {
     const Data = window.UniversumData;
-    let pts = 0;
+    const ships = Object.create(null), defenses = Object.create(null);
+    let buildingPts = 0, researchPts = 0;
+    const add = (counts,id,qty) => {
+      const n = Number(qty);
+      if (Number.isSafeInteger(n) && n > 0) counts[id] = (counts[id] || 0) + n;
+    };
+    const units = (counts,map) => {
+      for (const [id,n] of Object.entries(map || {})) add(counts,id,n);
+    };
+    const levels = map => Object.values(map || {}).reduce((n,lv)=>n+(Number(lv) || 0),0);
+    const hangars = (stock,manifest) => {
+      // I vettori sono già in stock. Il manifesto aggiunge solo gli imbarcati.
+      // Un manifesto storico mancante è vuoto; non fabbricare ID o caccia.
+      if (!Array.isArray(manifest)) return;
+      const n = Number(stock?.mothership || 0);
+      if (!Number.isSafeInteger(n) || n < 1 || manifest.length > n) return;
+      const seen = new Set();
+      for (const h of manifest) {
+        if (!h || typeof h.id !== 'string' || seen.has(h.id)) continue;
+        seen.add(h.id);
+        if (Number.isSafeInteger(h.fighters) && h.fighters>=0 && h.fighters<=50) add(ships,'lightFighter',h.fighters);
+      }
+    };
     for (const p of universeObj.planets || []) {
-      for (const lv of Object.values(p.buildings || {})) pts += (Number(lv) || 0) * 150;
-      for (const [sId, cnt] of Object.entries(p.fleet || {})) {
-        const spec = Data?.SHIPS?.[sId];
-        if (spec) pts += Math.floor(((spec.cost.metal + spec.cost.crystal + spec.cost.deuterium) / 1000) * cnt);
-      }
-      // I Caccia imbarcati non figurano nello stock orbitale, ma rimangono
-      // posseduti dal giocatore e continuano a contare nella classifica.
-      const fighter = Data?.SHIPS?.lightFighter;
-      if (fighter) for (const hangar of p.mothershipHangars || []) {
-        pts += Math.floor(((fighter.cost.metal + fighter.cost.crystal + fighter.cost.deuterium) / 1000) * Number(hangar.fighters || 0));
-      }
-      for (const [dId, cnt] of Object.entries(p.defenses || {})) {
-        const spec = Data?.DEFENSES?.[dId];
-        if (spec) pts += Math.floor(((spec.cost.metal + spec.cost.crystal + spec.cost.deuterium) / 1000) * cnt);
+      buildingPts += 150 * (levels(p.buildings) + levels(p.moon?.buildings));
+      units(ships,p.fleet);
+      units(defenses,p.defenses);
+      hangars(p.fleet,p.mothershipHangars);
+      const dock = p.bacinoSpaziale;
+      if (dock?.status === 'active') {
+        add(ships,'invictus',dock.invictusActive);
+        const c = dock.crepuscolo;
+        // inMission è un riferimento alla nave in viaggio, non una seconda nave.
+        if (c?.status === 'active' || (['repairing','stopped'].includes(c?.status) &&
+            (c.projectKind === 'battle' || c.repairKind === 'battle'))) add(ships,'crepuscolo',1);
       }
     }
-    for (const lv of Object.values(universeObj.researches || {})) {
-      pts += (Number(lv) || 0) * 350;
+    for (const g of universeObj.galattiche || []) {
+      if (g.destroyed) continue;
+      units(ships,g.orbitingFleet);
+      units(defenses,g.defenses);
+      hangars(g.orbitingFleet,g.mothershipHangars);
     }
-    return pts;
+    const seenFlights = new Set();
+    for (const f of universeObj.fleetsInFlight || []) {
+      if (!f || f.resolved || f.status === 'completed' || (uid && f.attackerUid !== uid)) continue;
+      if (f.id && seenFlights.has(f.id)) continue;
+      if (f.id) seenFlights.add(f.id);
+      const stock = online ? (f.ships || f.fleet) : (f.fleet || f.ships);
+      units(ships,stock);
+      hangars(stock,f.carrierHangars);
+    }
+    // Gli assedi offline sono rimossi da fleetsInFlight al loro arrivo.
+    // Online lo stesso stato rimane nel documento flotta: non sommarlo due volte.
+    if (!online) for (const siege of universeObj.activeSieges || []) {
+      units(ships,siege.ships);
+      hangars(siege.ships,siege.carrierHangars);
+    }
+    if (['travelling','limbo'].includes(universeObj.crepuscoloLimbo?.status)) add(ships,'crepuscolo',1);
+    // La Suprema non è una classe SHIPS: nessuna nuova tariffa per lo scafo.
+    // Le navi ordinarie nel suo inventario invece hanno già un peso definito.
+    for (const s of universeObj.supremes || []) {
+      for (const role of ['escort','invasion','reserve']) units(ships,s.hangar?.[role]);
+    }
+    researchPts = 350 * levels(universeObj.researches);
+    const score = (counts,catalog) => Object.entries(counts).reduce((pts,[id,n])=>{
+      const cost = catalog?.[id]?.cost;
+      return pts + (cost ? Math.floor(((cost.metal + cost.crystal + cost.deuterium) / 1000) * n) : 0);
+    },0);
+    const fleetPts = score(ships,Data?.SHIPS), defensePts = score(defenses,Data?.DEFENSES);
+    return {buildingPts,researchPts,fleetPts,defensePts,total:buildingPts+researchPts+fleetPts+defensePts};
+  }
+
+  function computePlayerPoints(universeObj,options) {
+    return computePointBreakdown(universeObj,options).total;
   }
 
 
@@ -86,6 +141,43 @@
 
   const clone = value => JSON.parse(JSON.stringify(value));
   const appliedEvents = new WeakMap();
+  // Solo ID già osservati dalle letture di ingresso/listener esistenti o da
+  // un checkpoint confermato. Il registro è locale alla sessione e si svuota
+  // con essa; non introduce query, listener o documenti persistenti.
+  const pointRosters = new WeakMap();
+  function recordPointFleetSnapshot(u, snapshot) {
+    const roster = pointRosters.get(u) || {ids:new Set(), complete:false};
+    for (const d of snapshot.docs || []) roster.ids.add(d.id);
+    if (snapshot.metadata?.fromCache === false && !snapshot.metadata.hasPendingWrites) roster.complete=true;
+    pointRosters.set(u,roster);
+  }
+  function pointFleetId(id) { return typeof id==='string' && id.length>0 && !id.includes('/'); }
+  function ownActivePointFlight(data,uid) {
+    return data && data.attackerUid===uid && !data.resolved && data.status!=='completed';
+  }
+  async function pointFlightsAtCheckpoint(tx, uniRef, u, uid, checked, newFlights) {
+    const roster = pointRosters.get(u);
+    const ids = new Set(roster?.ids || []);
+    for (const f of u.fleetsInFlight || []) {
+      if ((!f.attackerUid || f.attackerUid===uid) && !f.resolved && f.status!=='completed' && pointFleetId(f.id)) ids.add(f.id);
+    }
+    for (const [id,snap] of checked) if (ownActivePointFlight(snap.data(),uid)) ids.add(id);
+    const created = new Set(newFlights.map(f=>f.id));
+    const readIds = [...ids].filter(id=>pointFleetId(id) && !created.has(id));
+    // Letture puntuali necessarie: la lista del radar può essere obsoleta
+    // proprio mentre una flotta viene accreditata nella inbox del pianeta.
+    const docs = await Promise.all(readIds.map(id=>checked.get(id) || tx.get(uniRef.collection('fleets').doc(id))));
+    const flights = docs.filter(d=>d.exists && ownActivePointFlight(d.data(),uid)).map(d=>({...d.data(),id:d.id}));
+    flights.push(...newFlights);
+    return {flights,readIds,activeIds:new Set(flights.map(f=>f.id)),complete:roster?.complete!==false};
+  }
+  function confirmPointFlights(u, result) {
+    if (!result) return;
+    const roster = pointRosters.get(u) || {ids:new Set(),complete:result.complete};
+    for (const id of result.readIds) roster.ids.delete(id);
+    for (const id of result.activeIds) roster.ids.add(id);
+    pointRosters.set(u,roster);
+  }
   const checkpoints = new WeakMap();
   const lunarActions = new WeakSet();
   function recordServiceEvent(upd, before, fleet, resources = {}, defenses = {}, previous = {}, hangarOp = null) {
@@ -644,7 +736,7 @@
     let reconciled = [];
     let lost = [];
     let moonUpdates = [];
-    let dockState,galWrites;
+    let dockState,galWrites,pointFlightSnapshot,pointsChanged;
 
     const outcome=dispatch?.ordinary ? dispatch.outcome : null;
     if (dispatch?.ordinary && !outcome) throw Error('Dispatch ordinario non autorizzato.');
@@ -677,7 +769,8 @@
       if (!dispatch?.ordinary && identity.ordinaryDispatchReceipt?.acknowledged===false) throw Object.assign(Error('Ricevuta da riconciliare.'),{code:'ordinary-departure-pending'});
       if (galLaunch && ((universeObj.galatticaVersions?.[galLaunch.key] || 0)!==galLaunch.expected ||
           JSON.stringify({...universeObj.galattiche.find(g=>g.id===galLaunch.state.id),resources:null})!==JSON.stringify({...JSON.parse(galLaunch.before),resources:null}))) throw conflict();
-      galWrites=(universeObj.galattiche?.length || Object.keys(universeObj.galatticaVersions || {}).length) ? await G.prepareGalattiche(tx,universeObj,user.uid,galLaunch) : [];
+      const pointGalattiche = [];
+      galWrites=(universeObj.galattiche?.length || Object.keys(universeObj.galatticaVersions || {}).length) ? await G.prepareGalattiche(tx,universeObj,user.uid,galLaunch,pointGalattiche) : [];
       const receipts=snaps.flatMap(s=>s.data()?.ownerUid===user.uid ? Object.values(s.data().inbox?.dockReturns || {}) : []);
       dockState=null;
       if (receipts.length) {
@@ -694,9 +787,11 @@
       const checkCapacity = versioned && services && ((dispatch && !dispatch.ordinary) || planets.some(p=>p.shipyardQueue?.some(lot=>services.ids.includes(lot.id))));
       let activeRefs = flightRefs;
       const totals = {};
+      const checkedFlights = new Map();
       if (checkCapacity) {
         const flights = await Promise.all(flightRefs.map(id=>tx.get(uniRef.collection('fleets').doc(id))));
         activeRefs = [];
+        for (const flight of flights) checkedFlights.set(flight.id,flight);
         for (const flight of flights) if (flight.exists && !flight.data().resolved) {
           activeRefs.push(flight.id);
           for (const id of services.ids) totals[id] = (totals[id] || 0) + (flight.data().ships?.[id] || 0);
@@ -720,9 +815,13 @@
 
       if (galSpecialist) activeRefs = [...activeRefs,galLaunch.ref.id];
 
-      // Conserva il calcolo dei punti delle partenze ordinarie sullo stock
-      // dopo l'addebito, senza mutare il pianeta prima del commit.
-      let pointState = universeObj;
+      const newPointFlights = [dispatch,galLaunch].filter(op=>op?.doc && op.ref)
+        .map(op=>({...op.doc,id:op.ref.id}));
+      pointFlightSnapshot = await pointFlightsAtCheckpoint(tx,uniRef,universeObj,user.uid,checkedFlights,newPointFlights);
+      // Calcola sullo stock realmente scritto, dopo addebiti, perdite e inbox,
+      // e non sulla proiezione locale ancora precedente al commit.
+      const pointState = {...universeObj,planets:[],galattiche:pointGalattiche,
+        fleetsInFlight:pointFlightSnapshot.flights,crepuscoloLimbo:(dockState || universeObj).crepuscoloLimbo || null};
       entries.forEach((e, i) => {
         const snap = snaps[i];
         const p = e.p;
@@ -754,8 +853,6 @@
             resourcesBefore:Object.fromEntries(_INBOX_RES_KEYS.map(k=>[k,Math.floor(Number(model.resources[k]||0)+Number(inbox.resources?.[k]||0))])),
             resourcesDebit:{...dispatch.debit}};
           debitFleet(universeObj,model,dispatch,nowTs);
-          if (dispatch.ordinary) pointState = {...universeObj,
-            planets:universeObj.planets.map(home=>home===p ? model : home)};
         }
         const res = Object.assign({}, model.resources);
         let savedHangars = Array.isArray(model.mothershipHangars) ? model.mothershipHangars.slice() : [];
@@ -808,6 +905,7 @@
         // Parità con l'offline: costruzioni/upgrade lunari devono essere salvati.
         // Una Luna nuova non può nascere qui: la crea solo la transazione del Mercante.
         if (data.moon && p.moon) payload.moon = p.moon;
+        pointState.planets.push({...payload,moon:payload.moon || data.moon || null});
         if (versioned) tx.update(e.ref,payload);
         else tx.set(e.ref, payload, { merge: true });
         // La Luna è gestita nel documento condiviso: recepisci modifiche
@@ -833,6 +931,10 @@
       if (galLaunch?.ref) writeFlight(galLaunch);
       if (dispatch) writeFlight(dispatch);
       if (dispatch?.ordinary) tx.set(uniRef.collection('ordinaryDispatchOps').doc(dispatch.ref.id),{uid:user.uid,receipt:terminalReceipt,proof:debitProof});
+      // Se l'ingresso ha usato soltanto la cache, una lista incompleta non
+      // deve abbassare il punteggio. Attendere uno snapshot server esistente.
+      const nextPoints = pointFlightSnapshot.complete ? computePlayerPoints(pointState,{online:true,uid:user.uid}) : identity.points;
+      pointsChanged = nextPoints !== undefined && nextPoints !== identity.points;
       const playerPayload = {
         ...(terminalReceipt ? {ordinaryDispatchReceipt:terminalReceipt} : {}),
         ...(versioned ? {serviceRevision:expected+1,serviceCheckpoint:nowTs,
@@ -846,7 +948,7 @@
         researches: universeObj.researches || {},
         researchQueue: universeObj.researchQueue || null,
         researchModelVersion: universeObj.researchModelVersion || 1,
-        points: computePlayerPoints(pointState),
+        ...(nextPoints!==undefined ? {points:nextPoints} : {}),
         planetCount: planets.length - lost.length,
         lastSeen: nowTs
       };
@@ -896,6 +998,8 @@
     if (dispatch) debitFleet(universeObj,planets.find(p=>coordsToKey(p.coords)===dispatch.doc.originKey),dispatch,Date.now(),false);
     for (const p of planets) appliedEvents.delete(p);
     _syncLastByUni.set(syncKey, Date.now());
+    confirmPointFlights(universeObj,pointFlightSnapshot);
+    if (pointsChanged) window.__UniversumMPVariables._leaderboardCache?.delete(universeObj.id);
 
     for (const { planet, inbox } of reconciled) {
       planet.resources = Object.assign({ metal: 0, crystal: 0, deuterium: 0 }, planet.resources);
@@ -1119,6 +1223,6 @@
     } finally { release(); }
   }
 
-  Object.assign(G, { jumpOnlineMoon, scanOnlinePhalanx, changeOnlineMothershipHangar, combatPlanet, restoreServices, calculateLiveResources, computePlayerPoints, _applyUnitDelta, _hasInbox, _effectivePlanetView, _snapshotForDiff, _writePlanetResult, _inboxCredit, _resolveCreditRef, syncPlayerState, listenOwnPlanets, renameOnlinePlanet, renameOnlineMoon, getOnlineSystem, fetchOnlineSystem });
+  Object.assign(G, { jumpOnlineMoon, scanOnlinePhalanx, changeOnlineMothershipHangar, combatPlanet, restoreServices, calculateLiveResources, recordPointFleetSnapshot, computePointBreakdown, computePlayerPoints, _applyUnitDelta, _hasInbox, _effectivePlanetView, _snapshotForDiff, _writePlanetResult, _inboxCredit, _resolveCreditRef, syncPlayerState, listenOwnPlanets, renameOnlinePlanet, renameOnlineMoon, getOnlineSystem, fetchOnlineSystem });
 
 })();

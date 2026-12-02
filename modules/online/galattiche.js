@@ -38,7 +38,7 @@
       universe.galatticaVersions[doc.id] = data.version;
     }
   }
-  async function prepareGalattiche(tx, universe, uid, launch) {
+  async function prepareGalattiche(tx, universe, uid, launch, pointStates = null) {
     const writes = [];
     const present = new Set();
     for (const local of universe.galattiche || []) {
@@ -59,6 +59,7 @@
           (snap.data()?.version || 0) !== expected) {
         throw Object.assign(Error('Galattica aggiornata da un’altra sessione.'),{code:'service-conflict'});
       }
+      pointStates?.push(state);
       if (!sending && universe.galatticaSignatures?.[ref.id]===JSON.stringify(state) && universe.galatticaMapSignatures?.[ref.id]) continue;
       writes.push({ ref, data: { ownerUid: uid, ownerName: universe.emperor || '', state,
         systemKey: state.coords.g + '_' + state.coords.s, coordKey: G.coordsToKey(state.coords), destroyed: false, version: expected + 1, updatedAt: Date.now() } });
