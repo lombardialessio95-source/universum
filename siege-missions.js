@@ -449,15 +449,15 @@
           const bonusC = Math.floor((1800 + Math.random() * 4500) * mult * Math.sqrt(universe.speed || 1));
           const bonusD = Math.floor((900 + Math.random() * 2500) * mult * Math.sqrt(universe.speed || 1));
 
-          f.cargo.metal = (f.cargo.metal || 0) + bonusM;
-          f.cargo.crystal = (f.cargo.crystal || 0) + bonusC;
-          f.cargo.deuterium = (f.cargo.deuterium || 0) + bonusD;
+          const found = {metal:bonusM,crystal:bonusC,deuterium:bonusD};
+          const loot = window.__UniversumGalaxyModules;
+          const accepted = loot.creditExplorationLoot(f.fleet || f.ships,f.cargo,found);
           f.status = 'returning';
 
           universe.messages.unshift({
             id: 'msg_' + now + '_' + Math.random().toString(36).slice(2, 5),
             title: `Spedizione Profonda (${mult}h) completata`,
-            body: `Anomalie mappate con successo! Recuperati +${bonusM.toLocaleString('it-IT')} M, +${bonusC.toLocaleString('it-IT')} C, +${bonusD.toLocaleString('it-IT')} D.`,
+            body: `Anomalie mappate con successo! ${loot.explorationLootText(accepted,found)}`,
             time: now
           });
         }

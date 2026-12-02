@@ -361,11 +361,11 @@
               const foundM = Math.floor((8000 + Math.random() * 14000) * mult);
               const foundC = Math.floor((5000 + Math.random() * 9000) * mult);
               const foundD = Math.floor((2000 + Math.random() * 5000) * mult);
-              returnCargo.metal += foundM;
-              returnCargo.crystal += foundC;
-              returnCargo.deuterium += foundD;
+              const found = {metal:foundM,crystal:foundC,deuterium:foundD};
+              const loot = window.__UniversumGalaxyModules;
+              const accepted = loot.creditExplorationLoot(returnShips,returnCargo,found);
               reportTitle = `Esplorazione Profonda [${fleet.targetKey}] (${hrs}h)`;
-              reportBody = `Relitti recuperati nello spazio profondo: +${foundM} M, +${foundC} C, +${foundD} D.`;
+              reportBody = `Relitti recuperati nello spazio profondo. ${loot.explorationLootText(accepted,found)}`;
             } else if (roll < 0.78) {
               const bonusShips = Math.max(1, Math.floor((1 + Math.random() * 3) * (1 + expLv * 0.15)));
               returnShips.lightFighter = (returnShips.lightFighter || 0) + bonusShips;

@@ -14,6 +14,43 @@
 
 
 
+  // Solo nuovi premi al momento della risoluzione, mai il carico già
+  // assegnato (anche se una perdita successiva lo rende eccedente).
+  // Riprendiamo il riparto proporzionale con floor del bottino di combattimento:
+  // nessuna precedenza nuova fra M/C/D, nessun credito per il residuo scartato.
+  const lootKeys = ['metal', 'crystal', 'deuterium'];
+  function limitExplorationLoot(ships, cargo, found) {
+    let capacity = 0;
+    for (const [id, qty] of Object.entries(ships || {})) {
+      capacity += (window.UniversumData.SHIPS[id]?.cargo || 0) * Math.max(0, Math.floor(Number(qty) || 0));
+    }
+    const loaded = lootKeys.reduce((n,k) => n + Number(cargo[k] ?? 0), 0);
+    const desired = lootKeys.reduce((n,k) => n + Number(found[k] ?? 0), 0);
+    if (!Number.isSafeInteger(capacity) || capacity < 0 || !Number.isFinite(loaded) ||
+        !Number.isSafeInteger(desired) || lootKeys.some(k =>
+          !Number.isFinite(Number(cargo[k] ?? 0)) || Number(cargo[k] ?? 0) < 0 ||
+          !Number.isSafeInteger(Number(found[k] ?? 0)) || Number(found[k] ?? 0) < 0)) {
+      throw Error('Bottino di esplorazione non rappresentabile.');
+    }
+    const free = Math.max(0, Math.floor(capacity - loaded));
+    // Formula proporzionale intera esatta: anche una stiva con un solo
+    // posto libero o una quantità elevata non può sforare per arrotondamento.
+    return Object.fromEntries(lootKeys.map(k => {
+      const amount = Number(found[k] ?? 0);
+      return [k,desired <= free ? amount : Number(BigInt(amount) * BigInt(free) / BigInt(desired))];
+    }));
+  }
+  function creditExplorationLoot(ships, cargo, found) {
+    const accepted = limitExplorationLoot(ships,cargo,found);
+    for (const k of lootKeys) if (accepted[k]) cargo[k] = Number(cargo[k] || 0) + accepted[k];
+    return accepted;
+  }
+  function explorationLootText(accepted, found) {
+    const fmt = loot => lootKeys.map((k,i) => `${Number(loot[k] || 0).toLocaleString('it-IT')} ${['M','C','D'][i]}`).join(' / ');
+    return `Caricato: ${fmt(accepted)}.` + (lootKeys.some(k => accepted[k] < Number(found[k] || 0))
+      ? ` Scartato per limite di stiva: ${fmt(Object.fromEntries(lootKeys.map(k=>[k,Number(found[k] || 0)-accepted[k]])))}.` : '');
+  }
+
   function formatUnitList(map) {
     const Data = window.UniversumData;
     const parts = Object.entries(map || {})
@@ -262,27 +299,32 @@
       const roll = Math.random();
       if (flt.options && flt.options.blackHole) {
         if (roll < 0.05) {
-          flt.cargo.metal += 500000;
-          flt.cargo.crystal += 300000;
-          flt.cargo.deuterium += 200000;
-          addMessage(universe, 'expedition', `🌌 SINGOLARITÀ SUPERATA [${key}]!`, 'La flotta emerge dall’orizzonte degli eventi con 1.000.000 di risorse esotiche!');
+          const found = {metal:500000,crystal:300000,deuterium:200000};
+          const accepted = creditExplorationLoot(flt.fleet,flt.cargo,found);
+          addMessage(universe, 'expedition', `🌌 SINGOLARITÀ SUPERATA [${key}]!`, `La flotta emerge dall’orizzonte degli eventi con risorse esotiche! ${explorationLootText(accepted,found)}`);
         } else if (roll < 0.35) {
+          const manifest = flt.carrierHangars?.length
+            ? window.UniversumHangars.verifyManifest(flt.carrierHangars,Number(flt.fleet.mothership || 0)) : null;
           for (const id of Object.keys(flt.fleet)) {
             flt.fleet[id] = Math.floor(flt.fleet[id] * 0.7);
           }
+          // Stessa selezione non bellica già applicata al rientro, ma subito:
+          // un manifesto di un vettore perso non deve restare in volo.
+          if (manifest) flt.carrierHangars = manifest.slice(0,flt.fleet.mothership || 0);
           flt.ships = Object.assign({}, flt.fleet);
           addMessage(universe, 'expedition', `⚠️ Anomalia Gravitazionale [${key}]`, 'Il Buco Nero ha danneggiato il 30% della flotta esplorativa.');
         } else {
-          flt.cargo.deuterium += 25000;
-          addMessage(universe, 'expedition', `Spedizione Buco Nero [${key}]`, 'Raccolti 25.000 isotopi di Deuterio puro dalla corona.');
+          const found = {deuterium:25000};
+          const accepted = creditExplorationLoot(flt.fleet,flt.cargo,found);
+          addMessage(universe, 'expedition', `Spedizione Buco Nero [${key}]`, `Isotopi di Deuterio puro dalla corona. ${explorationLootText(accepted,found)}`);
         }
       } else {
         if (roll < 0.35) {
           const foundM = Math.floor(15000 + Math.random() * 45000);
           const foundC = Math.floor(10000 + Math.random() * 30000);
-          flt.cargo.metal += foundM;
-          flt.cargo.crystal += foundC;
-          addMessage(universe, 'expedition', `Giacimento Asteroidi [${key}]`, `Trovati ${foundM.toLocaleString()} Metallo e ${foundC.toLocaleString()} Cristallo.`);
+          const found = {metal:foundM,crystal:foundC};
+          const accepted = creditExplorationLoot(flt.fleet,flt.cargo,found);
+          addMessage(universe, 'expedition', `Giacimento Asteroidi [${key}]`, `Trovati ${foundM.toLocaleString()} Metallo e ${foundC.toLocaleString()} Cristallo. ${explorationLootText(accepted,found)}`);
         } else if (roll < 0.55) {
           flt.fleet.lightFighter = (flt.fleet.lightFighter || 0) + 5;
           flt.fleet.cruiser = (flt.fleet.cruiser || 0) + 1;
@@ -297,22 +339,35 @@
             flt.ships = Object.assign({}, flt.fleet);
             addMessage(universe, 'expedition', `☠️ RELITTO ANTICO RIPARATO [${key}]!`, 'I tuoi ingegneri hanno riparato una Morte Nera antica usando 250k Metallo e 125k Cristallo!');
           } else {
-            flt.cargo.metal += 80000;
-            addMessage(universe, 'expedition', `Relitto Antico [${key}]`, 'Trovato scafo di Morte Nera irrecuperabile senza 250k M / 125k C: smantellati 80.000 Metallo.');
+            const found = {metal:80000};
+            const accepted = creditExplorationLoot(flt.fleet,flt.cargo,found);
+            addMessage(universe, 'expedition', `Relitto Antico [${key}]`, `Trovato scafo di Morte Nera irrecuperabile senza 250k M / 125k C: smantellati 80.000 Metallo. ${explorationLootText(accepted,found)}`);
           }
         } else if (roll < 0.80) {
+          const manifest = flt.carrierHangars?.length
+            ? window.UniversumHangars.verifyManifest(flt.carrierHangars,Number(flt.fleet.mothership || 0)) : null;
           const pirateCombat = resolveCombat(flt.fleet, universe.researches, {
             fleet: { lightFighter: 12, cruiser: 3 },
             defenses: {},
             tech: { weaponsTech: 3, shieldingTech: 3, armourTech: 3 },
             resources: { metal: 12000, crystal: 8000, deuterium: 2000 }
-          });
+          },manifest ? {attackerTags:{mothership:manifest.map(h=>h.id)}} : {});
+          let survivingHangars;
+          if (manifest) {
+            const alive = new Set(pirateCombat.attackerTagsAlive?.mothership || []);
+            survivingHangars = manifest.filter(h=>alive.has(h.id));
+            if (survivingHangars.length !== Number(pirateCombat.attackerSurvivors.mothership || 0) || survivingHangars.length !== alive.size)
+              throw Error('Superstiti degli hangar di esplorazione incoerenti.');
+          }
+          // Il resolver storico delle esplorazioni accredita soltanto M e C.
+          // Non introdurre il premio D senza una decisione di gameplay.
+          const found = {metal:pirateCombat.loot.metal,crystal:pirateCombat.loot.crystal};
+          const accepted = creditExplorationLoot(pirateCombat.attackerSurvivors,flt.cargo,found);
+          if (manifest) flt.carrierHangars = survivingHangars;
           flt.fleet = pirateCombat.attackerSurvivors;
           flt.ships = Object.assign({}, flt.fleet);
           if (pirateCombat.attackerCrepuscoloDamaged && Number(flt.fleet.crepuscolo || 0) > 0) flt.crepuscoloDamaged = true;
-          flt.cargo.metal += pirateCombat.loot.metal;
-          flt.cargo.crystal += pirateCombat.loot.crystal;
-          addMessage(universe, 'combat', `Imboscata Pirata [${key}]`, `Esito: ${pirateCombat.result}. Round: ${pirateCombat.roundsPlayed}. Bottino recuperato: ${pirateCombat.loot.metal.toLocaleString()} M / ${pirateCombat.loot.crystal.toLocaleString()} C / ${pirateCombat.loot.deuterium.toLocaleString()} D. Detriti: ${pirateCombat.debris.metal.toLocaleString()} M, ${pirateCombat.debris.crystal.toLocaleString()} C. ${formatCombatDetails(pirateCombat)}`);
+          addMessage(universe, 'combat', `Imboscata Pirata [${key}]`, `Esito: ${pirateCombat.result}. Round: ${pirateCombat.roundsPlayed}. ${explorationLootText(accepted,found)} Detriti: ${pirateCombat.debris.metal.toLocaleString()} M, ${pirateCombat.debris.crystal.toLocaleString()} C. ${formatCombatDetails(pirateCombat)}`);
         } else {
           addMessage(universe, 'expedition', `Spedizione Tranquilla [${key}]`, 'Nessuna anomalia rilevata nel settore.');
         }
@@ -627,6 +682,6 @@
     }
   }
 
-  Object.assign(G, { deployOrdinaryShips, formatUnitList, formatCombatDetails, addMessage, handleMissionArrival });
+  Object.assign(G, { deployOrdinaryShips, formatUnitList, formatCombatDetails, addMessage, handleMissionArrival, limitExplorationLoot, creditExplorationLoot, explorationLootText });
 
 })();
