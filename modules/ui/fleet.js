@@ -97,8 +97,8 @@
       ? MCore.calculateEmbargoHours(st.fleetSelection, st.fleetCargo.deuterium)
       : 0;
 
-    // I09 draft: offline preview only; do not claim new online semantics before
-    // the coordinated transaction/Rules gate is implemented.
+    // Il preventivo online mostra V2 solo quando il resolver può attivarlo.
+    const occupationV2=!st.isMultiplayerMode || window.__UniversumMPModules?.occupationV2Enabled === true;
     const occupationHours = values => {
       try {
         const ships=Object.fromEntries(Object.entries(st.fleetSelection || {}).filter(([,n])=>Number(n)>0)
@@ -228,7 +228,7 @@
 
           <div class="${st.fleetMission === 'occupy' ? '' : 'hidden'}" style="background:rgba(255,215,0,0.08); border:1px solid rgba(255,215,0,0.35); padding:10px; border-radius:8px; margin-bottom:12px;">
             <div style="font-size:0.88rem; margin-bottom:8px;">
-              ${st.isMultiplayerMode ? `<strong>Prelievo automatico del 5% al giorno</strong> finché c'è deuterio disponibile.` : `<strong>Prelievo unico del 5% per giorno reale</strong> alla liquidazione, entro la stiva dei superstiti. Riserva di mantenimento: deuterio caricato, distinta dal viaggio. Autonomia stimata (prima della battaglia): <strong id="flt-occupation-hours" class="text-deuterium">${occupationHours(st.fleetCargo)} ore</strong>, massimo 168 ore reali.`} Imposta il <strong>Riscatto</strong> che il nemico può pagare per liberare il pianeta:
+              ${occupationV2 ? `<strong>Prelievo unico del 5% per giorno reale</strong>, proporzionale alla durata, sul saldo già contabilizzato al momento della liquidazione e nei limiti della stiva dei superstiti. La produzione non ancora contabilizzata non fa parte del bottino. Il deuterio caricato mantiene l’orbita ed è distinto dal carburante di viaggio. Autonomia stimata prima della battaglia: <strong id="flt-occupation-hours" class="text-deuterium">${occupationHours(st.fleetCargo)} ore</strong>, massimo 168 ore reali.` : `<strong>Prelievo periodico del 5% per giorno maturato.</strong>`} Imposta il <strong>Riscatto</strong> che il nemico può pagare per liberare il pianeta:
             </div>
             <div class="form-grid-3">
               <div class="form-group" style="margin-bottom:0;">
@@ -344,7 +344,7 @@
         const hours = document.getElementById('flt-embargo-hours');
         if (hours) hours.textContent = `${MCore.calculateEmbargoHours(st.fleetSelection, current.deuterium)} ore`;
       }
-      if (st.fleetMission==='occupy' && !st.isMultiplayerMode) {
+      if (st.fleetMission==='occupy' && occupationV2) {
         const hours=document.getElementById('flt-occupation-hours');
         if (hours) hours.textContent=`${occupationHours(current)} ore`;
       }

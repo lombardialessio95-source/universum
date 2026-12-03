@@ -41,10 +41,11 @@ test('rifiuto termini alterati e riserva incoerente',()=>{
  assert.throws(()=>O.clock({...terms,endAt:terms.endAt+1},epoch),/scadenza/);
  assert.throws(()=>O.settle({terms,ships,cargo:{...cargo,deuterium:41},resources,now:epoch}),/riserva/);
 });
-function fixture(kind='bot',cargo={metal:20,crystal:30,deuterium:960},ships={smallCargo:1}){
+function fixture(kind='bot',cargo={metal:20,crystal:30,deuterium:960},ships={smallCargo:1},counted=true){
  setTime(epoch);const u=uni(kind==='planet'?2:1),p=u.planets[0];u.botMode='passive';
  const coords=kind==='planet'?{...u.planets[1].coords}:{g:1,s:7,p:2},key=O.key(coords);
  if(kind==='planet')u.planets[1].resources={...resources};
+ else if(counted)u.galaxyDeltas[key]={resourcesOverride:{...resources}};
  const f={id:'occ-test',mission:'occupy',occupationVersion:1,status:'outbound',originPlanetId:p.id,originCoords:{...p.coords},targetCoords:coords,ships:{...ships},fleet:{...ships},cargo:{...cargo},departureTime:epoch-1000,arrivalTime:epoch,returnTime:epoch+100000,carrierHangars:[]};
  u.fleetsInFlight=[f];
  const old={gen:M.generateProceduralSlot,ggen:G.generateProceduralSlot,combat:M.resolveCombat,gcombat:G.resolveCombat};
@@ -54,6 +55,46 @@ function fixture(kind='bot',cargo={metal:20,crystal:30,deuterium:960},ships={sma
  M.resolveCombat=G.resolveCombat=(f)=>{calls++;return {result:'attacker_win',attackerSurvivors:{...f},defenderFleetSurvivors:{},repairedDefenses:{},attackerLosses:{},defenderLosses:{},debris:{metal:19,crystal:23},loot:{metal:0,crystal:0,deuterium:0},roundsPlayed:1,attackerTagsAlive:{mothership:['mother']},log:[],invictusLost:0};};
  return {u,p,f,coords,key,calls:()=>calls,stock:()=>kind==='planet'?u.planets[1].resources:u.galaxyDeltas[key]?.resourcesOverride||resources,close(){M.generateProceduralSlot=old.gen;G.generateProceduralSlot=old.ggen;M.resolveCombat=old.combat;G.resolveCombat=old.gcombat;setTime(epoch);}};
 }
+for (const mode of ['direct','enhanced']) {
+ test(`I17 ${mode} BOT senza saldo contabilizzato: nessuna consolidazione speciale`,()=>{
+  const f=fixture('bot',undefined,undefined,false);try {
+   const slot=M.generateProceduralSlot;
+   M.generateProceduralSlot=G.generateProceduralSlot=(...a)=>{
+    const generated=slot(...a);
+    if(!a[0].galaxyDeltas[f.key]?.resourcesOverride) generated.resources={metal:15000,crystal:30000,deuterium:45000};
+    return generated;
+   };
+   arrive(f,mode);
+   assert.equal(f.u.activeSieges.length,1);
+   assert.equal(f.u.galaxyDeltas[f.key].resourcesOverride,undefined);
+   const before=plain(G.generateProceduralSlot(f.u).resources);
+   setTime(epoch+DAY);
+   S.settleExpiredOccupations(f.u,now());
+   assert.equal(f.u.galaxyDeltas[f.key].resourcesOverride,undefined);
+   eq(G.generateProceduralSlot(f.u).resources,before);
+   eq(f.u.fleetsInFlight[0].cargo,{metal:20,crystal:30,deuterium:0});
+  }finally{f.close();}
+ });
+}
+test('I17 pianeta: il saldo corrente si addebita, produzione non contabilizzata e inbox intatte',()=>{
+ const f=fixture('planet',{metal:0,crystal:0,deuterium:17000},{largeCargo:2});
+ try {
+  arrive(f,'direct');
+  const p=f.u.planets[1];
+  p.resources={metal:100000,crystal:0,deuterium:0};
+  p.inbox={resources:{metal:50000}};
+  p.lastUpdated=epoch;
+  setTime(epoch+7*DAY);
+  S.settleExpiredOccupations(f.u,now());
+  // 168 ore e stiva sufficiente: si prende esattamente il 35% di 100000 M.
+  const ret=f.u.fleetsInFlight[0];
+  assert.equal(ret.cargo.metal,35000);
+  assert.equal(ret.cargo.deuterium,200);
+  assert.equal(p.resources.metal,65000);
+  assert.equal(p.lastUpdated,epoch);
+  eq(p.inbox,{resources:{metal:50000}});
+ }finally{f.close();}
+});
 function arrive(f,mode){if(mode==='direct') M.processFleetsAndBots(f.u,epoch);else S.tickSiegesAndMissions(f.u);}
 for(const kind of ['bot','planet'])for(const mode of ['direct','enhanced']){
  test(`${mode}/${kind}: liquidazione a scadenza, riposo e replay`,()=>{
@@ -148,5 +189,31 @@ test('I10 riscatto da salvataggio: in tempo conserva cooldown, tardivo senza add
   assert.equal(O.mayStart(save,f.coords,epoch+H+DAY-1),false);
   assert.equal(O.mayStart(save,f.coords,epoch+H+DAY),true);
  } finally {f.close();}
+});
+test('I17 riapertura di un salvataggio: il recupero produzione ordinario precede la liquidazione',()=>{
+ const f=fixture('planet',{metal:0,crystal:0,deuterium:960},{largeCargo:1});
+ const UI=win.UniversumUI, savedFns={};
+ const names=['cleanupMultiplayerListeners','updateOrdinaryDeparturePanel','configureGameShellUI',
+   'refreshPlanetSelector','updateTopBarNumbers','switchView','startGameLoop','openModal'];
+ try {
+  arrive(f,'direct');
+  const end=f.u.activeSieges[0].occupationTerms.endAt;
+  // Risorse contabilizzate a login dall'economia normale; niente checkpoint ad hoc.
+  const target=f.u.planets[1];
+  target.resources={metal:1000,crystal:1000,deuterium:0};
+  target.buildings={...target.buildings,metalMine:3,crystalMine:2,solarPlant:15,metalStorage:8,crystalStorage:8};
+  const fromDisk=plain(f.u), control=plain(f.u);
+  control.activeSieges=[];
+  setTime(end);win.UniversumEngine.processOfflineProgress(control,end);
+  const postProduction=control.planets[1].resources;
+  assert.ok(postProduction.metal>target.resources.metal);
+  for(const name of names){savedFns[name]=UI[name];UI[name]=()=>{};}
+  UI.startGame(fromDisk);
+  const cargo=fromDisk.fleetsInFlight[0].cargo;
+  assert.equal(cargo.metal,Math.floor(postProduction.metal*(end-epoch)/(20*DAY)));
+  assert.equal(fromDisk.planets[1].resources.metal+cargo.metal,postProduction.metal);
+  assert.equal(fromDisk.planets[1].resources.crystal+cargo.crystal,postProduction.crystal);
+  assert.equal(fromDisk.lastSeen,end);
+ }finally{for(const name of names) if(name in savedFns) UI[name]=savedFns[name];f.close();}
 });
 let failed=0;for(const [name,fn] of cases){try{fn();console.log('PASS',name);}catch(e){failed++;console.error('FAIL',name,e.stack);}}console.log('I08 offline/oracle',cases.length-failed+'/'+cases.length);if(failed)process.exitCode=1;

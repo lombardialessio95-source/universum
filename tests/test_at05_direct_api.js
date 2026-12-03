@@ -17,8 +17,10 @@ function fixture({blocked=false,serverReceipt=false,cache=false,otherReceipt=fal
  const u={id:'u',speed:10,serviceRevision:2,emperor:'test',planets:[structuredClone(planet)],fleetsInFlight:[],researches:{}};
  const ref=(key='')=>({id:key.split('/').pop(),path:key,collection:n=>ref(key+'/'+n),doc:n=>ref(key+'/'+(n||'new')),where:()=>ref(key),orderBy:()=>ref(key),limit:()=>ref(key),get:async opts=>{
    if(mode.onGet)await mode.onGet(key,opts);
+   const occupationData=key.endsWith('/planets') ? mode.occupiedWorlds : key.endsWith('/fleets') ? mode.registeredFleets : null;
+   const stockDocs=occupationData?.map((row,i)=>({id:'s'+i,ref:ref(key+'/s'+i),metadata:meta,data:()=>row}));
    const data=key.endsWith('/u')?{founderUid:'me',speed:10}:key.endsWith('/players/me')?{uid:'me',...(serverReceipt?{ordinaryDispatchReceipt:receipt}:{})}:planet;
-   return {id:key.split('/').pop(),exists:true,data:()=>data,metadata:meta,docs:[{id:'sample',ref:ref(key+'/sample'),metadata:meta,data:()=>({uid:'me',recipientUid:'me',...(otherReceipt?{ordinaryDispatchReceipt:receipt}:{})})}],empty:false};
+   return {id:key.split('/').pop(),exists:true,data:()=>data,metadata:meta,docs:stockDocs || [{id:'sample',ref:ref(key+'/sample'),metadata:meta,data:()=>({uid:'me',recipientUid:'me',...(otherReceipt?{ordinaryDispatchReceipt:receipt}:{})})}],empty:false};
  },set:()=>sentinel('set'),update:()=>sentinel('update'),add:()=>sentinel('add'),delete:()=>sentinel('delete')});
  const db={collection:n=>ref(n),batch:()=>({delete:()=>{},commit:()=>sentinel('batch.commit')}),runTransaction:async cb=>{
   if(!mode.runCallback)return sentinel('runTransaction');
@@ -40,6 +42,24 @@ for(const [name,entry] of Object.entries(normal)){
 test('leave rejects unacknowledged server receipt even without local request',async()=>{const f=fixture({serverReceipt:true});await assert.rejects(f.call('leaveOnlineUniverse'),/Ricevuta partenza non riconciliata/);assert.deepEqual(f.trace,[]);});
 test('founder deletion rejects other player unacknowledged receipt',async()=>{const f=fixture({otherReceipt:true});await assert.rejects(f.call('deleteOnlineUniverse'),/Ricevuta partenza non riconciliata/);assert.deepEqual(f.trace,[]);});
 for(const name of ['leaveOnlineUniverse','deleteOnlineUniverse'])test('cache rejected '+name,async()=>{const f=fixture({cache:true});await assert.rejects(f.call(name),/verificat[io] dal server/);assert.deepEqual(f.trace,[]);});
+test('leave cannot discard a pending V2 fleet or hide a missing server read',async()=>{
+ const live=fixture();
+ live.mode.registeredFleets=[{status:'occupy',mission:'occupy',occupationTermsV2:{version:1}}];
+ await assert.rejects(live.call('leaveOnlineUniverse'),/rientro.*Occupazione V2/i);
+ assert.deepEqual(live.trace,[]);
+ const stale=fixture();
+ stale.mode.onGet=(k,options)=>{if(k.endsWith('/fleets')&&options?.source==='server') throw Error('flotte non disponibili');};
+ await assert.rejects(stale.call('leaveOnlineUniverse'),/flotte non disponibili/);
+ assert.deepEqual(stale.trace,[]);
+});
+test('founder deletion checks occupied worlds and pending V2 returns before first write',async()=>{
+ const planet=fixture();planet.mode.occupiedWorlds=[{occupation:{version:2,endAt:Date.now()+10000}}];
+ await assert.rejects(planet.call('deleteOnlineUniverse'),/Occupazioni V2/);
+ assert.deepEqual(planet.trace,[]);
+ const fleet=fixture();fleet.mode.registeredFleets=[{status:'returning',mission:'occupy',occupationTermsV2:{version:1}}];
+ await assert.rejects(fleet.call('deleteOnlineUniverse'),/Occupazioni V2/);
+ assert.deepEqual(fleet.trace,[]);
+});
 test('account switches during report query',async()=>{const f=fixture();f.mode.onGet=()=>{f.auth.uid='other'};await assert.rejects(f.call('deleteAllReports'),{code:'ordinary-departure-pending'});assert.deepEqual(f.trace,[]);});
 test('active universe switches during trade query',async()=>{const f=fixture();f.mode.onGet=()=>{f.W.UniversumUI.state.currentUniverse={id:'other'}};await assert.rejects(f.call('tradeWithOnlineBot'),{code:'ordinary-departure-pending'});assert.deepEqual(f.trace,[]);});
 test('pending appears during transaction read, merchant cannot debit',async()=>{const f=fixture();f.mode.runCallback=true;f.mode.onGet=()=>{f.storage.set(key,JSON.stringify(pending))};await assert.rejects(f.call('hireOnlineMoonMerchant'),{code:'ordinary-departure-pending'});assert.deepEqual(f.trace,[]);});

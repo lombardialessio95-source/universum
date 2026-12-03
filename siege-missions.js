@@ -79,7 +79,7 @@
     },
 
     // Applica esiti difensivi dopo la battaglia (flotta/difese/detriti, senza bottino istantaneo)
-    applySiegeDefenderOutcome(universe, target, combat, coords) {
+    applySiegeDefenderOutcome(universe, target, combat, coords, {keepUnaccountedResources = false} = {}) {
       if (target.kind === 'planet' && target.planet) {
         target.planet.fleet = { ...(combat.defenderFleetSurvivors || {}) };
         target.planet.defenses = { ...(combat.repairedDefenses || {}) };
@@ -93,7 +93,7 @@
           ...prev,
           fleetOverride: { ...(combat.defenderFleetSurvivors || {}) },
           defensesOverride: { ...(combat.repairedDefenses || {}) },
-          resourcesOverride: { ...(target.data.resources || {}) },
+          ...(keepUnaccountedResources ? {} : { resourcesOverride: { ...(target.data.resources || {}) } }),
           debris: {
             metal: (prev.debris?.metal || 0) + (combat.debris?.metal || 0),
             crystal: (prev.debris?.crystal || 0) + (combat.debris?.crystal || 0)
@@ -420,7 +420,7 @@
             }
             window.UniversumServices?.settlePlanet(universe,defender,now);
           }
-          SiegeMissions.applySiegeDefenderOutcome(universe, target, combat, f.targetCoords);
+          SiegeMissions.applySiegeDefenderOutcome(universe, target, combat, f.targetCoords, {keepUnaccountedResources:newOccupation});
           if (newOccupation && defender) window.UniversumServices?.settlePlanet(universe,defender,now);
 
           // Report per l'attaccato (difensore) nel diario di bordo
@@ -593,16 +593,16 @@
         const target=SiegeMissions.getSiegeTarget(universe,siege.targetCoords);
         const identity=siege.occupationTarget;
         const same=identity?.kind===target.kind && (target.kind==='bot' || (target.kind==='planet' && target.planet?.id===identity.id));
-        const source=same && O.lootEligible(universe,siege) ? target.data?.resources : null;
+        const k=O.key(siege.targetCoords);
+        // Il saldo già contabilizzato è quello effettivamente conservato nello stato.
+        // La vista procedurale di un BOT senza override non è un saldo persistito.
+        const source=same && O.lootEligible(universe,siege)
+          ? (target.kind==='planet' ? target.planet.resources : universe.galaxyDeltas?.[k]?.resourcesOverride) : null;
         const result=O.settle({terms:siege.occupationTerms,ships:siege.ships,cargo:siege.cargo,resources:source || {},now});
         // Prepara l'intera liquidazione prima delle mutazioni; nessun accredito su un bersaglio sostituito.
         returnStart=O.logicalEnd(siege.occupationTerms,now);
         O.recordEnd(universe,siege.targetCoords,siege.occupationFleetId,returnStart,siege.occupationTerms.startedAt);
-        if (source && target.kind==='planet') Object.assign(target.planet.resources,result.resources);
-        else if (source && target.kind==='bot') {
-          const k=O.key(siege.targetCoords);
-          universe.galaxyDeltas[k]={...(universe.galaxyDeltas[k]||{}),resourcesOverride:result.resources};
-        }
+        if (source) Object.assign(source,result.resources);
         returnedCargo=result.cargo;
 
       }

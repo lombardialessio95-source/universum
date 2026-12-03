@@ -246,6 +246,14 @@
   }
 
 
+  function verifiedExitSnapshot(snapshot) {
+    return snapshot.metadata?.fromCache===false && snapshot.metadata.hasPendingWrites===false &&
+      snapshot.docs.every(d=>d.metadata?.fromCache===false && d.metadata.hasPendingWrites===false);
+  }
+  function pendingRegisteredOccupation(fleet) {
+    return fleet.occupationTermsV2?.version===1 && !(fleet.status==='completed' && fleet.resolved===true);
+  }
+
   async function leaveOnlineUniverse(uniId) {
     const guard=G.ordinaryMutationGuard({id:uniId});
     try {
@@ -266,10 +274,15 @@
       return;
     }
 
-    const planetsSnap = await uniRef.collection('planets').where('ownerUid', '==', user.uid).get();
-    const fleetsSnap = await uniRef.collection('fleets').where('attackerUid', '==', user.uid).get().catch(() => ({ docs: [] }));
-
+    const [planetsSnap,fleetsSnap]=await Promise.all([
+      uniRef.collection('planets').where('ownerUid','==',user.uid).get({source:'server'}),
+      uniRef.collection('fleets').where('attackerUid','==',user.uid).get({source:'server'})
+    ]);
     guard.check();
+    if (!verifiedExitSnapshot(planetsSnap) || !verifiedExitSnapshot(fleetsSnap))
+      throw Error('Pianeti o flotte non verificati dal server.');
+    if (fleetsSnap.docs.some(d=>pendingRegisteredOccupation(d.data())))
+      throw Error('Abbandono sospeso: il rientro di una flotta di Occupazione V2 non è concluso.');
     const batch = db.batch();
     planetsSnap.docs.forEach((d) => {
       const planet=d.data(), marker=planet.occupation;
@@ -320,6 +333,17 @@
       throw Error('Profili non verificati dal server.');
     if (playersSnap.docs.some(d=>d.data()?.ordinaryDispatchReceipt && d.data().ordinaryDispatchReceipt.acknowledged!==true))
       throw Error('Ricevuta partenza non riconciliata: eliminazione sospesa.');
+    const [occupied,registered]=await Promise.all([
+      uniRef.collection('planets').where('occupation.version','==',2).limit(1).get({source:'server'}),
+      uniRef.collection('fleets').where('occupationTermsV2.version','==',1).get({source:'server'})
+    ]);
+    guard.check();
+    if (!verifiedExitSnapshot(occupied) || !verifiedExitSnapshot(registered))
+      throw Error('Pianeti o flotte non verificati dal server.');
+    // La cancellazione amministrata è composta da più batch. Se ci sono
+    // stati protetti non partire nemmeno con avvisi, slot utente o profili.
+    if (occupied.docs.some(d=>d.data().occupation?.version===2) || registered.docs.some(d=>pendingRegisteredOccupation(d.data())))
+      throw Error('Eliminazione sospesa: esistono Occupazioni V2 non chiuse o flotte non ancora accreditate.');
     const playerUids = playersSnap.docs.map((d) => d.data()?.uid || d.id);
 
     for (const uid of playerUids) {
