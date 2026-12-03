@@ -107,6 +107,7 @@
         const FV = firebase.firestore.FieldValue;
         const upd = {
           'occupation.lastTributeAt': last + cycles * DAY_MS,
+          'occupation.lastTributeCreditKey': creditRef.id,
           'occupation.prelievoAccumulato': {
             metal: Number(o.prelievoAccumulato?.metal || 0) + tribM,
             crystal: Number(o.prelievoAccumulato?.crystal || 0) + tribC,

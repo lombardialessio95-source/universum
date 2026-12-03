@@ -668,6 +668,61 @@ service cloud.firestore {
         && get(/databases/$(database)/documents/online_universes/$(uniId)/fleets/$(request.resource.data.lastResolutionFleetId)).data.arrivalTime <= request.time.toMillis();
     }
 
+    // Bind advancing an existing occupation's tribute to its two balances.
+    // The projected stock of a growing planet remains a client calculation.
+    function sameOccupationTributeChanged(before, after) {
+      let a=before.get('occupation',null);
+      let b=after.get('occupation',null);
+      return a is map && b is map && (
+        (a.get('fleetId',null)!=null && a.get('fleetId',null)==b.get('fleetId',null)) ||
+        (a.get('fleetId',null)==null && b.get('fleetId',null)==null
+          && a.get('occupierUid',null)==b.get('occupierUid',null) && a.get('startedAt',0)==b.get('startedAt',0))
+        ) && b.diff(a).affectedKeys().hasAny(['lastTributeAt','prelievoAccumulato','lastTributeCreditKey']);
+    }
+
+    function tributeInbox(d,k) {
+      return d.get('inbox',{}).get('resources',{}).get(k,0);
+    }
+
+    function validTributeResource(before,after,oldCredit,newCredit,k,fixedStock,rate) {
+      let value=after.occupation.prelievoAccumulato.get(k,0) -
+        before.occupation.get('prelievoAccumulato',{}).get(k,0);
+      let saved=before.resources.get(k,0)+tributeInbox(before,k);
+      let available=int(saved>0 ? saved : 0);
+      return value is int && value>=0 && tributeInbox(newCredit,k)-tributeInbox(oldCredit,k)==value
+        && (before.get('isNpc',false)
+          ? (fixedStock ? (value == int(available*rate) && after.resources[k] == available-value)
+              : after.resources[k] is int && after.resources[k]>=0)
+          : tributeInbox(before,k)-tributeInbox(after,k)==value);
+    }
+
+    function validOccupationTribute(uniId,planetId,before,after) {
+      let a=before.occupation;
+      let b=after.occupation;
+      let last=a.get('lastTributeAt',a.get('startedAt',0));
+      let ref=/databases/$(database)/documents/online_universes/$(uniId)/planets/$(b.lastTributeCreditKey);
+      let credit=get(ref).data;
+      let nextCredit=getAfter(ref).data;
+      let npc=before.get('isNpc',false);
+      let fixedStock=npc && before.get('growthEnabled',true)==false;
+      let fraction=(b.lastTributeAt-last) / 86400000.0 * 0.05;
+      let rate=fraction>0.5 ? 0.5 : fraction;
+      return (request.auth.uid==a.occupierUid || request.auth.uid==before.get('ownerUid',null))
+        && b.lastTributeCreditKey!=planetId
+        && b.diff(a).affectedKeys().hasOnly(['lastTributeAt','prelievoAccumulato','lastTributeCreditKey'])
+        && after.diff(before).affectedKeys().hasOnly(npc ? ['occupation','resources','lastUpdated','inbox'] : ['occupation','inbox'])
+        && (!npc || !after.get('inbox',{}).keys().hasAny(['resources']))
+        && after.get('inbox',{}).diff(before.get('inbox',{})).affectedKeys().hasOnly(['resources'])
+        && last is int && last>0 && b.lastTributeAt is int
+        && b.lastTributeAt>last && b.lastTributeAt<=request.time.toMillis()
+        && (b.lastTributeAt-last)%86400000==0
+        && credit.ownerUid==a.occupierUid && nextCredit.ownerUid==a.occupierUid
+        && b.prelievoAccumulato.keys().hasOnly(['metal','crystal','deuterium'])
+        && validTributeResource(before,after,credit,nextCredit,'metal',fixedStock,rate)
+        && validTributeResource(before,after,credit,nextCredit,'crystal',fixedStock,rate)
+        && validTributeResource(before,after,credit,nextCredit,'deuterium',fixedStock,rate);
+    }
+
     function validSpyInterceptionPlanet(uniId, planetId, fleetId) {
       let ref=flightPath(uniId,fleetId);
       let before=get(ref).data;
@@ -766,6 +821,8 @@ service cloud.firestore {
           && (request.resource.data.diff(resource.data).affectedKeys().hasAny(['lastSpyInterceptionId'])
           ? (request.resource.data.lastSpyInterceptionId is string
             && validSpyInterceptionPlanet(uniId,planetId,request.resource.data.lastSpyInterceptionId))
+          : sameOccupationTributeChanged(resource.data,request.resource.data)
+          ? validOccupationTribute(uniId,planetId,resource.data,request.resource.data)
           : (
             (resource.data.ownerUid == request.auth.uid && validOwnerCheckpoint(uniId) && validOriginStamp(uniId,planetId))
             || (resource.data.ownerUid != request.auth.uid

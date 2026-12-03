@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "version": "r27788083045422a3ccf2",
+  "version": "r5c6b5bc4f48b0ea3549b",
   "workerHash": "e6113328911026127c7b936a2bc671e2eddf4a68cf7f6168b1138fb7daa1e923",
   "files": {
     "app.html": "49e9706cc64a9141f0c6b7aedc4e36788b04b279250cc88a04ca0ac05b03d630",
@@ -52,7 +52,7 @@
     "modules/online/fleet-control.js": "6c5eaf09de446cd06618593fd78a1763a7b00be2c2317a45f23b81b09d9de71c",
     "modules/online/foundation.js": "4ceee7ac4455d69118352aaa462d350d8aef4fe888f05df792a4c43ff4222371",
     "modules/online/galattiche.js": "bf0af73ec246426046adb17938b9d05c1889c4de5eb93eab445f781579ce0add",
-    "modules/online/sieges.js": "52a0eeb599e03dada935c062154d4bf36999d34d52c1af78e61974bbdeb7a1a1",
+    "modules/online/sieges.js": "a38c65c5ce4d62a2d59a7f0d39de782a4c49af3fcefba397ae50e43ca5843228",
     "modules/online/suprema-staging-client.js": "9d5c8d7cf3bacef39ff1a32a596c4ab72b2ea6e3b3300703eb009d5de68e72a9",
     "modules/online/sync.js": "dba5407edf3086ba09d9fd75e7a54f66dd9304dc893948f1b37fdd3fca9fa362",
     "modules/online/universes.js": "a914e4ff98834ddefc437d6b4bb2cbd3a2933e91aab4749eff11b9f2f9c387b0",
