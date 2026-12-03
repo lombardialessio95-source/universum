@@ -189,7 +189,7 @@
       }
 
       const orbitingAtOrigin = (universe.incomingSieges || []).some(
-        (s) => SiegeMissions.sameCoords(s.targetCoords, planet.coords)
+        (s) => window.UniversumOccupation.mayEngage(s) && SiegeMissions.sameCoords(s.targetCoords, planet.coords)
       );
       if (SiegeMissions.sameCoords(planet.coords, targetCoords) && !(mission === 'attack' && orbitingAtOrigin)) {
         throw new Error('Le coordinate di destinazione coincidono con il pianeta di partenza.');
@@ -380,12 +380,35 @@
 
           // Battaglia preliminare: solo chi vince puo' imporre embargo/occupazione
           const manifest = f.carrierHangars || [];
-          const combat = Galaxy.resolveCombat(f.ships || f.fleet || {}, universe.researches,target.data,
-            manifest.length ? {attackerTags:{mothership:manifest.map(h=>h.id)}} : {});
+          const newOccupation=siegeType==='occupy' && f.occupationVersion===1;
+          const defender=target.planet;
+          const H=window.UniversumHangars;
+          const defending=newOccupation && defender?.fleet?.mothership && H
+            ? H.normalizePlanet({...defender}) : [];
+          const combat = Galaxy.resolveCombat(f.ships || f.fleet || {}, universe.researches,target.data,{
+            ...(manifest.length ? {attackerTags:{mothership:manifest.map(h=>h.id)}} : {}),
+            ...(defending.length ? {defenderTags:{mothership:defending.map(h=>h.id)}} : {})
+          });
+          let occupation;
+          try {
+            occupation=O.preflightActivation(universe,f,combat,target.kind,target.planet?.id,now);
+          } catch (error) {
+            f.status='returning';
+            universe.messages.unshift({id:'msg_'+now+'_occ_'+f.id,type:'combat',title:`Occupazione respinta [${key}]`,body:error.message,time:now});
+            continue;
+          }
           const alive = new Set(combat.attackerTagsAlive?.mothership || []);
           f.carrierHangars = manifest.filter(h=>alive.has(h.id));
           if (combat.attackerCrepuscoloDamaged && combat.attackerSurvivors?.crepuscolo) f.crepuscoloDamaged=true;
+          if (newOccupation && defender) {
+            if (defending.length) {
+              const ids=new Set(combat.defenderTagsAlive?.mothership || []);
+              defender.mothershipHangars=defending.filter(h=>ids.has(h.id));
+            }
+            window.UniversumServices?.settlePlanet(universe,defender,now);
+          }
           SiegeMissions.applySiegeDefenderOutcome(universe, target, combat, f.targetCoords);
+          if (newOccupation && defender) window.UniversumServices?.settlePlanet(universe,defender,now);
 
           // Report per l'attaccato (difensore) nel diario di bordo
           universe.messages.unshift({
@@ -420,13 +443,12 @@
             continue;
           }
 
-          universe.fleetsInFlight.splice(i, 1);
           const startFuel = siegeType === 'embargo' ? Number(f.cargo?.deuterium || 0) : 0;
           const targetDeut = Number(target.data.resources?.deuterium || 0);
           const siegeObj = {
             id: 'siege_' + now + '_' + Math.random().toString(36).slice(2, 6),
             type: siegeType,
-            ...O.activation(f,survivors,target.kind,target.planet?.id,now),
+            ...occupation,
             originPlanetId: f.originPlanetId,
             originGalatticaId: f.originGalatticaId,
             birthBacinoAt: f.birthBacinoAt,
@@ -447,6 +469,7 @@
           if (siegeType === 'embargo') siegeObj.cargo.deuterium = startFuel;
 
           O.recordStart(universe,siegeObj);
+          universe.fleetsInFlight.splice(i,1);
           universe.activeSieges.push(siegeObj);
           universe.messages.unshift({
             id: 'msg_' + now + '_' + Math.random().toString(36).slice(2, 5),
@@ -605,11 +628,19 @@
       }
     },
 
+    recordIncomingEnd(universe,siege,now) {
+      if (siege.type!=='occupy' || !siege.occupationTerms) return;
+      const O=window.UniversumOccupation;
+      const end=O.logicalEnd(siege.occupationTerms,now);
+      O.recordEnd(universe,siege.targetCoords,siege.occupationFleetId,end,siege.occupationTerms.startedAt);
+    },
+
     // Il difensore paga il riscatto per liberare il proprio pianeta dall'occupazione
     payOccupationRansom(universe, incomingSiegeId) {
       const idx = (universe.incomingSieges || []).findIndex((s) => s.id === incomingSiegeId);
       if (idx === -1) throw new Error('Occupazione non piÃ¹ attiva.');
       const siege = universe.incomingSieges[idx];
+      if (!window.UniversumOccupation.mayEngage(siege)) throw Error('Occupazione scaduta.');
       const planet = universe.planets.find((p) => SiegeMissions.sameCoords(p.coords, siege.targetCoords));
       if (!planet) throw new Error('Pianeta non trovato.');
 
@@ -623,6 +654,7 @@
         throw new Error('Risorse insufficienti sul pianeta per pagare il riscatto richiesto.');
       }
 
+      SiegeMissions.recordIncomingEnd(universe,siege,Date.now());
       planet.resources.metal -= rM;
       planet.resources.crystal -= rC;
       planet.resources.deuterium -= rD;
@@ -636,6 +668,7 @@
       const idx = (universe.incomingSieges || []).findIndex((s) => s.id === incomingSiegeId);
       if (idx === -1) throw new Error('Flotta orbitale non piÃ¹ presente.');
       const siege = universe.incomingSieges[idx];
+      if (!window.UniversumOccupation.mayEngage(siege)) throw Error('Occupazione scaduta.');
       const planet = universe.planets.find((p) => SiegeMissions.sameCoords(p.coords, siege.targetCoords));
       if (!planet) throw new Error('Pianeta non trovato.');
 
@@ -647,6 +680,7 @@
         buildings: {}
       });
 
+      if (combat.result==='attacker_win') SiegeMissions.recordIncomingEnd(universe,siege,Date.now());
       planet.fleet = combat.attackerSurvivors;
       if (!Array.isArray(universe.messages)) universe.messages = [];
       universe.messages.unshift({

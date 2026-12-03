@@ -39,7 +39,7 @@
     const galattiche = Array.isArray(uni.galattiche) ? uni.galattiche : [];
 
     let activeSieges = uni.activeSieges || [];
-    let incomingSieges = uni.incomingSieges || [];
+    let incomingSieges = (uni.incomingSieges || []).filter(siege=>window.UniversumOccupation.mayEngage(siege));
 
     if (st.isMultiplayerMode && window.fbDB && window.fbAuth?.currentUser) {
       const myUid = window.fbAuth.currentUser.uid;

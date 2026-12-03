@@ -1,4 +1,4 @@
-/** I09 — contabilità deterministica: contabilità deterministica delle nuove Occupazioni.
+/** Contabilità deterministica delle nuove Occupazioni.
  * Nessun timer, accesso DB o scrittura implicita. Il chiamante liquida in modo atomico.
  * Non attivare in multiplayer prima del gate autorizzazioni e protocollo.
  */
@@ -107,6 +107,9 @@
     try { return !clock(s.occupationTerms, Math.max(now,s.occupationTerms.startedAt)).due; }
     catch (_) { return true; }
   }
+  function mayEngage(siege,now=Date.now()) {
+    return siege?.type!=='occupy' || isActive(siege,now);
+  }
   function atCoordinate(universe,coords) {
     const k=key(coords);
     return (universe.activeSieges || []).concat(universe.incomingSieges || []).filter(s=>s.type==='occupy' && s.targetCoords && key(s.targetCoords)===k);
@@ -129,6 +132,12 @@
     const ended=record.endedAt ?? record.settledAt; // retain explicit I08 records conservatively
     if (!Number.isSafeInteger(ended) || ended<0 || typeof record.fleetId!=='string') return false;
     return now-ended>=DAY;
+  }
+  function preflightActivation(universe,flight,combat,targetKind,targetId,now) {
+    if (flight.mission!=='occupy' || flight.occupationVersion!==1 ||
+        combat.result!=='attacker_win' || !Object.values(combat.attackerSurvivors || {}).some(n=>n>0)) return {};
+    if (!mayStart(universe,flight.targetCoords,now)) throw Error('Occupazione: riposo o operazione attiva.');
+    return activation(flight,combat.attackerSurvivors,targetKind,targetId,now);
   }
   function recordStart(universe,siege) {
     if (!siege.occupationTerms) return;
@@ -159,5 +168,5 @@
   function invalidateTarget(universe,coords) {
     for (const s of atCoordinate(universe,coords)) if (s.occupationTerms) s.occupationTargetInvalidated=true;
   }
-  window.UniversumOccupation = Object.freeze({HOUR,DAY,MAX,key,fleetStats,normalizeCargo,start,activation,clock,settle,isActive,activeAt,logicalEnd,mayStart,recordStart,recordEnd,lootEligible,invalidateTarget});
+  window.UniversumOccupation = Object.freeze({HOUR,DAY,MAX,key,fleetStats,normalizeCargo,start,activation,clock,settle,isActive,mayEngage,activeAt,logicalEnd,mayStart,preflightActivation,recordStart,recordEnd,lootEligible,invalidateTarget});
 })();

@@ -110,4 +110,43 @@ test('I09 invalid or legacy marker fails closed, no fabricated deadline',()=>{
  const f=fixture('bot');try{f.u.activeSieges=[{type:'occupy',targetCoords:f.coords}];assert.ok(O.activeAt(f.u,f.coords,epoch+30*DAY));assert.equal(O.mayStart(f.u,f.coords,epoch+30*DAY),false);
  f.u.activeSieges[0].occupationTerms={version:1,endAt:epoch};assert.ok(O.activeAt(f.u,f.coords,epoch+30*DAY));}finally{f.close();}
 });
+for(const mode of ['direct','enhanced']){
+ test(`I10 ${mode}: termini respinti prima di modificare flotta, hangar e bersaglio`,()=>{
+  const f=fixture('planet',{metal:20,crystal:30,deuterium:960.5},{mothership:1,crepuscolo:1});
+  try {
+   f.f.carrierHangars=[{id:'mother',fighters:33}];
+   const p=f.u.planets[1];
+   p.fleet={mothership:1};p.mothershipHangars=[{id:'defender-carrier',fighters:12}];
+   const local=plain(p),cargo=plain(f.f.cargo),manifest=plain(f.f.carrierHangars);
+   arrive(f,mode);
+   assert.equal(f.calls(),1);
+   eq(p,local);eq(f.f.cargo,cargo);eq(f.f.carrierHangars,manifest);
+   assert.equal(f.u.fleetsInFlight[0].status,'returning');
+   assert.equal((f.u.activeSieges || []).length,0);
+   assert.equal(f.u.occupationCooldowns,undefined);
+  } finally {f.close();}
+ });
+}
+test('I10 riscatto da salvataggio: in tempo conserva cooldown, tardivo senza addebito',()=>{
+ const f=fixture('planet');
+ try {
+  const target=f.u.planets[1], terms=O.start({smallCargo:1},{deuterium:960},epoch);
+  const occ={id:'orbital',type:'occupy',targetCoords:f.coords,occupationTerms:terms,occupationFleetId:'orbit',
+    ransom:{metal:100,crystal:30,deuterium:20}};
+  const save=plain({...f.u,incomingSieges:[occ]});
+  const old=plain(save.planets[1].resources);
+  setTime(terms.endAt);
+  assert.throws(()=>S.payOccupationRansom(save,'orbital'),/scaduta/);
+  assert.throws(()=>S.attackOrbitingSiege(save,'orbital'),/scaduta/);
+  eq(save.planets[1].resources,old);
+  assert.equal(save.incomingSieges.length,1);
+  setTime(epoch+H);
+  S.payOccupationRansom(save,'orbital');
+  assert.equal(save.incomingSieges.length,0);
+  assert.equal(save.planets[1].resources.metal,target.resources.metal-100);
+  assert.equal(save.occupationCooldowns[f.key].endedAt,epoch+H);
+  assert.equal(O.mayStart(save,f.coords,epoch+H+DAY-1),false);
+  assert.equal(O.mayStart(save,f.coords,epoch+H+DAY),true);
+ } finally {f.close();}
+});
 let failed=0;for(const [name,fn] of cases){try{fn();console.log('PASS',name);}catch(e){failed++;console.error('FAIL',name,e.stack);}}console.log('I08 offline/oracle',cases.length-failed+'/'+cases.length);if(failed)process.exitCode=1;

@@ -327,12 +327,21 @@
         return;
       }
       const H=window.UniversumHangars;
-      const defendingHangars=ownPlanet?.fleet?.mothership && H ? H.normalizePlanet(ownPlanet).slice() : [];
+      const defendingHangars=ownPlanet?.fleet?.mothership && H
+        ? H.normalizePlanet({...ownPlanet}).slice() : [];
       const attackingHangars=flt.carrierHangars || [];
       const combat = resolveCombat(flt.fleet, universe.researches, defenderData, {
         ...(attackingHangars.length ? {attackerTags:{mothership:attackingHangars.map(h=>h.id)}} : {}),
         ...(defendingHangars.length ? {defenderTags:{mothership:defendingHangars.map(h=>h.id)}} : {})
       });
+      let occupation;
+      try {
+        occupation=O.preflightActivation(universe,flt,combat,ownPlanet?'planet':'bot',ownPlanet?.id,now);
+      } catch (error) {
+        addMessage(universe,'combat',`Occupazione respinta [${key}]`,error.message);
+        flt.status='returning';
+        return;
+      }
       if (attackingHangars.length) {
         const survivors=new Set(combat.attackerTagsAlive?.mothership || []);
         flt.carrierHangars=attackingHangars.filter(h=>survivors.has(h.id));
@@ -372,7 +381,7 @@
       const siegeObj = {
         id: 'siege_' + now + '_' + Math.random().toString(36).slice(2, 6),
         type: siegeType,
-        ...O.activation(flt,survivors,ownPlanet?'planet':'bot',ownPlanet?.id,now),
+        ...occupation,
         originGalatticaId: flt.originGalatticaId,
         birthBacinoAt: flt.birthBacinoAt,
         crepuscoloDamaged: flt.crepuscoloDamaged,
@@ -437,7 +446,7 @@
 
     if (flt.mission === 'attack' || flt.mission === 'destroyMoon') {
       const siegeIdx = (universe.incomingSieges || []).findIndex(
-        (s) => Number(s.targetCoords?.g) === Number(flt.targetCoords.g) && Number(s.targetCoords?.s) === Number(flt.targetCoords.s) && Number(s.targetCoords?.p) === Number(flt.targetCoords.p)
+        (s) => window.UniversumOccupation.mayEngage(s,now) && Number(s.targetCoords?.g) === Number(flt.targetCoords.g) && Number(s.targetCoords?.s) === Number(flt.targetCoords.s) && Number(s.targetCoords?.p) === Number(flt.targetCoords.p)
       );
       if (flt.mission === 'attack' && siegeIdx >= 0) {
         const siege = universe.incomingSieges[siegeIdx];
@@ -453,6 +462,7 @@
         flt.fleet = { ...orbitCombat.attackerSurvivors };
         flt.ships = { ...orbitCombat.attackerSurvivors };
         if (orbitCombat.result === 'attacker_win') {
+          window.UniversumSiege.recordIncomingEnd(universe,siege,now);
           universe.incomingSieges.splice(siegeIdx, 1);
           addMessage(universe, 'combat', `Flotta Scacciata [${key}] — ${siege.type === 'occupy' ? 'Occupazione' : 'Embargo'} terminato`,
             `La flotta nemica in orbita e' stata distrutta: ${siege.type === 'occupy' ? "l'Occupazione" : "l'Embargo"} sul pianeta e' finito. ${formatCombatDetails(orbitCombat)}`);
