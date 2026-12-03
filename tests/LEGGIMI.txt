@@ -22,7 +22,7 @@ parità produzione offline/online e barra superiore.
 
 F01 (24/11/2026): node tests/test_f01_fusion_invictus.js
   Formula fusione livelli 0-30 e Energy Tech, combustibile scarso/assente,
-  parzializzazione e riattivazione, minimo 3%, offline/online/Galattica,
+  parzializzazione e riattivazione, minimo 0% (F-ECON), offline/online/Galattica,
   consumi Invictus 5000, salto speciale e rientro al Bacino.
 I test multiplayer con mock non sostituiscono un collaudo con due client Firebase reali.
 
@@ -52,3 +52,10 @@ FASE 3 — NAVI MADRE NORMALI (25/11/2026)
   python3 tests/smoke_fase3_ui.py      (Chrome/Playwright, interfaccia simulata a 3 larghezze)
   Non certificano regole Firestore sul servizio reale: richiedono collaudo
   e deploy delle regole aggiornate dal proprietario del progetto Firebase.
+
+RAZZIATORI (rev. 2.68)
+  node tests/test_raider_dock.js     (lotto, maturazione e inventario Bacino)
+  node tests/test_raider_offline.js  (partenza Razzia, identità, intercettazione, bottino e rientro)
+I banchi Playwright e SDK/Auth/Firestore Emulator sono nella consegna di
+controllo. Non eseguono operazioni su Firebase reale. Le vecchie prove
+specifiche della Nave Madre Suprema restano nel checkpoint DEV di backup.

@@ -9,16 +9,17 @@ const root=path.resolve(__dirname,'..');
 const read=p=>fs.readFileSync(path.join(root,p),'utf8');
 const copy=o=>JSON.parse(JSON.stringify(o));
 const coords={g:1,s:2,p:7};
+const gx=require('./helpers/game').win.__UniversumGalaxyModules;
 const cargoCases=[{metal:0,crystal:0,deuterium:0},{metal:135,crystal:46,deuterium:29}];
 let checks=0;
 function eq(actual,expected,label){assert.deepStrictEqual(copy(actual),copy(expected),label);checks++;}
 function yes(cond,label){assert.ok(cond,label);checks++;}
 
 const galaxy={coordKey:(g,s,p)=>[g,s,p].join(':'),generateProceduralSlot:()=>({
-  type:'empty',ownerType:'empty',minTemp:5,maxTemp:45,fieldsMax:200
+  type:'empty',ownerType:'empty',...gx.colonyTemperature(coords),fieldsMax:200
 })};
 vm.runInNewContext(read('modules/galaxy/fleet-arrivals.js'),
-  {window:{__UniversumGalaxyModules:galaxy},Date,console,Math});
+  {window:{__UniversumGalaxyModules:galaxy,UniversumOccupation:require('./helpers/game').win.UniversumOccupation},Date,console,Math});
 function runOffline(cargo){
   const u={emperor:'Alice',planets:[{id:'home'}],galaxyDeltas:{},messages:[]};
   const fleet={mission:'colonize',targetCoords:copy(coords),fleet:{colonyShip:1},
@@ -71,7 +72,7 @@ const G={
 const variables={SERVER_LIMIT:3,SERVER_LIMIT_MESSAGE:'max',
   _leaderboardCache:new Map(),_playersCache:new Map(),_privateCleanupDone:new Set(),
   _systemCache:new Map(),FLEET_SCHEMA_VERSION:3};
-const win={__UniversumMPModules:G,__UniversumMPVariables:variables,
+const win={__UniversumMPModules:G,__UniversumMPVariables:variables,__UniversumGalaxyModules:gx,
   fbAuth:{currentUser:{uid:'alice'}},UniversumEngine:null};
 vm.runInNewContext(read('modules/online/universes.js'),{window:win,console,Date,Math});
 vm.runInNewContext(read('modules/online/combat-resolver.js'),{window:win,console,Date,Math});
@@ -113,6 +114,7 @@ async function main(){
   for(const cargo of cargoCases){
     const offline=runOffline(cargo);
     const online=await resolveOnline(cargo);
+    eq([online.after.minTemp,online.after.maxTemp],[offline.minTemp,offline.maxTemp], 'temperatura colonia in parità');
     eq(online.after.resources,offline.resources,
       'stesse risorse online/offline con carico '+JSON.stringify(cargo));
     eq(online.after.resources,{

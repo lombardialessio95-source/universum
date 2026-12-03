@@ -223,11 +223,36 @@
   // Il lobby puo' ricalcolare le schede spesso; conservarle 30s non modifica
   // il server, e il pulsante AGGIORNA forza sempre una lettura fresca.
   let _universeListCache = null;
-  function invalidateOnlineUniverseList() { _universeListCache = null; }
+  let _universeListRequest = null;
+  function invalidateOnlineUniverseList() {
+    _universeListCache = null;
+    _universeListRequest = null;
+  }
   async function getOnlineUniverses({ force = false } = {}) {
-    if (!force && _universeListCache && Date.now() - _universeListCache.at < 30000) {
+    const uid = window.fbAuth?.currentUser?.uid ?? null;
+    if (!force && _universeListCache && _universeListCache.uid === uid &&
+        Date.now() - _universeListCache.at < 30000) {
       return _universeListCache.data.map((u) => ({ ...u }));
     }
+    let pending = _universeListRequest;
+    if (force || !pending || pending.uid !== uid) {
+      // Due aperture della stessa lobby possono sovrapporsi prima del
+      // primo risultato. Una richiesta esplicita, invece, resta fresca.
+      pending = {uid, promise: null};
+      _universeListRequest = pending;
+      pending.promise = fetchOnlineUniverseList().then(result => {
+        if (_universeListRequest === pending && (window.fbAuth?.currentUser?.uid ?? null) === uid) {
+          _universeListCache = {uid, at: Date.now(), data: result};
+        }
+        return result;
+      }).finally(() => {
+        if (_universeListRequest === pending) _universeListRequest = null;
+      });
+    }
+    return (await pending.promise).map((u) => ({ ...u }));
+  }
+
+  async function fetchOnlineUniverseList() {
     const db = getDB();
     const snap = await db.collection('online_universes')
       .orderBy('createdAt', 'desc')
@@ -252,8 +277,7 @@
         createdAt: d.createdAt || Date.now()
       };
     });
-    _universeListCache = { at: Date.now(), data: result };
-    return result.map((u) => ({ ...u }));
+    return result;
   }
 
 
@@ -585,6 +609,8 @@
     const output = {
       id: universeId,
       serviceRevision: playerState.serviceRevision || 0,
+      raidReadyAt: playerState.raidLaunchedAt?.toMillis
+        ? Math.ceil(playerState.raidLaunchedAt.toMillis())+10800000 : 0,
       at05ProfileIncarnation: playerState.at05ProfileCreatedAt==null ? null : `${playerState.at05ProfileCreatedAt.seconds}:${playerState.at05ProfileCreatedAt.nanoseconds}`,
       specialistBuilt: playerState.specialistBuilt || {},
       researchModelVersion: playerState.researchModelVersion || 0,
@@ -596,7 +622,9 @@
       galaxies: uniData.galaxies || 3,
       systemsPerGalaxy: uniData.systemsPerGalaxy || 100,
       npcMode: uniData.npcMode || 'none',
-      supremaRecoveryStaging: uniData.supremaRecoveryStaging === true,
+      retiredSupremeDataDetected: Boolean(playerState.supremes?.length || playerState.supremaSieges?.length ||
+        myPlanets.some(p=>p.bacinoSpaziale?.supremaConstruction) ||
+        fleetsInFlight.some(f=>f.ships?.naveMadreSuprema || f.fleet?.naveMadreSuprema)),
       botConfig: uniData.botConfig || null,
       creativeMode: false,
       planets: myPlanets,
@@ -610,6 +638,7 @@
       spyReports: [],
       messages
     };
+    G.recordPointFleetSnapshot?.(output,activeFleetsSnap);
     const recoveredAt=Date.now();
     await G.restoreGalattiche(output,user.uid,recovered ? {snapshot:recovered.galattiche,now:recoveredAt} : undefined);
     Object.defineProperty(output,'roomPasscode',{value:passcode});

@@ -33,8 +33,9 @@
       const atk = universe.incomingAttacks[i];
       if (now >= atk.arrivalTime) {
         universe.incomingAttacks.splice(i, 1);
-        const targetPlanet = universe.planets.find((p) => p.id === atk.targetPlanetId) || universe.planets[0];
-        if (!targetPlanet) continue;
+        const targetPlanet = universe.planets.find((p) => p.id === atk.targetPlanetId);
+        if (!targetPlanet || (atk.targetCoords && coordKey(targetPlanet.coords.g, targetPlanet.coords.s, targetPlanet.coords.p) !==
+            coordKey(atk.targetCoords.g, atk.targetCoords.s, atk.targetCoords.p))) continue;
 
         const defenderFleet = Object.assign({}, targetPlanet.fleet);
         if (targetPlanet.bacinoSpaziale && targetPlanet.bacinoSpaziale.status === 'active') {
@@ -72,6 +73,17 @@
         targetPlanet.fleet = fleetSurvivors;
         window.UniversumServices?.settlePlanet(universe,targetPlanet,now);
         targetPlanet.defenses = combat.repairedDefenses;
+        // Come il resolver online, conserva i detriti effettivi della battaglia
+        // nel campo orbitale, non soltanto nel rapporto del raid.
+        if (combat.debris.metal || combat.debris.crystal) {
+          const key = coordKey(targetPlanet.coords.g, targetPlanet.coords.s, targetPlanet.coords.p);
+          universe.galaxyDeltas ||= {};
+          const prev = universe.galaxyDeltas[key] || {};
+          universe.galaxyDeltas[key] = {...prev, debris:{
+            metal:(prev.debris?.metal || 0) + combat.debris.metal,
+            crystal:(prev.debris?.crystal || 0) + combat.debris.crystal
+          }};
+        }
         if (combat.invictusLost > 0 && !targetPlanet.moon && !targetPlanet.bacinoSpaziale) {
           const moonChance = Math.min(1, combat.invictusLost * window.UniversumData.INVICTUS.moonChancePerLost);
           if (Math.random() < moonChance) targetPlanet.moon = makeMoon('Luna');
@@ -87,7 +99,10 @@
           }
           if (combat.planetDestroyed && universe.planets.length > 1) {
             const idx = universe.planets.findIndex((p) => p.id === targetPlanet.id);
-            if (idx !== -1) universe.planets.splice(idx, 1);
+            if (idx !== -1) {
+              window.UniversumOccupation.invalidateTarget(universe,targetPlanet.coords);
+              universe.planets.splice(idx, 1);
+            }
           }
 
           addMessage(

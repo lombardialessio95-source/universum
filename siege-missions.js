@@ -79,7 +79,7 @@
     },
 
     // Applica esiti difensivi dopo la battaglia (flotta/difese/detriti, senza bottino istantaneo)
-    applySiegeDefenderOutcome(universe, target, combat, coords) {
+    applySiegeDefenderOutcome(universe, target, combat, coords, {keepUnaccountedResources = false} = {}) {
       if (target.kind === 'planet' && target.planet) {
         target.planet.fleet = { ...(combat.defenderFleetSurvivors || {}) };
         target.planet.defenses = { ...(combat.repairedDefenses || {}) };
@@ -93,7 +93,7 @@
           ...prev,
           fleetOverride: { ...(combat.defenderFleetSurvivors || {}) },
           defensesOverride: { ...(combat.repairedDefenses || {}) },
-          resourcesOverride: { ...(target.data.resources || {}) },
+          ...(keepUnaccountedResources ? {} : { resourcesOverride: { ...(target.data.resources || {}) } }),
           debris: {
             metal: (prev.debris?.metal || 0) + (combat.debris?.metal || 0),
             crystal: (prev.debris?.crystal || 0) + (combat.debris?.crystal || 0)
@@ -115,12 +115,14 @@
     // Deuterio rimasto mostrato da barra/contatore, distinto per tipo
     getSiegeDeuteriumRemaining(universe, siege) {
       if (!siege) return 0;
+      if (siege.type === 'occupy' && siege.occupationTerms) return window.UniversumOccupation.clock(siege.occupationTerms,Date.now()).remainingD;
       if (siege.type === 'occupy') return Math.max(0, Math.floor(SiegeMissions.targetDeuterium(universe, siege)));
       return Math.max(0, Math.floor(Number(siege.fuelRemaining ?? siege.cargo?.deuterium ?? 0)));
     },
 
     getSiegeDeuteriumInitial(siege) {
       if (!siege) return 0;
+      if (siege.type==='occupy' && siege.occupationTerms) return siege.occupationTerms.reserveD;
       const initial = Number(siege.deuteriumInitial || 0);
       if (initial > 0) return initial;
       return siege.type === 'occupy'
@@ -130,6 +132,10 @@
 
     // Wrapper unificato per lanciare qualsiasi missione (incluse embargo, occupy, spinta % e ore esplorazione)
     launchEnhancedFleet(universe, planetIndex, targetCoords, mission, fleetSelection, cargo = {}, options = {}) {
+      if (mission==='raid') return window.UniversumGalaxy.launchFleet(universe,planetIndex,targetCoords,mission,
+        fleetSelection,{metal:0,crystal:0,deuterium:0,...cargo},options);
+      window.UniversumRaiders?.validateComposition(mission,fleetSelection);
+
       const Data = window.UniversumData;
       const Galaxy = window.UniversumGalaxy;
       const MCore = window.UniversumMissionsCore;
@@ -154,15 +160,22 @@
         throw new Error(`Rotta bloccata! [${targetCoords.g}:${targetCoords.s}:${targetCoords.p}] Ã¨ isolato da un Embargo Planetario.`);
       }
 
+      if (mission === 'occupy' && !window.UniversumOccupation.mayStart(universe,targetCoords,Date.now()))
+        throw Error('Occupazione attiva o riposo di 24 ore non concluso.');
+
       const specialistTransfer = window.UniversumServices?.transfer(universe,mission,targetCoords,fleetSelection);
+      const route = options.originType === 'galattica' ? null : {origin:planet.coords,target:targetCoords};
+      const specialistTravel = specialistTransfer && Galaxy.usesSpecialistTravel(universe,fleetSelection,mission,route);
       // 3. Validazione navi selezionate
+      const incursion = mission === 'incursion';
+      if (incursion && options.originType === 'galattica') throw Error('Incursione: partenza solo da un pianeta.');
       const ships = {};
       let totalShips = 0;
       let totalCargoCapacity = 0;
 
       for (const [sid, rawQty] of Object.entries(fleetSelection || {})) {
         const qty = Math.max(0, Math.floor(Number(rawQty) || 0));
-        if (qty <= 0) continue;
+        if (qty <= 0 || (sid==='solarSatellite' && (incursion || specialistTravel || Galaxy.usesOrdinaryTravel?.(universe,fleetSelection,mission)))) continue;
         const dock = planet.bacinoSpaziale;
         const avail = sid === 'invictus' ? Number(dock?.invictusActive || 0)
           : sid === 'crepuscolo' ? Number(dock?.crepuscolo?.status === 'active')
@@ -180,31 +193,61 @@
       }
 
       const orbitingAtOrigin = (universe.incomingSieges || []).some(
-        (s) => SiegeMissions.sameCoords(s.targetCoords, planet.coords)
+        (s) => window.UniversumOccupation.mayEngage(s) && SiegeMissions.sameCoords(s.targetCoords, planet.coords)
       );
       if (SiegeMissions.sameCoords(planet.coords, targetCoords) && !(mission === 'attack' && orbitingAtOrigin)) {
         throw new Error('Le coordinate di destinazione coincidono con il pianeta di partenza.');
       }
 
+      // Same admission checks as direct planetary launches. Selection normalizes
+      // its input, so use a temporary planet view until every guard has passed.
+      let incursionHangars = null;
+      if (incursion) {
+        const hangars = window.UniversumHangars;
+        incursionHangars = ships.mothership
+          ? hangars.select({ ...planet }, ships.mothership, options.carrierIds || null, true) : [];
+        hangars.validateMission(ships, incursionHangars);
+        const targetSlot = Galaxy.generateProceduralSlot(universe, targetCoords.g, targetCoords.s, targetCoords.p);
+        if (targetSlot.ownerType !== 'bot') throw new Error('Incursione consentita solo contro un pianeta nemico.');
+      }
+
       // 4. Calcolo distanza e statistiche con Spinta Carburante (10%-100%) ed Esplorazione
       const dist = Galaxy.calculateDistance(planet.coords, targetCoords);
       const fuelPercent = Math.min(100, Math.max(10, Number(options.fuelPercent) || 100));
-      const exploreHours = mission === 'explore'
-        ? Math.min(MCore ? MCore.getMaxExploreHours(universe) : 1, Math.max(1, Number(options.exploreHours) || 1))
-        : 0;
+      const ordinaryExploration = (mission === 'explore' || mission === 'expedition') &&
+        Galaxy.usesOrdinaryTravel?.(universe,ships,mission);
+      if (ordinaryExploration) mission = 'explore';
+      let exploreHours = ordinaryExploration ? (options.exploreHours ?? options.expeditionHours)
+        : mission === 'explore'
+          ? Math.min(MCore ? MCore.getMaxExploreHours(universe) : 1, Math.max(1, Number(options.exploreHours) || 1))
+          : 0;
 
       const stats = MCore
-        ? MCore.getAdjustedFlightStats(universe, ships, dist, fuelPercent, exploreHours, mission)
-        : Galaxy.getFleetSpeedAndFuel(universe, ships, dist);
+        ? MCore.getAdjustedFlightStats(universe, ships, dist, fuelPercent, exploreHours, mission, 'enhanced', route)
+        : (specialistTravel || Galaxy.usesOrdinaryTravel?.(universe,ships,mission))
+          ? Galaxy.getFleetSpeedAndFuel(universe, ships, dist, fuelPercent,{planetaryMission:mission,route})
+          : Galaxy.getFleetSpeedAndFuel(universe, ships, dist);
 
+      if (ordinaryExploration) {
+        if (!MCore) throw Error('Preventivo di esplorazione non disponibile.');
+        exploreHours = stats.exploreHours;
+      }
+
+      // C2: validate the base quote and the jump surcharge before mutation.
+      let ordinaryJumpFuel=0;
+      if (stats.ordinary && ships.invictus) {
+        if (targetCoords.g !== planet.coords.g) throw Error("L'Invictus non può saltare tra galassie.");
+        ordinaryJumpFuel=Galaxy.getInvictusJumpCost(planet.coords,targetCoords,ships.invictus);
+      }
+      if (options.expectedFlightStats) Galaxy.validateExpectedFlightQuote(stats,stats.holdDurationSec || 0,stats.holdFuelCost || 0,options.expectedFlightStats,ordinaryJumpFuel);
       // 5. Controllo Carico e Riserva Deuterio per Embargo/Occupazione
       const loadM = Math.max(0, Math.floor(Number(cargo.metal) || 0));
       const loadC = Math.max(0, Math.floor(Number(cargo.crystal) || 0));
       const loadD = Math.max(0, Math.floor(Number(cargo.deuterium) || 0));
       const totalLoad = loadM + loadC + loadD;
 
-      if (specialistTransfer) window.UniversumServices.settlePlanet(universe,planet);
-      if (totalLoad > (specialistTransfer ? Math.max(0,totalCargoCapacity-stats.fuelCost) : totalCargoCapacity)) {
+      if (specialistTransfer && !specialistTravel) window.UniversumServices.settlePlanet(universe,planet);
+      if (!stats.ordinary && totalLoad > (specialistTransfer ? Math.max(0,totalCargoCapacity-stats.fuelCost) : totalCargoCapacity)) {
         throw new Error(`CapacitÃ  stiva superata (${totalLoad.toLocaleString('it-IT')} / ${totalCargoCapacity.toLocaleString('it-IT')}).`);
       }
 
@@ -213,10 +256,24 @@
       }
 
       const blackHoleExtra = (mission === 'explore' && options.blackHole) ? 50000 : 0;
-      if (ships.invictus && targetCoords.g !== planet.coords.g) throw Error("L'Invictus non può saltare tra galassie.");
-      const jumpFuel = ships.invictus ? Galaxy.getInvictusJumpCost(planet.coords,targetCoords,ships.invictus) : 0;
-      const carrierHangars = ships.mothership ? window.UniversumHangars.select(planet,ships.mothership,options.carrierIds) : [];
-      const totalDeutNeeded = stats.fuelCost + loadD + blackHoleExtra + jumpFuel;
+      if (!stats.ordinary && ships.invictus && targetCoords.g !== planet.coords.g) throw Error("L'Invictus non può saltare tra galassie.");
+      const jumpFuel = stats.ordinary ? ordinaryJumpFuel : ships.invictus ? Galaxy.getInvictusJumpCost(planet.coords,targetCoords,ships.invictus) : 0;
+      // New legacy embargo/occupation departures reserve the actual travel and jump fuel.
+      // Do not change their legacy tariff, orbit maintenance or creative-mode rules.
+      if (!universe.creativeMode && !specialistTransfer && (mission === 'embargo' || mission === 'occupy') &&
+          totalLoad + stats.fuelCost + jumpFuel > totalCargoCapacity) {
+        throw new Error('Capacità di carico delle navi insufficiente per risorse + carburante.');
+      }
+      const carrierSelectionHome = specialistTravel && ships.mothership ? {...planet} : planet;
+      const carrierHangars = incursion ? incursionHangars : ships.mothership
+        ? window.UniversumHangars.select(carrierSelectionHome,ships.mothership,options.carrierIds) : [];
+      const ordinaryDepartureTime=stats.ordinary ? Date.now() : null;
+      const extraFuel = blackHoleExtra + jumpFuel;
+      const holdFuel = stats.holdFuelCost || 0;
+      if (stats.ordinary) Galaxy.validateOrdinaryFlight(stats,{metal:loadM,crystal:loadC,deuterium:loadD},blackHoleExtra,stats.holdDurationSec || 0,ordinaryDepartureTime,holdFuel,jumpFuel,
+        (ships.invictus || ships.crepuscolo) ? [planet.coords,targetCoords] : null);
+      const totalDeutNeeded = stats.fuelCost + loadD + extraFuel + holdFuel;
+      if (specialistTravel) window.UniversumServices.settlePlanet(universe,planet);
 
       if (!universe.creativeMode) {
         if ((planet.resources.metal || 0) < loadM ||
@@ -229,7 +286,10 @@
         planet.resources.deuterium -= totalDeutNeeded;
       }
 
-      if (carrierHangars.length) window.UniversumHangars.take(planet,carrierHangars);
+      if (carrierHangars.length) {
+        if (specialistTravel) planet.mothershipHangars=carrierSelectionHome.mothershipHangars;
+        window.UniversumHangars.take(planet,carrierHangars);
+      }
       // Scala le navi dal pianeta
       for (const [sid, qty] of Object.entries(ships)) {
         if (sid === 'invictus') planet.bacinoSpaziale.invictusActive -= qty;
@@ -237,7 +297,7 @@
         else planet.fleet[sid] = Math.max(0, (planet.fleet[sid] || 0) - qty);
       }
 
-      const now = Date.now();
+      const now = ordinaryDepartureTime ?? Date.now();
       if (specialistTransfer) window.UniversumServices.settlePlanet(universe,planet);
       const timeline = mission === 'explore' && MCore?.buildExplorationTimeline
         ? MCore.buildExplorationTimeline(now, stats.durationSec, stats.holdDurationSec || 0)
@@ -253,6 +313,8 @@
       } : null;
 
       const missionObj = {
+        ...(mission==='spy' ? {spyDepartureTech:Object.fromEntries(
+          ['espionageTech','weaponsTech','shieldingTech','armourTech'].map(id=>[id,Number(universe.researches?.[id] || 0)]))} : {}),
         id: 'flt_' + now + '_' + Math.random().toString(36).slice(2, 7),
         originPlanetId: planet.id,
         carrierHangars,
@@ -260,11 +322,14 @@
         originCoords: { ...planet.coords },
         targetCoords: { ...targetCoords },
         mission,
+        ...(mission==='occupy' ? {occupationVersion:1} : {}),
         ships,
         cargo: { metal: loadM, crystal: loadC, deuterium: loadD },
         fuelPercent,
         exploreHours,
         options: { blackHole: Boolean(options.blackHole) },
+        ...(['explore','expedition'].includes(mission) ? {rewardRulesVersion:window.__UniversumGalaxyModules?.explorationRewardVersion || 2,
+          ...(ships.crepuscolo ? {expeditionCrepuscoloAt:planet.bacinoSpaziale.crepuscolo.startedAt ?? null} : {})} : {}),
         ransomDemand,
         status: 'outbound',
         departureTime: now,
@@ -279,7 +344,20 @@
       return missionObj;
     },
 
-    // Processa l'arrivo e il mantenimento continuo di Embargo, Occupazione ed Esplorazione potenziata
+    settleExpiredOccupations(universe, now) {
+      for (let i = (universe.activeSieges || []).length - 1; i >= 0; i--) {
+        const s = universe.activeSieges[i];
+        if (s?.type === 'occupy' && s.occupationTerms) SiegeMissions.settleOccupationIfExpired(universe,s,now);
+      }
+    },
+
+    settleOccupationIfExpired(universe, siege, now) {
+      if (now >= siege.occupationTerms.endAt) {
+        SiegeMissions.withdrawSiege(universe,siege.id,'Autonomia conclusa: liquidazione unica e rientro.',now);
+      }
+    },
+
+    // Processa l'arrivo e il mantenimento continuo di Embargo e Occupazione
     tickSiegesAndMissions(universe) {
       if (!universe) return;
       const now = Date.now();
@@ -297,6 +375,12 @@
           const key = `${f.targetCoords.g}:${f.targetCoords.s}:${f.targetCoords.p}`;
           const target = SiegeMissions.getSiegeTarget(universe, f.targetCoords);
           const Galaxy = window.UniversumGalaxy;
+          const O=window.UniversumOccupation;
+          if (siegeType==='occupy' && f.occupationVersion===1 && !O.mayStart(universe,f.targetCoords,now)) {
+            f.status='returning';
+            universe.messages.unshift({id:'msg_'+now+'_occ_'+f.id,type:'combat',title:`Occupazione respinta [${key}]`,body:'Occupazione già presente o riposo di 24 ore non concluso. La flotta rientra.',time:now});
+            continue;
+          }
 
           if (!target.data || !Galaxy?.resolveCombat) {
             f.status = 'returning';
@@ -313,12 +397,35 @@
 
           // Battaglia preliminare: solo chi vince puo' imporre embargo/occupazione
           const manifest = f.carrierHangars || [];
-          const combat = Galaxy.resolveCombat(f.ships || f.fleet || {}, universe.researches,target.data,
-            manifest.length ? {attackerTags:{mothership:manifest.map(h=>h.id)}} : {});
+          const newOccupation=siegeType==='occupy' && f.occupationVersion===1;
+          const defender=target.planet;
+          const H=window.UniversumHangars;
+          const defending=newOccupation && defender?.fleet?.mothership && H
+            ? H.normalizePlanet({...defender}) : [];
+          const combat = Galaxy.resolveCombat(f.ships || f.fleet || {}, universe.researches,target.data,{
+            ...(manifest.length ? {attackerTags:{mothership:manifest.map(h=>h.id)}} : {}),
+            ...(defending.length ? {defenderTags:{mothership:defending.map(h=>h.id)}} : {})
+          });
+          let occupation;
+          try {
+            occupation=O.preflightActivation(universe,f,combat,target.kind,target.planet?.id,now);
+          } catch (error) {
+            f.status='returning';
+            universe.messages.unshift({id:'msg_'+now+'_occ_'+f.id,type:'combat',title:`Occupazione respinta [${key}]`,body:error.message,time:now});
+            continue;
+          }
           const alive = new Set(combat.attackerTagsAlive?.mothership || []);
           f.carrierHangars = manifest.filter(h=>alive.has(h.id));
           if (combat.attackerCrepuscoloDamaged && combat.attackerSurvivors?.crepuscolo) f.crepuscoloDamaged=true;
-          SiegeMissions.applySiegeDefenderOutcome(universe, target, combat, f.targetCoords);
+          if (newOccupation && defender) {
+            if (defending.length) {
+              const ids=new Set(combat.defenderTagsAlive?.mothership || []);
+              defender.mothershipHangars=defending.filter(h=>ids.has(h.id));
+            }
+            window.UniversumServices?.settlePlanet(universe,defender,now);
+          }
+          SiegeMissions.applySiegeDefenderOutcome(universe, target, combat, f.targetCoords, {keepUnaccountedResources:newOccupation});
+          if (newOccupation && defender) window.UniversumServices?.settlePlanet(universe,defender,now);
 
           // Report per l'attaccato (difensore) nel diario di bordo
           universe.messages.unshift({
@@ -353,12 +460,12 @@
             continue;
           }
 
-          universe.fleetsInFlight.splice(i, 1);
           const startFuel = siegeType === 'embargo' ? Number(f.cargo?.deuterium || 0) : 0;
           const targetDeut = Number(target.data.resources?.deuterium || 0);
           const siegeObj = {
             id: 'siege_' + now + '_' + Math.random().toString(36).slice(2, 6),
             type: siegeType,
+            ...occupation,
             originPlanetId: f.originPlanetId,
             originGalatticaId: f.originGalatticaId,
             birthBacinoAt: f.birthBacinoAt,
@@ -378,6 +485,8 @@
           };
           if (siegeType === 'embargo') siegeObj.cargo.deuterium = startFuel;
 
+          O.recordStart(universe,siegeObj);
+          universe.fleetsInFlight.splice(i,1);
           universe.activeSieges.push(siegeObj);
           universe.messages.unshift({
             id: 'msg_' + now + '_' + Math.random().toString(36).slice(2, 5),
@@ -387,28 +496,13 @@
               : `Occupazione Planetaria avviata su [${key}]`,
             body: (siegeType === 'embargo'
               ? `Battaglia vinta. Rotte da/per il pianeta bloccate finche' resta deuterio in stiva (${Math.floor(siegeObj.fuelRemaining).toLocaleString('it-IT')} D). `
-              : `Battaglia vinta. La flotta occupa il pianeta: preleva il 5% delle risorse al giorno e consuma il deuterio del pianeta occupato (${Math.floor(targetDeut).toLocaleString('it-IT')} D). `) +
+              : f.occupationVersion===1
+                ? 'Battaglia vinta. Mantenimento dalla riserva della flotta; prelievo unico alla conclusione. '
+                : `Battaglia vinta. La flotta occupa il pianeta: preleva il 5% delle risorse al giorno e consuma il deuterio del pianeta occupato (${Math.floor(targetDeut).toLocaleString('it-IT')} D). `) +
               `Round: ${combat.roundsPlayed}. ${SiegeMissions.combatDetails(combat)}`,
             time: now
           });
-        } else if (f.mission === 'explore' && Number(f.exploreHours || 1) > 1) {
-          // Bonus moltiplicato per le ore di esplorazione extra
-          const mult = Number(f.exploreHours || 1);
-          const bonusM = Math.floor((2500 + Math.random() * 6000) * mult * Math.sqrt(universe.speed || 1));
-          const bonusC = Math.floor((1800 + Math.random() * 4500) * mult * Math.sqrt(universe.speed || 1));
-          const bonusD = Math.floor((900 + Math.random() * 2500) * mult * Math.sqrt(universe.speed || 1));
 
-          f.cargo.metal = (f.cargo.metal || 0) + bonusM;
-          f.cargo.crystal = (f.cargo.crystal || 0) + bonusC;
-          f.cargo.deuterium = (f.cargo.deuterium || 0) + bonusD;
-          f.status = 'returning';
-
-          universe.messages.unshift({
-            id: 'msg_' + now + '_' + Math.random().toString(36).slice(2, 5),
-            title: `Spedizione Profonda (${mult}h) completata`,
-            body: `Anomalie mappate con successo! Recuperati +${bonusM.toLocaleString('it-IT')} M, +${bonusC.toLocaleString('it-IT')} C, +${bonusD.toLocaleString('it-IT')} D.`,
-            time: now
-          });
         }
       }
 
@@ -416,6 +510,10 @@
       const Data = window.UniversumData;
       for (let i = universe.activeSieges.length - 1; i >= 0; i--) {
         const s = universe.activeSieges[i];
+        if (s.type==='occupy' && s.occupationTerms) {
+          SiegeMissions.settleOccupationIfExpired(universe,s,now);
+          continue;
+        }
         const elapsedSec = Math.max(0, (now - (s.lastTickAt || now)) / 1000);
         if (elapsedSec < 1) continue;
         s.lastTickAt = now;
@@ -485,18 +583,36 @@
     },
 
     // Ritira manualmente una flotta in embargo/occupazione facendola rientrare con il bottino
-    withdrawSiege(universe, siegeId, reasonText = '') {
+    withdrawSiege(universe, siegeId, reasonText = '', now = Date.now()) {
       const idx = (universe.activeSieges || []).findIndex((s) => s.id === siegeId);
       if (idx === -1) return;
-      const siege = universe.activeSieges.splice(idx, 1)[0];
+      const siege = universe.activeSieges[idx];
 
       const Galaxy = window.UniversumGalaxy;
       const dist = Galaxy.calculateDistance(siege.originCoords, siege.targetCoords);
       const stats = Galaxy.getFleetSpeedAndFuel(universe, siege.ships, dist);
-      const now = Date.now();
+      let returnedCargo=siege.cargo, returnStart=now;
+      if (siege.type==='occupy' && siege.occupationTerms) {
+        const O=window.UniversumOccupation;
+        const target=SiegeMissions.getSiegeTarget(universe,siege.targetCoords);
+        const identity=siege.occupationTarget;
+        const same=identity?.kind===target.kind && (target.kind==='bot' || (target.kind==='planet' && target.planet?.id===identity.id));
+        const k=O.key(siege.targetCoords);
+        // Il saldo già contabilizzato è quello effettivamente conservato nello stato.
+        // La vista procedurale di un BOT senza override non è un saldo persistito.
+        const source=same && O.lootEligible(universe,siege)
+          ? (target.kind==='planet' ? target.planet.resources : universe.galaxyDeltas?.[k]?.resourcesOverride) : null;
+        const result=O.settle({terms:siege.occupationTerms,ships:siege.ships,cargo:siege.cargo,resources:source || {},now});
+        // Prepara l'intera liquidazione prima delle mutazioni; nessun accredito su un bersaglio sostituito.
+        returnStart=O.logicalEnd(siege.occupationTerms,now);
+        O.recordEnd(universe,siege.targetCoords,siege.occupationFleetId,returnStart,siege.occupationTerms.startedAt);
+        if (source) Object.assign(source,result.resources);
+        returnedCargo=result.cargo;
 
+      }
+      universe.activeSieges.splice(idx,1);
       universe.fleetsInFlight.push({
-        id: 'flt_ret_' + now + '_' + Math.random().toString(36).slice(2, 6),
+        id: siege.occupationTerms ? siege.occupationFleetId : 'flt_ret_' + now + '_' + Math.random().toString(36).slice(2, 6),
         originPlanetId: siege.originPlanetId,
             originGalatticaId: siege.originGalatticaId,
             birthBacinoAt: siege.birthBacinoAt,
@@ -507,15 +623,15 @@
         mission: siege.type,
         ships: { ...siege.ships },
         cargo: {
-          metal: Math.floor(siege.cargo?.metal || 0),
-          crystal: Math.floor(siege.cargo?.crystal || 0),
-          deuterium: Math.floor(siege.cargo?.deuterium || 0)
+          metal: Math.floor(returnedCargo?.metal || 0),
+          crystal: Math.floor(returnedCargo?.crystal || 0),
+          deuterium: Math.floor(returnedCargo?.deuterium || 0)
         },
         status: 'returning',
-        departureTime: now - stats.durationSec * 1000,
-        arrivalTime: now,
-        returnStartTime: now,
-        returnTime: now + stats.durationSec * 1000
+        departureTime: returnStart - stats.durationSec * 1000,
+        arrivalTime: returnStart,
+        returnStartTime: returnStart,
+        returnTime: returnStart + stats.durationSec * 1000
       });
 
       if (reasonText) {
@@ -528,11 +644,19 @@
       }
     },
 
+    recordIncomingEnd(universe,siege,now) {
+      if (siege.type!=='occupy' || !siege.occupationTerms) return;
+      const O=window.UniversumOccupation;
+      const end=O.logicalEnd(siege.occupationTerms,now);
+      O.recordEnd(universe,siege.targetCoords,siege.occupationFleetId,end,siege.occupationTerms.startedAt);
+    },
+
     // Il difensore paga il riscatto per liberare il proprio pianeta dall'occupazione
     payOccupationRansom(universe, incomingSiegeId) {
       const idx = (universe.incomingSieges || []).findIndex((s) => s.id === incomingSiegeId);
       if (idx === -1) throw new Error('Occupazione non piÃ¹ attiva.');
       const siege = universe.incomingSieges[idx];
+      if (!window.UniversumOccupation.mayEngage(siege)) throw Error('Occupazione scaduta.');
       const planet = universe.planets.find((p) => SiegeMissions.sameCoords(p.coords, siege.targetCoords));
       if (!planet) throw new Error('Pianeta non trovato.');
 
@@ -546,6 +670,7 @@
         throw new Error('Risorse insufficienti sul pianeta per pagare il riscatto richiesto.');
       }
 
+      SiegeMissions.recordIncomingEnd(universe,siege,Date.now());
       planet.resources.metal -= rM;
       planet.resources.crystal -= rC;
       planet.resources.deuterium -= rD;
@@ -559,6 +684,7 @@
       const idx = (universe.incomingSieges || []).findIndex((s) => s.id === incomingSiegeId);
       if (idx === -1) throw new Error('Flotta orbitale non piÃ¹ presente.');
       const siege = universe.incomingSieges[idx];
+      if (!window.UniversumOccupation.mayEngage(siege)) throw Error('Occupazione scaduta.');
       const planet = universe.planets.find((p) => SiegeMissions.sameCoords(p.coords, siege.targetCoords));
       if (!planet) throw new Error('Pianeta non trovato.');
 
@@ -570,6 +696,7 @@
         buildings: {}
       });
 
+      if (combat.result==='attacker_win') SiegeMissions.recordIncomingEnd(universe,siege,Date.now());
       planet.fleet = combat.attackerSurvivors;
       if (!Array.isArray(universe.messages)) universe.messages = [];
       universe.messages.unshift({
@@ -593,8 +720,9 @@
   const origTick = window.UniversumEngine?.tick;
   if (typeof origTick === 'function') {
     window.UniversumEngine.tick = function (universe, deltaSec) {
-      origTick.call(window.UniversumEngine, universe, deltaSec);
+      const completed = origTick.call(window.UniversumEngine, universe, deltaSec);
       SiegeMissions.tickSiegesAndMissions(universe);
+      return completed;
     };
   }
 

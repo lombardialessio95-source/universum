@@ -229,13 +229,26 @@
   }
 
 
+  function retireSupremeTestData(universe) {
+    // Solo salvataggi offline: ritira i dati esclusivi delle prove. I dati
+    // condivisi, gli inventari dei pianeti e i voli ordinari restano intatti.
+    if (!universe || !Array.isArray(universe.planets)) return universe;
+    delete universe.supremes;
+    delete universe.supremaSieges;
+    for (const planet of universe.planets) {
+      if (planet?.bacinoSpaziale && typeof planet.bacinoSpaziale==='object')
+        delete planet.bacinoSpaziale.supremaConstruction;
+    }
+    return universe;
+  }
+
   async function load(id) {
     const db = await init();
     return new Promise((resolve, reject) => {
       const tx = db.transaction(STORE_NAME, 'readonly');
       const store = tx.objectStore(STORE_NAME);
       const req = store.get(id);
-      req.onsuccess = () => resolve(req.result || null);
+      req.onsuccess = () => resolve(retireSupremeTestData(req.result || null));
       req.onerror = () => reject(req.error);
     });
   }
@@ -287,11 +300,16 @@
       throw new Error(`Limite massimo raggiunto (${MAX_UNIVERSES} universi). Elimina una partita prima di importare.`);
     }
 
+    retireSupremeTestData(parsed);
+
     // Genera un nuovo ID univoco per evitare sovrascritture accidentali
     parsed.id = 'uni_' + Date.now() + '_' + Math.random().toString(36).substring(2, 7);
-    if (window.UniversumServices?.hasServices(parsed)) window.UniversumEngine.processOfflineProgress(parsed);
-    parsed.lastSeen = Date.now();
-    await save(parsed);
+    // Il JSON conserva il punto di ripresa come un normale salvataggio.
+    // Code, servizi, voli e occupazioni vengono elaborati insieme all'apertura.
+    const lastSeen = Number(parsed.lastSeen);
+    const validLastSeen = Number.isSafeInteger(lastSeen) && lastSeen > 0 && lastSeen <= Date.now();
+    if (validLastSeen) parsed.lastSeen = lastSeen;
+    await save(parsed, {touchLastSeen:!validLastSeen});
     return parsed;
   }
   window.__UniversumDBStore = { MAX_UNIVERSES, init, getAll, resolveStartingResources, create, save, load, remove, rename, exportJSON, importJSON };

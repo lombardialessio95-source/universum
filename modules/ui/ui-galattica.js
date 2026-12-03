@@ -278,6 +278,7 @@
     UI.state.currentGalatticaFleetPrevView = UI.state.currentView || 'galaxy';
     UI.state.fleetSelection = {};
     UI.state.fleetCargo = { metal: 0, crystal: 0, deuterium: 0 };
+    UI.state.fleetTarget = {...g.coords};
     UI.state.fleetMission = 'attack';
     UI.state.fleetFuelPercent = 100;
     UI.switchView('galattica-fleet');
@@ -339,6 +340,19 @@
     const isCreative = Boolean(uni.creativeMode && !st.isMultiplayerMode);
 
     const totalShipsSelected = Object.values(st.fleetSelection || {}).reduce((a, q) => a + Math.max(0, Math.floor(Number(q) || 0)), 0);
+
+    function quote() {
+      const selection = Object.fromEntries(shipEntries.map(([id,max])=>
+        [id,Math.min(max,Math.max(0,Math.floor(Number(st.fleetSelection?.[id]) || 0)))]));
+      if (!Object.values(selection).some(Boolean)) return null;
+      const coords = st.fleetTarget || target;
+      const stats = Galaxy.getGalatticaFlightStats(uni,selection,gal.coords,coords,
+        st.fleetMission || 'attack',Number(st.fleetFuelPercent) || 100);
+      const capacity = stats.capacity ?? shipEntries.reduce((sum,[id])=>sum+selection[id]*Data.SHIPS[id].cargo,0);
+      const hold = st.fleetMission==='explore'
+        ? MCore?.getExplorationHoldDurationSec(uni,st.fleetExploreHours) || 0 : 0;
+      return {...stats,capacity,hold};
+    }
 
     viewport.innerHTML = `
       <div style="display:flex; flex-direction:column; gap:14px;">
@@ -434,8 +448,9 @@
             <input type="range" id="gal-fleet-fuel-pct" class="form-control" min="10" max="100" step="10" value="${fuelPercent}">
           </div>
           <p class="text-muted" style="margin-top:8px;">
-            Navi selezionate: <strong>${formatNum(totalShipsSelected)}</strong> · Il carburante viene scalato dalla stiva della Galattica all'invio.
+            Navi selezionate: <strong id="gal-fleet-quantity">${formatNum(totalShipsSelected)}</strong> · Il carburante viene scalato dalla stiva della Galattica all'invio.
           </p>
+          <p id="gal-fleet-quote" class="text-muted" role="status"></p>
         </div>
 
         <div style="display:flex; justify-content:flex-end; gap:10px;">
@@ -448,12 +463,34 @@
       UI.switchView(backView);
     });
 
+    let displayedQuote = null;
     const updateSendState = () => {
+      displayedQuote = null;
       const btn = document.getElementById('btn-gal-fleet-send');
       const total = Object.values(st.fleetSelection || {}).reduce((a, q) => a + Math.max(0, Math.floor(Number(q) || 0)), 0);
       if (btn) btn.disabled = total <= 0;
-      const span = viewport.querySelector('p.text-muted:last-of-type strong');
+      const span = document.getElementById('gal-fleet-quantity');
       if (span) span.textContent = formatNum(total);
+      const preview = document.getElementById('gal-fleet-quote');
+      if (!preview) return;
+      try {
+        const stats = displayedQuote = quote();
+        const seconds = value => UI.formatDuration(value);
+        preview.textContent = stats ? `Andata ${seconds(stats.durationSec)} · ${stats.hold ? 'Sosta '+seconds(stats.hold)+' · ' : ''}Carburante ${formatNum(stats.fuelCost)} D · Stiva utile ${formatNum(Math.max(0,stats.capacity-stats.fuelCost))}` : '';
+        if (stats && !isCreative) {
+          const load = st.fleetCargo || cargo;
+          const filled = (Number(load.metal)||0)+(Number(load.crystal)||0)+(Number(load.deuterium)||0);
+          const invalid = filled+stats.fuelCost>stats.capacity || (Number(load.deuterium)||0)+stats.fuelCost>gal.resources.deuterium ||
+            Number(load.metal)>gal.resources.metal || Number(load.crystal)>gal.resources.crystal;
+          if (invalid) {
+            preview.textContent += ' · Risorse o capacità di carico insufficienti.';
+            if (btn) btn.disabled = true;
+          }
+        }
+      } catch (error) {
+        preview.textContent = error.message;
+        if (btn) btn.disabled = true;
+      }
     };
 
     viewport.querySelectorAll('.gal-fleet-qty').forEach((inp) => {
@@ -490,10 +527,12 @@
         const pos = document.getElementById('gal-fleet-target-p');
         if (pos) pos.value = '16';
       }
+      updateSendState();
     });
 
     document.getElementById('gal-fleet-explore-hours')?.addEventListener('change', (e) => {
       st.fleetExploreHours = Math.min(maxExploreHours, Math.max(1, Math.floor(Number(e.target.value) || 1)));
+      updateSendState();
     });
 
     ['g', 's', 'p'].forEach((k) => {
@@ -501,6 +540,7 @@
         const v = Math.max(1, Math.floor(Number(e.target.value) || 1));
         if (!st.fleetTarget) st.fleetTarget = { g: 1, s: 1, p: 1 };
         st.fleetTarget[k] = v;
+        updateSendState();
       });
     });
 
@@ -509,6 +549,7 @@
       document.getElementById(`gal-fleet-cargo-${k}`)?.addEventListener('change', (e) => {
         if (!st.fleetCargo) st.fleetCargo = { metal: 0, crystal: 0, deuterium: 0 };
         st.fleetCargo[map[k]] = Math.max(0, Math.floor(Number(e.target.value) || 0));
+        updateSendState();
       });
     });
 
@@ -518,7 +559,9 @@
       if (label && label.tagName === 'LABEL') {
         label.textContent = `Potenza motori / Carburante: ${st.fleetFuelPercent}%`;
       }
+      updateSendState();
     });
+    updateSendState();
 
     document.getElementById('btn-gal-fleet-send')?.addEventListener('click', async () => {
       if (UI.blockPendingMutation(uni)) return;
@@ -537,6 +580,8 @@
           originType: 'galattica',
           originGalatticaId: galId,
           fuelPercent,
+          ...(displayedQuote?.ordinary ? {expectedFlightStats:{durationSec:displayedQuote.durationSec,
+            fuelCost:displayedQuote.fuelCost,capacity:displayedQuote.capacity,holdDurationSec:0,holdFuelCost:0}} : {}),
           ...(mission === 'explore' ? {
             exploreHours: Math.min(maxExploreHours, Math.max(1,
               Math.floor(Number(document.getElementById('gal-fleet-explore-hours')?.value) || st.fleetExploreHours || 1)))

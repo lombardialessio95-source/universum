@@ -50,6 +50,12 @@
   }
 
 
+  function occupationForfeitureRecord(targetKey,planet,marker) {
+    return {targetKey,targetId:planet.id,fleetId:marker.fleetId,epoch:marker.epoch,
+      ownerUid:planet.ownerUid ?? null,endAt:marker.endAt,
+      forfeitedAt:firebase.firestore.FieldValue.serverTimestamp()};
+  }
+
   function normalizeOnlineFleet(raw, id) {
     const f = raw || {};
     const missionAlias = { blockade: 'embargo', explore: 'expedition' };
@@ -171,6 +177,6 @@
     return migrated;
   }
 
-  Object.assign(G, { getAuth, getDB, coordsToKey, _tsToMs, _parseKeyCoords, _cleanShips, normalizeOnlineFleet, _fleetDueTime, fetchFleetPartyDocs, migrateOnlineFleets });
+  Object.assign(G, { occupationForfeitureRecord, getAuth, getDB, coordsToKey, _tsToMs, _parseKeyCoords, _cleanShips, normalizeOnlineFleet, _fleetDueTime, fetchFleetPartyDocs, migrateOnlineFleets });
 
 })();

@@ -1,0 +1,1109 @@
+[
+  {
+    "case": "A_cargo_leggero",
+    "fleet": {
+      "smallCargo": 1
+    },
+    "tech": {
+      "combustionDrive": 6,
+      "impulseDrive": 4,
+      "hyperspaceDrive": 4,
+      "computerTech": 10,
+      "expeditionTech": 4
+    },
+    "distance": 2795,
+    "speed": 1,
+    "pct": 10,
+    "capacity": 5000,
+    "durationSec": 65431,
+    "fuelCost": 2,
+    "minSpeed": 8000.0
+  },
+  {
+    "case": "A_cargo_leggero",
+    "fleet": {
+      "smallCargo": 1
+    },
+    "tech": {
+      "combustionDrive": 6,
+      "impulseDrive": 4,
+      "hyperspaceDrive": 4,
+      "computerTech": 10,
+      "expeditionTech": 4
+    },
+    "distance": 2795,
+    "speed": 1,
+    "pct": 50,
+    "capacity": 5000,
+    "durationSec": 13094,
+    "fuelCost": 3,
+    "minSpeed": 8000.0
+  },
+  {
+    "case": "A_cargo_leggero",
+    "fleet": {
+      "smallCargo": 1
+    },
+    "tech": {
+      "combustionDrive": 6,
+      "impulseDrive": 4,
+      "hyperspaceDrive": 4,
+      "computerTech": 10,
+      "expeditionTech": 4
+    },
+    "distance": 2795,
+    "speed": 1,
+    "pct": 100,
+    "capacity": 5000,
+    "durationSec": 6552,
+    "fuelCost": 4,
+    "minSpeed": 8000.0
+  },
+  {
+    "case": "A_cargo_leggero",
+    "fleet": {
+      "smallCargo": 1
+    },
+    "tech": {
+      "combustionDrive": 6,
+      "impulseDrive": 4,
+      "hyperspaceDrive": 4,
+      "computerTech": 10,
+      "expeditionTech": 4
+    },
+    "distance": 2795,
+    "speed": 5,
+    "pct": 10,
+    "capacity": 5000,
+    "durationSec": 13086,
+    "fuelCost": 2,
+    "minSpeed": 8000.0
+  },
+  {
+    "case": "A_cargo_leggero",
+    "fleet": {
+      "smallCargo": 1
+    },
+    "tech": {
+      "combustionDrive": 6,
+      "impulseDrive": 4,
+      "hyperspaceDrive": 4,
+      "computerTech": 10,
+      "expeditionTech": 4
+    },
+    "distance": 2795,
+    "speed": 5,
+    "pct": 50,
+    "capacity": 5000,
+    "durationSec": 2619,
+    "fuelCost": 3,
+    "minSpeed": 8000.0
+  },
+  {
+    "case": "A_cargo_leggero",
+    "fleet": {
+      "smallCargo": 1
+    },
+    "tech": {
+      "combustionDrive": 6,
+      "impulseDrive": 4,
+      "hyperspaceDrive": 4,
+      "computerTech": 10,
+      "expeditionTech": 4
+    },
+    "distance": 2795,
+    "speed": 5,
+    "pct": 100,
+    "capacity": 5000,
+    "durationSec": 1310,
+    "fuelCost": 4,
+    "minSpeed": 8000.0
+  },
+  {
+    "case": "A_cargo_leggero",
+    "fleet": {
+      "smallCargo": 1
+    },
+    "tech": {
+      "combustionDrive": 6,
+      "impulseDrive": 4,
+      "hyperspaceDrive": 4,
+      "computerTech": 10,
+      "expeditionTech": 4
+    },
+    "distance": 2795,
+    "speed": 10,
+    "pct": 10,
+    "capacity": 5000,
+    "durationSec": 6543,
+    "fuelCost": 2,
+    "minSpeed": 8000.0
+  },
+  {
+    "case": "A_cargo_leggero",
+    "fleet": {
+      "smallCargo": 1
+    },
+    "tech": {
+      "combustionDrive": 6,
+      "impulseDrive": 4,
+      "hyperspaceDrive": 4,
+      "computerTech": 10,
+      "expeditionTech": 4
+    },
+    "distance": 2795,
+    "speed": 10,
+    "pct": 50,
+    "capacity": 5000,
+    "durationSec": 1309,
+    "fuelCost": 3,
+    "minSpeed": 8000.0
+  },
+  {
+    "case": "A_cargo_leggero",
+    "fleet": {
+      "smallCargo": 1
+    },
+    "tech": {
+      "combustionDrive": 6,
+      "impulseDrive": 4,
+      "hyperspaceDrive": 4,
+      "computerTech": 10,
+      "expeditionTech": 4
+    },
+    "distance": 2795,
+    "speed": 10,
+    "pct": 100,
+    "capacity": 5000,
+    "durationSec": 655,
+    "fuelCost": 4,
+    "minSpeed": 8000.0
+  },
+  {
+    "case": "B_incrociatore",
+    "fleet": {
+      "cruiser": 1
+    },
+    "tech": {
+      "combustionDrive": 6,
+      "impulseDrive": 4,
+      "hyperspaceDrive": 4,
+      "computerTech": 10,
+      "expeditionTech": 4
+    },
+    "distance": 2795,
+    "speed": 1,
+    "pct": 10,
+    "capacity": 800,
+    "durationSec": 35620,
+    "fuelCost": 30,
+    "minSpeed": 27000.0
+  },
+  {
+    "case": "B_incrociatore",
+    "fleet": {
+      "cruiser": 1
+    },
+    "tech": {
+      "combustionDrive": 6,
+      "impulseDrive": 4,
+      "hyperspaceDrive": 4,
+      "computerTech": 10,
+      "expeditionTech": 4
+    },
+    "distance": 2795,
+    "speed": 1,
+    "pct": 50,
+    "capacity": 800,
+    "durationSec": 7132,
+    "fuelCost": 55,
+    "minSpeed": 27000.0
+  },
+  {
+    "case": "B_incrociatore",
+    "fleet": {
+      "cruiser": 1
+    },
+    "tech": {
+      "combustionDrive": 6,
+      "impulseDrive": 4,
+      "hyperspaceDrive": 4,
+      "computerTech": 10,
+      "expeditionTech": 4
+    },
+    "distance": 2795,
+    "speed": 1,
+    "pct": 100,
+    "capacity": 800,
+    "durationSec": 3571,
+    "fuelCost": 97,
+    "minSpeed": 27000.0
+  },
+  {
+    "case": "B_incrociatore",
+    "fleet": {
+      "cruiser": 1
+    },
+    "tech": {
+      "combustionDrive": 6,
+      "impulseDrive": 4,
+      "hyperspaceDrive": 4,
+      "computerTech": 10,
+      "expeditionTech": 4
+    },
+    "distance": 2795,
+    "speed": 5,
+    "pct": 10,
+    "capacity": 800,
+    "durationSec": 7124,
+    "fuelCost": 30,
+    "minSpeed": 27000.0
+  },
+  {
+    "case": "B_incrociatore",
+    "fleet": {
+      "cruiser": 1
+    },
+    "tech": {
+      "combustionDrive": 6,
+      "impulseDrive": 4,
+      "hyperspaceDrive": 4,
+      "computerTech": 10,
+      "expeditionTech": 4
+    },
+    "distance": 2795,
+    "speed": 5,
+    "pct": 50,
+    "capacity": 800,
+    "durationSec": 1426,
+    "fuelCost": 55,
+    "minSpeed": 27000.0
+  },
+  {
+    "case": "B_incrociatore",
+    "fleet": {
+      "cruiser": 1
+    },
+    "tech": {
+      "combustionDrive": 6,
+      "impulseDrive": 4,
+      "hyperspaceDrive": 4,
+      "computerTech": 10,
+      "expeditionTech": 4
+    },
+    "distance": 2795,
+    "speed": 5,
+    "pct": 100,
+    "capacity": 800,
+    "durationSec": 714,
+    "fuelCost": 97,
+    "minSpeed": 27000.0
+  },
+  {
+    "case": "B_incrociatore",
+    "fleet": {
+      "cruiser": 1
+    },
+    "tech": {
+      "combustionDrive": 6,
+      "impulseDrive": 4,
+      "hyperspaceDrive": 4,
+      "computerTech": 10,
+      "expeditionTech": 4
+    },
+    "distance": 2795,
+    "speed": 10,
+    "pct": 10,
+    "capacity": 800,
+    "durationSec": 3562,
+    "fuelCost": 30,
+    "minSpeed": 27000.0
+  },
+  {
+    "case": "B_incrociatore",
+    "fleet": {
+      "cruiser": 1
+    },
+    "tech": {
+      "combustionDrive": 6,
+      "impulseDrive": 4,
+      "hyperspaceDrive": 4,
+      "computerTech": 10,
+      "expeditionTech": 4
+    },
+    "distance": 2795,
+    "speed": 10,
+    "pct": 50,
+    "capacity": 800,
+    "durationSec": 713,
+    "fuelCost": 55,
+    "minSpeed": 27000.0
+  },
+  {
+    "case": "B_incrociatore",
+    "fleet": {
+      "cruiser": 1
+    },
+    "tech": {
+      "combustionDrive": 6,
+      "impulseDrive": 4,
+      "hyperspaceDrive": 4,
+      "computerTech": 10,
+      "expeditionTech": 4
+    },
+    "distance": 2795,
+    "speed": 10,
+    "pct": 100,
+    "capacity": 800,
+    "durationSec": 357,
+    "fuelCost": 97,
+    "minSpeed": 27000.0
+  },
+  {
+    "case": "C_morte_nera",
+    "fleet": {
+      "deathStar": 1
+    },
+    "tech": {
+      "combustionDrive": 6,
+      "impulseDrive": 4,
+      "hyperspaceDrive": 7,
+      "computerTech": 10,
+      "expeditionTech": 4
+    },
+    "distance": 2795,
+    "speed": 1,
+    "pct": 10,
+    "capacity": 1000000,
+    "durationSec": 332347,
+    "fuelCost": 1,
+    "minSpeed": 310.0
+  },
+  {
+    "case": "C_morte_nera",
+    "fleet": {
+      "deathStar": 1
+    },
+    "tech": {
+      "combustionDrive": 6,
+      "impulseDrive": 4,
+      "hyperspaceDrive": 7,
+      "computerTech": 10,
+      "expeditionTech": 4
+    },
+    "distance": 2795,
+    "speed": 1,
+    "pct": 50,
+    "capacity": 1000000,
+    "durationSec": 66477,
+    "fuelCost": 1,
+    "minSpeed": 310.0
+  },
+  {
+    "case": "C_morte_nera",
+    "fleet": {
+      "deathStar": 1
+    },
+    "tech": {
+      "combustionDrive": 6,
+      "impulseDrive": 4,
+      "hyperspaceDrive": 7,
+      "computerTech": 10,
+      "expeditionTech": 4
+    },
+    "distance": 2795,
+    "speed": 1,
+    "pct": 100,
+    "capacity": 1000000,
+    "durationSec": 33244,
+    "fuelCost": 1,
+    "minSpeed": 310.0
+  },
+  {
+    "case": "C_morte_nera",
+    "fleet": {
+      "deathStar": 1
+    },
+    "tech": {
+      "combustionDrive": 6,
+      "impulseDrive": 4,
+      "hyperspaceDrive": 7,
+      "computerTech": 10,
+      "expeditionTech": 4
+    },
+    "distance": 2795,
+    "speed": 5,
+    "pct": 10,
+    "capacity": 1000000,
+    "durationSec": 66469,
+    "fuelCost": 1,
+    "minSpeed": 310.0
+  },
+  {
+    "case": "C_morte_nera",
+    "fleet": {
+      "deathStar": 1
+    },
+    "tech": {
+      "combustionDrive": 6,
+      "impulseDrive": 4,
+      "hyperspaceDrive": 7,
+      "computerTech": 10,
+      "expeditionTech": 4
+    },
+    "distance": 2795,
+    "speed": 5,
+    "pct": 50,
+    "capacity": 1000000,
+    "durationSec": 13295,
+    "fuelCost": 1,
+    "minSpeed": 310.0
+  },
+  {
+    "case": "C_morte_nera",
+    "fleet": {
+      "deathStar": 1
+    },
+    "tech": {
+      "combustionDrive": 6,
+      "impulseDrive": 4,
+      "hyperspaceDrive": 7,
+      "computerTech": 10,
+      "expeditionTech": 4
+    },
+    "distance": 2795,
+    "speed": 5,
+    "pct": 100,
+    "capacity": 1000000,
+    "durationSec": 6649,
+    "fuelCost": 1,
+    "minSpeed": 310.0
+  },
+  {
+    "case": "C_morte_nera",
+    "fleet": {
+      "deathStar": 1
+    },
+    "tech": {
+      "combustionDrive": 6,
+      "impulseDrive": 4,
+      "hyperspaceDrive": 7,
+      "computerTech": 10,
+      "expeditionTech": 4
+    },
+    "distance": 2795,
+    "speed": 10,
+    "pct": 10,
+    "capacity": 1000000,
+    "durationSec": 33235,
+    "fuelCost": 1,
+    "minSpeed": 310.0
+  },
+  {
+    "case": "C_morte_nera",
+    "fleet": {
+      "deathStar": 1
+    },
+    "tech": {
+      "combustionDrive": 6,
+      "impulseDrive": 4,
+      "hyperspaceDrive": 7,
+      "computerTech": 10,
+      "expeditionTech": 4
+    },
+    "distance": 2795,
+    "speed": 10,
+    "pct": 50,
+    "capacity": 1000000,
+    "durationSec": 6648,
+    "fuelCost": 1,
+    "minSpeed": 310.0
+  },
+  {
+    "case": "C_morte_nera",
+    "fleet": {
+      "deathStar": 1
+    },
+    "tech": {
+      "combustionDrive": 6,
+      "impulseDrive": 4,
+      "hyperspaceDrive": 7,
+      "computerTech": 10,
+      "expeditionTech": 4
+    },
+    "distance": 2795,
+    "speed": 10,
+    "pct": 100,
+    "capacity": 1000000,
+    "durationSec": 3324,
+    "fuelCost": 1,
+    "minSpeed": 310.0
+  },
+  {
+    "case": "D_sonda",
+    "fleet": {
+      "espionageProbe": 1
+    },
+    "tech": {
+      "combustionDrive": 6,
+      "impulseDrive": 4,
+      "hyperspaceDrive": 4,
+      "computerTech": 10,
+      "expeditionTech": 4
+    },
+    "distance": 2795,
+    "speed": 1,
+    "pct": 10,
+    "capacity": 5,
+    "durationSec": 473,
+    "fuelCost": 1,
+    "minSpeed": 160000000.0
+  },
+  {
+    "case": "D_sonda",
+    "fleet": {
+      "espionageProbe": 1
+    },
+    "tech": {
+      "combustionDrive": 6,
+      "impulseDrive": 4,
+      "hyperspaceDrive": 4,
+      "computerTech": 10,
+      "expeditionTech": 4
+    },
+    "distance": 2795,
+    "speed": 1,
+    "pct": 50,
+    "capacity": 5,
+    "durationSec": 103,
+    "fuelCost": 1,
+    "minSpeed": 160000000.0
+  },
+  {
+    "case": "D_sonda",
+    "fleet": {
+      "espionageProbe": 1
+    },
+    "tech": {
+      "combustionDrive": 6,
+      "impulseDrive": 4,
+      "hyperspaceDrive": 4,
+      "computerTech": 10,
+      "expeditionTech": 4
+    },
+    "distance": 2795,
+    "speed": 1,
+    "pct": 100,
+    "capacity": 5,
+    "durationSec": 56,
+    "fuelCost": 1,
+    "minSpeed": 160000000.0
+  },
+  {
+    "case": "D_sonda",
+    "fleet": {
+      "espionageProbe": 1
+    },
+    "tech": {
+      "combustionDrive": 6,
+      "impulseDrive": 4,
+      "hyperspaceDrive": 4,
+      "computerTech": 10,
+      "expeditionTech": 4
+    },
+    "distance": 2795,
+    "speed": 5,
+    "pct": 10,
+    "capacity": 5,
+    "durationSec": 95,
+    "fuelCost": 1,
+    "minSpeed": 160000000.0
+  },
+  {
+    "case": "D_sonda",
+    "fleet": {
+      "espionageProbe": 1
+    },
+    "tech": {
+      "combustionDrive": 6,
+      "impulseDrive": 4,
+      "hyperspaceDrive": 4,
+      "computerTech": 10,
+      "expeditionTech": 4
+    },
+    "distance": 2795,
+    "speed": 5,
+    "pct": 50,
+    "capacity": 5,
+    "durationSec": 21,
+    "fuelCost": 1,
+    "minSpeed": 160000000.0
+  },
+  {
+    "case": "D_sonda",
+    "fleet": {
+      "espionageProbe": 1
+    },
+    "tech": {
+      "combustionDrive": 6,
+      "impulseDrive": 4,
+      "hyperspaceDrive": 4,
+      "computerTech": 10,
+      "expeditionTech": 4
+    },
+    "distance": 2795,
+    "speed": 5,
+    "pct": 100,
+    "capacity": 5,
+    "durationSec": 11,
+    "fuelCost": 1,
+    "minSpeed": 160000000.0
+  },
+  {
+    "case": "D_sonda",
+    "fleet": {
+      "espionageProbe": 1
+    },
+    "tech": {
+      "combustionDrive": 6,
+      "impulseDrive": 4,
+      "hyperspaceDrive": 4,
+      "computerTech": 10,
+      "expeditionTech": 4
+    },
+    "distance": 2795,
+    "speed": 10,
+    "pct": 10,
+    "capacity": 5,
+    "durationSec": 47,
+    "fuelCost": 1,
+    "minSpeed": 160000000.0
+  },
+  {
+    "case": "D_sonda",
+    "fleet": {
+      "espionageProbe": 1
+    },
+    "tech": {
+      "combustionDrive": 6,
+      "impulseDrive": 4,
+      "hyperspaceDrive": 4,
+      "computerTech": 10,
+      "expeditionTech": 4
+    },
+    "distance": 2795,
+    "speed": 10,
+    "pct": 50,
+    "capacity": 5,
+    "durationSec": 10,
+    "fuelCost": 1,
+    "minSpeed": 160000000.0
+  },
+  {
+    "case": "D_sonda",
+    "fleet": {
+      "espionageProbe": 1
+    },
+    "tech": {
+      "combustionDrive": 6,
+      "impulseDrive": 4,
+      "hyperspaceDrive": 4,
+      "computerTech": 10,
+      "expeditionTech": 4
+    },
+    "distance": 2795,
+    "speed": 10,
+    "pct": 100,
+    "capacity": 5,
+    "durationSec": 6,
+    "fuelCost": 1,
+    "minSpeed": 160000000.0
+  },
+  {
+    "case": "E_trasporto_misto",
+    "fleet": {
+      "smallCargo": 10,
+      "largeCargo": 5
+    },
+    "tech": {
+      "combustionDrive": 6,
+      "impulseDrive": 4,
+      "hyperspaceDrive": 4,
+      "computerTech": 10,
+      "expeditionTech": 4
+    },
+    "distance": 2795,
+    "speed": 1,
+    "pct": 10,
+    "capacity": 175000,
+    "durationSec": 65431,
+    "fuelCost": 34,
+    "minSpeed": 8000.0
+  },
+  {
+    "case": "E_trasporto_misto",
+    "fleet": {
+      "smallCargo": 10,
+      "largeCargo": 5
+    },
+    "tech": {
+      "combustionDrive": 6,
+      "impulseDrive": 4,
+      "hyperspaceDrive": 4,
+      "computerTech": 10,
+      "expeditionTech": 4
+    },
+    "distance": 2795,
+    "speed": 1,
+    "pct": 50,
+    "capacity": 175000,
+    "durationSec": 13094,
+    "fuelCost": 59,
+    "minSpeed": 8000.0
+  },
+  {
+    "case": "E_trasporto_misto",
+    "fleet": {
+      "smallCargo": 10,
+      "largeCargo": 5
+    },
+    "tech": {
+      "combustionDrive": 6,
+      "impulseDrive": 4,
+      "hyperspaceDrive": 4,
+      "computerTech": 10,
+      "expeditionTech": 4
+    },
+    "distance": 2795,
+    "speed": 1,
+    "pct": 100,
+    "capacity": 175000,
+    "durationSec": 6552,
+    "fuelCost": 99,
+    "minSpeed": 8000.0
+  },
+  {
+    "case": "E_trasporto_misto",
+    "fleet": {
+      "smallCargo": 10,
+      "largeCargo": 5
+    },
+    "tech": {
+      "combustionDrive": 6,
+      "impulseDrive": 4,
+      "hyperspaceDrive": 4,
+      "computerTech": 10,
+      "expeditionTech": 4
+    },
+    "distance": 2795,
+    "speed": 5,
+    "pct": 10,
+    "capacity": 175000,
+    "durationSec": 13086,
+    "fuelCost": 34,
+    "minSpeed": 8000.0
+  },
+  {
+    "case": "E_trasporto_misto",
+    "fleet": {
+      "smallCargo": 10,
+      "largeCargo": 5
+    },
+    "tech": {
+      "combustionDrive": 6,
+      "impulseDrive": 4,
+      "hyperspaceDrive": 4,
+      "computerTech": 10,
+      "expeditionTech": 4
+    },
+    "distance": 2795,
+    "speed": 5,
+    "pct": 50,
+    "capacity": 175000,
+    "durationSec": 2619,
+    "fuelCost": 59,
+    "minSpeed": 8000.0
+  },
+  {
+    "case": "E_trasporto_misto",
+    "fleet": {
+      "smallCargo": 10,
+      "largeCargo": 5
+    },
+    "tech": {
+      "combustionDrive": 6,
+      "impulseDrive": 4,
+      "hyperspaceDrive": 4,
+      "computerTech": 10,
+      "expeditionTech": 4
+    },
+    "distance": 2795,
+    "speed": 5,
+    "pct": 100,
+    "capacity": 175000,
+    "durationSec": 1310,
+    "fuelCost": 99,
+    "minSpeed": 8000.0
+  },
+  {
+    "case": "E_trasporto_misto",
+    "fleet": {
+      "smallCargo": 10,
+      "largeCargo": 5
+    },
+    "tech": {
+      "combustionDrive": 6,
+      "impulseDrive": 4,
+      "hyperspaceDrive": 4,
+      "computerTech": 10,
+      "expeditionTech": 4
+    },
+    "distance": 2795,
+    "speed": 10,
+    "pct": 10,
+    "capacity": 175000,
+    "durationSec": 6543,
+    "fuelCost": 34,
+    "minSpeed": 8000.0
+  },
+  {
+    "case": "E_trasporto_misto",
+    "fleet": {
+      "smallCargo": 10,
+      "largeCargo": 5
+    },
+    "tech": {
+      "combustionDrive": 6,
+      "impulseDrive": 4,
+      "hyperspaceDrive": 4,
+      "computerTech": 10,
+      "expeditionTech": 4
+    },
+    "distance": 2795,
+    "speed": 10,
+    "pct": 50,
+    "capacity": 175000,
+    "durationSec": 1309,
+    "fuelCost": 59,
+    "minSpeed": 8000.0
+  },
+  {
+    "case": "E_trasporto_misto",
+    "fleet": {
+      "smallCargo": 10,
+      "largeCargo": 5
+    },
+    "tech": {
+      "combustionDrive": 6,
+      "impulseDrive": 4,
+      "hyperspaceDrive": 4,
+      "computerTech": 10,
+      "expeditionTech": 4
+    },
+    "distance": 2795,
+    "speed": 10,
+    "pct": 100,
+    "capacity": 175000,
+    "durationSec": 655,
+    "fuelCost": 99,
+    "minSpeed": 8000.0
+  },
+  {
+    "case": "F_forum_misto",
+    "fleet": {
+      "cruiser": 1,
+      "battleship": 1,
+      "recycler": 1
+    },
+    "tech": {
+      "combustionDrive": 6,
+      "impulseDrive": 4,
+      "hyperspaceDrive": 4,
+      "computerTech": 10,
+      "expeditionTech": 4
+    },
+    "distance": 2795,
+    "speed": 1,
+    "pct": 10,
+    "capacity": 22300,
+    "durationSec": 103449,
+    "fuelCost": 99,
+    "minSpeed": 3200.0
+  },
+  {
+    "case": "F_forum_misto",
+    "fleet": {
+      "cruiser": 1,
+      "battleship": 1,
+      "recycler": 1
+    },
+    "tech": {
+      "combustionDrive": 6,
+      "impulseDrive": 4,
+      "hyperspaceDrive": 4,
+      "computerTech": 10,
+      "expeditionTech": 4
+    },
+    "distance": 2795,
+    "speed": 1,
+    "pct": 50,
+    "capacity": 22300,
+    "durationSec": 20698,
+    "fuelCost": 144,
+    "minSpeed": 3200.0
+  },
+  {
+    "case": "F_forum_misto",
+    "fleet": {
+      "cruiser": 1,
+      "battleship": 1,
+      "recycler": 1
+    },
+    "tech": {
+      "combustionDrive": 6,
+      "impulseDrive": 4,
+      "hyperspaceDrive": 4,
+      "computerTech": 10,
+      "expeditionTech": 4
+    },
+    "distance": 2795,
+    "speed": 1,
+    "pct": 100,
+    "capacity": 22300,
+    "durationSec": 10354,
+    "fuelCost": 216,
+    "minSpeed": 3200.0
+  },
+  {
+    "case": "F_forum_misto",
+    "fleet": {
+      "cruiser": 1,
+      "battleship": 1,
+      "recycler": 1
+    },
+    "tech": {
+      "combustionDrive": 6,
+      "impulseDrive": 4,
+      "hyperspaceDrive": 4,
+      "computerTech": 10,
+      "expeditionTech": 4
+    },
+    "distance": 2795,
+    "speed": 5,
+    "pct": 10,
+    "capacity": 22300,
+    "durationSec": 20690,
+    "fuelCost": 99,
+    "minSpeed": 3200.0
+  },
+  {
+    "case": "F_forum_misto",
+    "fleet": {
+      "cruiser": 1,
+      "battleship": 1,
+      "recycler": 1
+    },
+    "tech": {
+      "combustionDrive": 6,
+      "impulseDrive": 4,
+      "hyperspaceDrive": 4,
+      "computerTech": 10,
+      "expeditionTech": 4
+    },
+    "distance": 2795,
+    "speed": 5,
+    "pct": 50,
+    "capacity": 22300,
+    "durationSec": 4140,
+    "fuelCost": 144,
+    "minSpeed": 3200.0
+  },
+  {
+    "case": "F_forum_misto",
+    "fleet": {
+      "cruiser": 1,
+      "battleship": 1,
+      "recycler": 1
+    },
+    "tech": {
+      "combustionDrive": 6,
+      "impulseDrive": 4,
+      "hyperspaceDrive": 4,
+      "computerTech": 10,
+      "expeditionTech": 4
+    },
+    "distance": 2795,
+    "speed": 5,
+    "pct": 100,
+    "capacity": 22300,
+    "durationSec": 2071,
+    "fuelCost": 216,
+    "minSpeed": 3200.0
+  },
+  {
+    "case": "F_forum_misto",
+    "fleet": {
+      "cruiser": 1,
+      "battleship": 1,
+      "recycler": 1
+    },
+    "tech": {
+      "combustionDrive": 6,
+      "impulseDrive": 4,
+      "hyperspaceDrive": 4,
+      "computerTech": 10,
+      "expeditionTech": 4
+    },
+    "distance": 2795,
+    "speed": 10,
+    "pct": 10,
+    "capacity": 22300,
+    "durationSec": 10345,
+    "fuelCost": 99,
+    "minSpeed": 3200.0
+  },
+  {
+    "case": "F_forum_misto",
+    "fleet": {
+      "cruiser": 1,
+      "battleship": 1,
+      "recycler": 1
+    },
+    "tech": {
+      "combustionDrive": 6,
+      "impulseDrive": 4,
+      "hyperspaceDrive": 4,
+      "computerTech": 10,
+      "expeditionTech": 4
+    },
+    "distance": 2795,
+    "speed": 10,
+    "pct": 50,
+    "capacity": 22300,
+    "durationSec": 2070,
+    "fuelCost": 144,
+    "minSpeed": 3200.0
+  },
+  {
+    "case": "F_forum_misto",
+    "fleet": {
+      "cruiser": 1,
+      "battleship": 1,
+      "recycler": 1
+    },
+    "tech": {
+      "combustionDrive": 6,
+      "impulseDrive": 4,
+      "hyperspaceDrive": 4,
+      "computerTech": 10,
+      "expeditionTech": 4
+    },
+    "distance": 2795,
+    "speed": 10,
+    "pct": 100,
+    "capacity": 22300,
+    "durationSec": 1035,
+    "fuelCost": 216,
+    "minSpeed": 3200.0
+  }
+]

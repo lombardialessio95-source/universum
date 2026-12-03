@@ -13,7 +13,7 @@ const checks = [
   ['blocco creazione NPC raid su terzi', /function validNpcRaidCreate\(uniId, fleetId\)/.test(rules) && /\.data\.ownerUid == request\.auth\.uid/.test(rules)],
   ['prova di flotta arrivata per conquista', /function hasArrivalEvidence\(uniId, planetId\)/.test(rules) && /lastResolutionFleetId/.test(rules)],
   ['prova conquista nel client', /upd\.lastResolutionFleetId = resolutionFleetId/.test(js)],
-  ['risoluzione flotte limitata ai partecipanti', /const authorizedDocs = allSnap\.docs\.filter/.test(js)],
+  ['risoluzione flotte limitata ai partecipanti', /raw\.attackerUid !== resolverUid && raw\.defenderUid !== resolverUid/.test(js)],
   ['migrazione e riparazione limitate ai partecipanti', /raw\.attackerUid !== uid && raw\.defenderUid !== uid/.test(js) && /fleet\.attackerUid !== uid && fleet\.defenderUid !== uid/.test(js)],
   ['privacy rapporti: solo destinatario', /allow read: if signedIn\(\)\s*&& resource\.data\.recipientUid == request\.auth\.uid;/.test(rules)],
   ['cache PWA con versione valida e file depositi incluso', fs.readFileSync(path.join(base,'sw.js'),'utf8').includes('universum-static-release-') && !!JSON.parse(fs.readFileSync(path.join(base,'release-manifest.json'),'utf8')).files['modules/ui/resource-deposits.js']],

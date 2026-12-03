@@ -3,16 +3,50 @@
   'use strict';
   const G = window.__UniversumGalaxyModules;
   // Bridge lazy per le funzioni definite negli altri moduli.
-  const assignCrepuscoloWreck = (...args) => G.assignCrepuscoloWreck(...args);
   const coordKey = (...args) => G.coordKey(...args);
   const findGalatticaAt = (...args) => G.findGalatticaAt(...args);
   const generateProceduralSlot = (...args) => G.generateProceduralSlot(...args);
-  const getCrepuscoloState = (...args) => G.getCrepuscoloState(...args);
-  const isBacinoVuoto = (...args) => G.isBacinoVuoto(...args);
   const makeMoon = (...args) => G.makeMoon(...args);
   const resolveCombat = (...args) => G.resolveCombat(...args);
 
 
+
+  // Solo nuovi premi al momento della risoluzione, mai il carico già
+  // assegnato (anche se una perdita successiva lo rende eccedente).
+  // Riprendiamo il riparto proporzionale con floor del bottino di combattimento:
+  // nessuna precedenza nuova fra M/C/D, nessun credito per il residuo scartato.
+  const lootKeys = ['metal', 'crystal', 'deuterium'];
+  function limitExplorationLoot(ships, cargo, found) {
+    let capacity = 0;
+    for (const [id, qty] of Object.entries(ships || {})) {
+      capacity += (window.UniversumData.SHIPS[id]?.cargo || 0) * Math.max(0, Math.floor(Number(qty) || 0));
+    }
+    const loaded = lootKeys.reduce((n,k) => n + Number(cargo[k] ?? 0), 0);
+    const desired = lootKeys.reduce((n,k) => n + Number(found[k] ?? 0), 0);
+    if (!Number.isSafeInteger(capacity) || capacity < 0 || !Number.isFinite(loaded) ||
+        !Number.isSafeInteger(desired) || lootKeys.some(k =>
+          !Number.isFinite(Number(cargo[k] ?? 0)) || Number(cargo[k] ?? 0) < 0 ||
+          !Number.isSafeInteger(Number(found[k] ?? 0)) || Number(found[k] ?? 0) < 0)) {
+      throw Error('Bottino di esplorazione non rappresentabile.');
+    }
+    const free = Math.max(0, Math.floor(capacity - loaded));
+    // Formula proporzionale intera esatta: anche una stiva con un solo
+    // posto libero o una quantità elevata non può sforare per arrotondamento.
+    return Object.fromEntries(lootKeys.map(k => {
+      const amount = Number(found[k] ?? 0);
+      return [k,desired <= free ? amount : Number(BigInt(amount) * BigInt(free) / BigInt(desired))];
+    }));
+  }
+  function creditExplorationLoot(ships, cargo, found) {
+    const accepted = limitExplorationLoot(ships,cargo,found);
+    for (const k of lootKeys) if (accepted[k]) cargo[k] = Number(cargo[k] || 0) + accepted[k];
+    return accepted;
+  }
+  function explorationLootText(accepted, found) {
+    const fmt = loot => lootKeys.map((k,i) => `${Number(loot[k] || 0).toLocaleString('it-IT')} ${['M','C','D'][i]}`).join(' / ');
+    return `Caricato: ${fmt(accepted)}.` + (lootKeys.some(k => accepted[k] < Number(found[k] || 0))
+      ? ` Scartato per limite di stiva: ${fmt(Object.fromEntries(lootKeys.map(k=>[k,Number(found[k] || 0)-accepted[k]])))}.` : '');
+  }
 
   function formatUnitList(map) {
     const Data = window.UniversumData;
@@ -64,19 +98,68 @@
     if (!flt.fleet && flt.ships) flt.fleet = Object.assign({}, flt.ships);
     if (!flt.ships && flt.fleet) flt.ships = Object.assign({}, flt.fleet);
 
+    if (flt.mission==='raid') {
+      const R=window.UniversumRaiders;
+      const checked=R?.offlineTarget(universe,flt.targetCoords,now);
+      let result;
+      if (checked && typeof flt.raidTargetId==='string' && checked.id===flt.raidTargetId) {
+        try {
+          result=R.resolve({ships:flt.fleet,attackerTech:flt.spyDepartureTech || {},target:checked.slot,
+            cargo:flt.cargo,fuelReserve:flt.raidFuelReserve,draw:Math.random(),
+            random:G.spyBattleRandom(Math.floor(Math.random()*4294967296))});
+          const {loot,battle}=result, slot=checked.slot;
+          const previous=universe.galaxyDeltas[key] || {};
+          const material=Object.values(loot).some(n=>n>0);
+          const debit=material ? {lootedAt:now,resourcesOverride:Object.fromEntries(lootKeys.map(k=>[k,Number(slot.resources[k] || 0)-loot[k]]))} : {};
+          const damage=battle ? {fleetOverride:battle.defenderFleetSurvivors,defensesOverride:battle.repairedDefenses,
+            debris:G.mergeSpyDebris(slot.debris || {metal:0,crystal:0},battle.debris)} : {};
+          if (material || battle) universe.galaxyDeltas[key]={...previous,...debit,...damage};
+        } catch (error) {
+          result=null;
+        }
+      }
+      flt.status='returning';
+      if (!result) {
+        addMessage(universe,'combat',`Razzia annullata [${key}]`,'Bersaglio o saldi non più verificabili. Rientro senza prelievo.');
+        return;
+      }
+      flt.fleet={...result.ships};
+      flt.ships={...result.ships};
+      flt.cargo=result.cargo;
+      const n=result.ships.raider || 0;
+      const {metal,crystal,deuterium}=result.loot;
+      addMessage(universe,'combat',`Razzia [${key}]`,(result.intercepted ? 'Intercettazione. ' : 'Nessuna intercettazione. ')+
+        `Razziatori superstiti: ${n}. Bottino: ${metal} M, ${crystal} C, ${deuterium} D.`);
+      if (!n) {
+        flt.status='completed';
+        return 'remove';
+      }
+      return;
+    }
+
     if (flt.mission === 'spy') {
       const slot = generateProceduralSlot(universe, flt.targetCoords.g, flt.targetCoords.s, flt.targetCoords.p);
       if (slot.ownerType !== 'bot') {
         addMessage(universe, 'spy', `Spionaggio [${key}]`, 'Nessuna civiltà rilevata alle coordinate indicate.');
       } else {
-        const probes = flt.fleet.espionageProbe || 1;
-        const myEsp = Number(universe.researches?.espionageTech || 0);
+        const probes = Number(flt.fleet.espionageProbe || 0);
+        // Un ordine storico senza sonda non può crearne una dal nulla né
+        // produrre intelligence. Le altre unità e il carico restano intatti.
+        if (!Number.isSafeInteger(probes) || probes <= 0) {
+          addMessage(universe, 'spy', `Spionaggio [${key}]`, 'Nessuna Sonda Spia disponibile: scansione non effettuata.');
+          flt.status = 'returning';
+          return;
+        }
+        const tech=flt.spyDepartureTech || universe.researches || {};
+        const myEsp = Number(tech.espionageTech || 0);
         const defEsp = Number(slot.tech?.espionageTech || 0);
-        const defProbes = Number(slot.fleet?.espionageProbe || 0);
-
-        const {diff,probesLost} = G.evaluateEspionage(probes,myEsp,defEsp,defProbes);
-        flt.fleet.espionageProbe = Math.max(0, probes - probesLost);
-        flt.ships = Object.assign({}, flt.fleet);
+        const diff=myEsp-defEsp+Math.floor(Math.sqrt(probes));
+        const chance=G.spyInterceptionChance(probes,myEsp,defEsp,slot.fleet);
+        const combat=chance>0 && Math.random()<chance
+          ? G.resolveSpyInterception(flt.fleet,tech,slot,flt.carrierHangars,[],G.spyBattleRandom(Math.floor(Math.random()*4294967296)))
+          : null;
+        const probesLost=combat?.attackerLosses.espionageProbe || 0;
+        const debris=combat ? G.mergeSpyDebris(slot.debris,combat.debris) : null;
 
         if (!Array.isArray(universe.spyReports)) universe.spyReports = [];
         const prevScans = universe.spyReports.filter((r) => r.key === key).length;
@@ -105,8 +188,22 @@
           universe,
           'spy',
           `Rapporto Spia: ${slot.name} [${key}]`,
-          `Scansione #${report.scanCount} completata su ${slot.emperor} (${slot.tier}). Risorse: ${slot.resources.metal.toLocaleString()} M, ${slot.resources.crystal.toLocaleString()} C, ${slot.resources.deuterium.toLocaleString()} D. Sonde perse: ${probesLost}.`
+          `Scansione #${report.scanCount} completata su ${slot.emperor} (${slot.tier}). Risorse: ${slot.resources.metal.toLocaleString()} M, ${slot.resources.crystal.toLocaleString()} C, ${slot.resources.deuterium.toLocaleString()} D. Sonde perse: ${probesLost}.${combat ? ' Intercettazione. Perdite della tua flotta: '+formatUnitList(combat.attackerLosses)+'.' : ''}`
         );
+        if (combat) {
+          universe.galaxyDeltas[key] = {...universe.galaxyDeltas[key],
+            fleetOverride:combat.defenderFleetSurvivors,defensesOverride:combat.repairedDefenses,
+            debris};
+          flt.fleet=combat.attackerSurvivors;
+          flt.ships={...flt.fleet};
+          flt.carrierHangars=combat.attackerHangars;
+          if (combat.attackerCrepuscoloDamaged) flt.crepuscoloDamaged=true;
+          if (!Object.values(flt.fleet).some(q=>Number(q)>0)) {
+            flt.cargo={metal:0,crystal:0,deuterium:0};
+            flt.status='completed';
+            return 'remove';
+          }
+        }
       }
       flt.status = 'returning';
       return;
@@ -160,6 +257,7 @@
         bacinoSpaziale: null
       };
 
+      window.UniversumOccupation.invalidateTarget(universe,flt.targetCoords);
       universe.planets.push(newPlanet);
       universe.galaxyDeltas[key] = Object.assign({}, universe.galaxyDeltas[key], {
         destroyed: false,
@@ -213,116 +311,50 @@
     if (flt.mission === 'recycle') {
       const slot = generateProceduralSlot(universe, flt.targetCoords.g, flt.targetCoords.s, flt.targetCoords.p);
       const debris = slot.debris || { metal: 0, crystal: 0 };
-      const Data = window.UniversumData;
-      let recCap = 0;
-      for (const [id, qty] of Object.entries(flt.fleet)) {
-        recCap += (Data.SHIPS[id]?.cargo || 0) * qty;
-      }
-      const alreadyLoaded = flt.cargo.metal + flt.cargo.crystal + flt.cargo.deuterium;
-      const freeCap = Math.max(0, recCap - alreadyLoaded);
-
-      const takeM = Math.min(debris.metal, Math.floor(freeCap * 0.6));
-      const takeC = Math.min(debris.crystal, freeCap - takeM);
-
-      flt.cargo.metal += takeM;
-      flt.cargo.crystal += takeC;
-      universe.galaxyDeltas[key] = Object.assign({}, universe.galaxyDeltas[key], {
-        debris: {
-          metal: Math.max(0, debris.metal - takeM),
-          crystal: Math.max(0, debris.crystal - takeC)
-        }
-      });
+      const {collected, remaining} = G.collectDebris(flt.fleet, flt.cargo, debris);
+      const {metal:takeM, crystal:takeC} = collected;
+      flt.cargo.metal = Number(flt.cargo.metal ?? 0) + takeM;
+      flt.cargo.crystal = Number(flt.cargo.crystal ?? 0) + takeC;
+      universe.galaxyDeltas[key] = Object.assign({}, universe.galaxyDeltas[key], {debris:remaining});
 
       addMessage(universe, 'fleet', `Raccolta Detriti [${key}]`, `Riciclati ${takeM.toLocaleString()} Metallo e ${takeC.toLocaleString()} Cristallo.`);
       flt.status = 'returning';
       return;
     }
 
-    if (flt.mission === 'explore') {
-      const crepDef = window.UniversumData.CREPUSCOLO;
-      const exploreHours = Number(flt.exploreHours || flt.options?.exploreHours || 1);
-      const deathStarsArrived = Math.max(0, Math.floor(Number((flt.fleet || {}).deathStar || 0)));
-      if (!(flt.options && flt.options.blackHole) && exploreHours >= crepDef.wreckExploreHours && deathStarsArrived >= crepDef.wreckMinDeathStars && Math.random() < crepDef.wreckChance) {
-        if (getCrepuscoloState(universe).has) {
-          addMessage(universe, 'expedition', `Relitto Crepuscolo Perso [${key}]`,
-            'Avete trovato il relitto di una Crepuscolo degli Dei, ma ne possedete già una nel vostro impero (max 1): il relitto è andato perso.');
-        } else {
-          const emptyPlanet = (universe.planets || []).find((pl) => isBacinoVuoto(pl, universe));
-          if (!emptyPlanet) {
-            addMessage(universe, 'expedition', `Relitto Crepuscolo Sparito [${key}]`,
-              'Avete trovato il relitto di una Crepuscolo degli Dei, ma non esiste un Bacino Spaziale vuoto (Bacini inesistenti oppure attualmente occupati): il relitto è sparito nello spazio profondo.');
-          } else if (assignCrepuscoloWreck(universe, emptyPlanet)) {
-            addMessage(universe, 'expedition', `🌌 RELITTO CREPUSCOLO RECUPERATO [${key}]!`,
-              `Il relitto di una Crepuscolo degli Dei è stato agganciato al Bacino Spaziale vuoto su ${emptyPlanet.name}: riparazione di ${crepDef.wreckRepairDays} giorni reali avviata.`);
-          }
+    if (G.isExploration(flt.mission)) {
+      const result = G.resolveExploration(flt,universe.researches,{
+        repairDeathStar:()=>{
+          const origin = universe.planets.find(p=>p.id === flt.originPlanetId) || universe.planets[0];
+          if (!G.canRepairExplorationWreck(origin?.resources)) return false;
+          for (const [k,cost] of Object.entries(G.explorationRepairCost)) origin.resources[k] -= cost;
+          return true;
+        },
+        recoverCrepuscolo:()=>{
+          if (G.getCrepuscoloState(universe).has) return 'owned';
+          const dock = universe.planets.find(p=>G.isBacinoVuoto(p,universe));
+          return G.assignCrepuscoloWreck(universe,dock) ? 'recovered' : 'no-dock';
         }
-        flt.status = 'returning';
-        return;
-      }
-      const roll = Math.random();
-      if (flt.options && flt.options.blackHole) {
-        if (roll < 0.05) {
-          flt.cargo.metal += 500000;
-          flt.cargo.crystal += 300000;
-          flt.cargo.deuterium += 200000;
-          addMessage(universe, 'expedition', `🌌 SINGOLARITÀ SUPERATA [${key}]!`, 'La flotta emerge dall’orizzonte degli eventi con 1.000.000 di risorse esotiche!');
-        } else if (roll < 0.35) {
-          for (const id of Object.keys(flt.fleet)) {
-            flt.fleet[id] = Math.floor(flt.fleet[id] * 0.7);
-          }
-          flt.ships = Object.assign({}, flt.fleet);
-          addMessage(universe, 'expedition', `⚠️ Anomalia Gravitazionale [${key}]`, 'Il Buco Nero ha danneggiato il 30% della flotta esplorativa.');
-        } else {
-          flt.cargo.deuterium += 25000;
-          addMessage(universe, 'expedition', `Spedizione Buco Nero [${key}]`, 'Raccolti 25.000 isotopi di Deuterio puro dalla corona.');
-        }
-      } else {
-        if (roll < 0.35) {
-          const foundM = Math.floor(15000 + Math.random() * 45000);
-          const foundC = Math.floor(10000 + Math.random() * 30000);
-          flt.cargo.metal += foundM;
-          flt.cargo.crystal += foundC;
-          addMessage(universe, 'expedition', `Giacimento Asteroidi [${key}]`, `Trovati ${foundM.toLocaleString()} Metallo e ${foundC.toLocaleString()} Cristallo.`);
-        } else if (roll < 0.55) {
-          flt.fleet.lightFighter = (flt.fleet.lightFighter || 0) + 5;
-          flt.fleet.cruiser = (flt.fleet.cruiser || 0) + 1;
-          flt.ships = Object.assign({}, flt.fleet);
-          addMessage(universe, 'expedition', `Relitto Flotta Abbandonata [${key}]`, 'Recuperati 5 Caccia Leggeri e 1 Incrociatore ancora funzionanti!');
-        } else if (roll < 0.62) {
-          const originP = universe.planets.find((p) => p.id === flt.originPlanetId) || universe.planets[0];
-          if (originP && originP.resources.metal >= 250000 && originP.resources.crystal >= 125000) {
-            originP.resources.metal -= 250000;
-            originP.resources.crystal -= 125000;
-            flt.fleet.deathStar = (flt.fleet.deathStar || 0) + 1;
-            flt.ships = Object.assign({}, flt.fleet);
-            addMessage(universe, 'expedition', `☠️ RELITTO ANTICO RIPARATO [${key}]!`, 'I tuoi ingegneri hanno riparato una Morte Nera antica usando 250k Metallo e 125k Cristallo!');
-          } else {
-            flt.cargo.metal += 80000;
-            addMessage(universe, 'expedition', `Relitto Antico [${key}]`, 'Trovato scafo di Morte Nera irrecuperabile senza 250k M / 125k C: smantellati 80.000 Metallo.');
-          }
-        } else if (roll < 0.80) {
-          const pirateCombat = resolveCombat(flt.fleet, universe.researches, {
-            fleet: { lightFighter: 12, cruiser: 3 },
-            defenses: {},
-            tech: { weaponsTech: 3, shieldingTech: 3, armourTech: 3 },
-            resources: { metal: 12000, crystal: 8000, deuterium: 2000 }
-          });
-          flt.fleet = pirateCombat.attackerSurvivors;
-          flt.ships = Object.assign({}, flt.fleet);
-          if (pirateCombat.attackerCrepuscoloDamaged && Number(flt.fleet.crepuscolo || 0) > 0) flt.crepuscoloDamaged = true;
-          flt.cargo.metal += pirateCombat.loot.metal;
-          flt.cargo.crystal += pirateCombat.loot.crystal;
-          addMessage(universe, 'combat', `Imboscata Pirata [${key}]`, `Esito: ${pirateCombat.result}. Round: ${pirateCombat.roundsPlayed}. Bottino recuperato: ${pirateCombat.loot.metal.toLocaleString()} M / ${pirateCombat.loot.crystal.toLocaleString()} C / ${pirateCombat.loot.deuterium.toLocaleString()} D. Detriti: ${pirateCombat.debris.metal.toLocaleString()} M, ${pirateCombat.debris.crystal.toLocaleString()} C. ${formatCombatDetails(pirateCombat)}`);
-        } else {
-          addMessage(universe, 'expedition', `Spedizione Tranquilla [${key}]`, 'Nessuna anomalia rilevata nel settore.');
-        }
-      }
+      });
+      if (result.crepuscoloLost)
+        G.clearExplorationCrepuscolo(universe.planets.find(p=>p.id===flt.originPlanetId),flt);
+      Object.assign(flt,{fleet:result.ships,ships:{...result.ships},cargo:result.cargo,
+        ...(result.hangars ? {carrierHangars:result.hangars} : {}),
+        ...(result.crepuscoloDamaged ? {crepuscoloDamaged:true} : {})});
+      addMessage(universe,result.type,result.title,result.body);
+      if (result.destroyed) return 'remove';
       flt.status = 'returning';
       return;
     }
 
     if (flt.mission === 'embargo' || flt.mission === 'occupy' || flt.mission === 'blockade') {
       const siegeType = flt.mission === 'occupy' ? 'occupy' : 'embargo';
+      const O=window.UniversumOccupation;
+      if (siegeType==='occupy' && flt.occupationVersion===1 && !O.mayStart(universe,flt.targetCoords,now)) {
+        addMessage(universe,'combat',`Occupazione respinta [${key}]`,'Occupazione già presente o riposo di 24 ore non concluso. La flotta rientra.');
+        flt.status='returning';
+        return;
+      }
       const slot = generateProceduralSlot(universe, flt.targetCoords.g, flt.targetCoords.s, flt.targetCoords.p);
       const ownPlanet = universe.planets.find((p) => p.coords.g === flt.targetCoords.g && p.coords.s === flt.targetCoords.s && p.coords.p === flt.targetCoords.p);
       const defenderData = ownPlanet
@@ -334,9 +366,26 @@
         return;
       }
       const H=window.UniversumHangars;
-      const defendingHangars=ownPlanet?.fleet?.mothership && H ? H.normalizePlanet(ownPlanet).slice() : [];
-      const combat = resolveCombat(flt.fleet, universe.researches, defenderData,
-        defendingHangars.length ? {defenderTags:{mothership:defendingHangars.map(h=>h.id)}} : {});
+      const defendingHangars=ownPlanet?.fleet?.mothership && H
+        ? H.normalizePlanet({...ownPlanet}).slice() : [];
+      const attackingHangars=flt.carrierHangars || [];
+      const combat = resolveCombat(flt.fleet, universe.researches, defenderData, {
+        ...(attackingHangars.length ? {attackerTags:{mothership:attackingHangars.map(h=>h.id)}} : {}),
+        ...(defendingHangars.length ? {defenderTags:{mothership:defendingHangars.map(h=>h.id)}} : {})
+      });
+      let occupation;
+      try {
+        occupation=O.preflightActivation(universe,flt,combat,ownPlanet?'planet':'bot',ownPlanet?.id,now);
+      } catch (error) {
+        addMessage(universe,'combat',`Occupazione respinta [${key}]`,error.message);
+        flt.status='returning';
+        return;
+      }
+      if (attackingHangars.length) {
+        const survivors=new Set(combat.attackerTagsAlive?.mothership || []);
+        flt.carrierHangars=attackingHangars.filter(h=>survivors.has(h.id));
+      }
+      if (combat.attackerCrepuscoloDamaged && combat.attackerSurvivors?.crepuscolo) flt.crepuscoloDamaged=true;
       if (defendingHangars.length) {
         const survivors=new Set(combat.defenderTagsAlive?.mothership || []);
         ownPlanet.mothershipHangars=defendingHangars.filter(h=>survivors.has(h.id));
@@ -368,9 +417,14 @@
       if (!Array.isArray(universe.activeSieges)) universe.activeSieges = [];
       const startFuel = siegeType === 'embargo' ? Number(flt.cargo?.deuterium || 0) : 0;
       const targetDeut = Number(defenderData.resources?.deuterium || 0);
-      universe.activeSieges.push({
+      const siegeObj = {
         id: 'siege_' + now + '_' + Math.random().toString(36).slice(2, 6),
         type: siegeType,
+        ...occupation,
+        originGalatticaId: flt.originGalatticaId,
+        birthBacinoAt: flt.birthBacinoAt,
+        crepuscoloDamaged: flt.crepuscoloDamaged,
+        carrierHangars: flt.carrierHangars,
         originPlanetId: flt.originPlanetId,
         originCoords: { ...flt.originCoords },
         targetCoords: { ...flt.targetCoords },
@@ -383,11 +437,15 @@
         ransom: flt.ransomDemand || flt.ransom || { metal: 10000, crystal: 5000, deuterium: 2500 },
         startedAt: now,
         lastTickAt: now
-      });
+      };
+      O.recordStart(universe,siegeObj);
+      universe.activeSieges.push(siegeObj);
       addMessage(universe, 'combat', siegeType === 'embargo' ? `Embargo Planetario attivo su [${key}]` : `Occupazione Planetaria avviata su [${key}]`,
         (siegeType === 'embargo'
           ? `Battaglia vinta. Rotte da/per il pianeta bloccate finche' resta deuterio in stiva (${Math.floor(startFuel).toLocaleString()} D). `
-          : `Battaglia vinta. Prelievo 5% risorse/giorno, mantenimento dal deuterio del pianeta occupato (${Math.floor(targetDeut).toLocaleString()} D). `) +
+          : flt.occupationVersion===1
+            ? 'Battaglia vinta. Mantenimento dalla riserva della flotta; prelievo unico alla conclusione. '
+            : `Battaglia vinta. Prelievo 5% risorse/giorno, mantenimento dal deuterio del pianeta occupato (${Math.floor(targetDeut).toLocaleString()} D). `) +
         `Round: ${combat.roundsPlayed}. ${formatCombatDetails(combat)}`);
       return 'remove';
     }
@@ -427,7 +485,7 @@
 
     if (flt.mission === 'attack' || flt.mission === 'destroyMoon') {
       const siegeIdx = (universe.incomingSieges || []).findIndex(
-        (s) => Number(s.targetCoords?.g) === Number(flt.targetCoords.g) && Number(s.targetCoords?.s) === Number(flt.targetCoords.s) && Number(s.targetCoords?.p) === Number(flt.targetCoords.p)
+        (s) => window.UniversumOccupation.mayEngage(s,now) && Number(s.targetCoords?.g) === Number(flt.targetCoords.g) && Number(s.targetCoords?.s) === Number(flt.targetCoords.s) && Number(s.targetCoords?.p) === Number(flt.targetCoords.p)
       );
       if (flt.mission === 'attack' && siegeIdx >= 0) {
         const siege = universe.incomingSieges[siegeIdx];
@@ -443,6 +501,7 @@
         flt.fleet = { ...orbitCombat.attackerSurvivors };
         flt.ships = { ...orbitCombat.attackerSurvivors };
         if (orbitCombat.result === 'attacker_win') {
+          window.UniversumSiege.recordIncomingEnd(universe,siege,now);
           universe.incomingSieges.splice(siegeIdx, 1);
           addMessage(universe, 'combat', `Flotta Scacciata [${key}] — ${siege.type === 'occupy' ? 'Occupazione' : 'Embargo'} terminato`,
             `La flotta nemica in orbita e' stata distrutta: ${siege.type === 'occupy' ? "l'Occupazione" : "l'Embargo"} sul pianeta e' finito. ${formatCombatDetails(orbitCombat)}`);
@@ -519,6 +578,7 @@
         Math.random() < Math.min(1, combat.invictusLost * window.UniversumData.INVICTUS.moonChancePerLost);
 
       if (combat.planetDestroyed) {
+        window.UniversumOccupation.invalidateTarget(universe,flt.targetCoords);
         universe.galaxyDeltas[key] = {
           destroyed: true,
           owner: 'none',
@@ -545,7 +605,8 @@
           Object.keys(combat.repairedDefenses).length === 0;
         const hasConquestShip = (flt.fleet.colonyShip || 0) >= 1 || (flt.fleet.mothership || 0) >= 1;
 
-        if (flt.mission === 'attack' && combat.result === 'attacker_win' && noDefendersLeft && hasConquestShip) {
+        if (flt.mission === 'attack' && combat.result === 'attacker_win' && noDefendersLeft && hasConquestShip &&
+            !window.UniversumOccupation.activeAt(universe,flt.targetCoords,now)) {
           if (flt.fleet.colonyShip >= 1) flt.fleet.colonyShip -= 1;
           flt.ships = Object.assign({}, flt.fleet);
 
@@ -577,6 +638,7 @@
             bacinoSpaziale: null
           };
 
+          window.UniversumOccupation.invalidateTarget(universe,flt.targetCoords);
           universe.planets.push(conqueredPlanet);
           universe.galaxyDeltas[key] = {
             destroyed: false,
@@ -627,6 +689,6 @@
     }
   }
 
-  Object.assign(G, { deployOrdinaryShips, formatUnitList, formatCombatDetails, addMessage, handleMissionArrival });
+  Object.assign(G, { deployOrdinaryShips, formatUnitList, formatCombatDetails, addMessage, handleMissionArrival, limitExplorationLoot, creditExplorationLoot, explorationLootText });
 
 })();

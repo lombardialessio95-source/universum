@@ -2,11 +2,12 @@
 """Chromium/Playwright: pannello hangar e incursione su desktop e mobile.
 Isola il componente originale con motore/salvataggi simulati; NON prova Firebase reale.
 """
+import os
 from pathlib import Path
 from playwright.sync_api import sync_playwright
 root=Path(__file__).resolve().parents[1]
 with sync_playwright() as pw:
-    browser=pw.chromium.launch(headless=True,executable_path='/usr/bin/chromium',args=['--no-sandbox'])
+    browser=pw.chromium.launch(headless=True,executable_path=os.environ.get('CHROME_BIN','/usr/bin/chromium'),args=['--no-sandbox'])
     for width in (1440,375,320):
         page=browser.new_page(viewport={'width':width,'height':850})
         page.set_content('<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"></head><body><div id="viewport" style="max-width:100%;overflow-x:hidden"></div></body></html>')
@@ -30,13 +31,16 @@ with sync_playwright() as pw:
         page.add_script_tag(path=str(root/'modules/galaxy/hangars.js'))
         page.add_script_tag(path=str(root/'modules/ui/fleet.js'))
         page.evaluate('window.UniversumUI.renderCurrentView()')
-        assert page.locator('.mother-hangar-row').count()==2
+        picker=page.locator('#mother-hangar-picker')
+        assert picker.locator('option').count()==3 and picker.input_value()==''
+        assert page.locator('.mother-hangar-load').count()==0
+        picker.select_option(index=1)
         assert page.locator('#flt-mission-select option[value="incursion"]').count()==1
-        assert page.locator('.mother-hangar-load').count()==2
+        assert page.locator('.mother-hangar-load').count()==1
         assert page.locator('text=HANGAR NAVI MADRE').count()==1
-        page.locator('.mother-hangar-amount').first.fill('20')
+        page.locator('#mother-hangar-amount').first.fill('20')
         page.locator('.mother-hangar-load').first.click()
-        page.wait_for_timeout(50)
+        page.wait_for_function('UniversumUI.getActivePlanet().mothershipHangars[0].fighters===20')
         result=page.evaluate('''()=>({fighters:window.UniversumUI.getActivePlanet().mothershipHangars[0].fighters,
           free:window.UniversumUI.getActivePlanet().fleet.lightFighter,
           overflow:document.documentElement.scrollWidth>innerWidth,

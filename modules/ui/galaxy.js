@@ -106,7 +106,7 @@
 
             const ownerLabel = slot.ownerName || slot.emperor;
             const slotSiege = (() => {
-              const inc = (uni.incomingSieges || []).find((s) => Number(s.targetCoords?.g) === Number(slot.coords.g) && Number(s.targetCoords?.s) === Number(slot.coords.s) && Number(s.targetCoords?.p) === Number(slot.coords.p));
+              const inc = (uni.incomingSieges || []).find((s) => window.UniversumOccupation.mayEngage(s) && Number(s.targetCoords?.g) === Number(slot.coords.g) && Number(s.targetCoords?.s) === Number(slot.coords.s) && Number(s.targetCoords?.p) === Number(slot.coords.p));
               if (inc) return inc;
               if (isMine && slot.embargo && slot.embargo.attackerUid !== myUid) return { type: 'embargo' };
               if (isMine && slot.occupation && slot.occupation.occupierUid !== myUid) return { type: 'occupy' };

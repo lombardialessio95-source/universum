@@ -45,7 +45,7 @@
 
 
   const _ONLINE_SUPPORTED_MISSIONS = new Set([
-    'attack', 'destroyMoon', 'spy', 'transport', 'deploy', 'colonize', 'recycle',
+    'attack', 'destroyMoon', 'spy', 'raid', 'transport', 'deploy', 'colonize', 'recycle',
     'expedition', 'explore', 'embargo', 'blockade', 'occupy', 'recall', 'incursion'
   ]);
 

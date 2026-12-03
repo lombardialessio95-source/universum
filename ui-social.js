@@ -183,21 +183,8 @@
       return;
     }
 
-    const Data = window.UniversumData;
-    let buildingPts = 0;
-    let fleetPts = 0;
-    for (const p of uni.planets) {
-      for (const lv of Object.values(p.buildings || {})) buildingPts += (Number(lv) || 0) * 150;
-      for (const [sId, cnt] of Object.entries(p.fleet || {})) {
-        const spec = Data.SHIPS[sId];
-        if (spec) fleetPts += Math.floor(((spec.cost.metal + spec.cost.crystal + spec.cost.deuterium) / 1000) * cnt);
-      }
-    }
-    let researchPts = 0;
-    for (const lv of Object.values(uni.researches || {})) {
-      researchPts += (Number(lv) || 0) * 350;
-    }
-    const playerTotal = buildingPts + researchPts + fleetPts;
+    const {buildingPts,researchPts,fleetPts,defensePts,total:playerTotal} =
+      window.__UniversumMPModules.computePointBreakdown(uni,{online:false});
 
     const rivals = [
       { name: 'Egemonia Valkor', pts: Math.floor(playerTotal * 1.45 + 12000), tag: 'BOT Elite' },
@@ -214,6 +201,7 @@
           <span>Edifici: <strong>${formatNum(buildingPts)}</strong></span>
           <span>Ricerche: <strong>${formatNum(researchPts)}</strong></span>
           <span>Flotta: <strong>${formatNum(fleetPts)}</strong></span>
+          <span>Difese: <strong>${formatNum(defensePts)}</strong></span>
         </div>
         <div style="display:flex; flex-direction:column; gap:8px;">
           ${rivals.map((r, i) => `

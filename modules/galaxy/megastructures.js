@@ -8,7 +8,6 @@
   const coordKey = (...args) => G.coordKey(...args);
   const generateProceduralSlot = (...args) => G.generateProceduralSlot(...args);
   const getFleetSpeedAndFuel = (...args) => G.getFleetSpeedAndFuel(...args);
-  const getSystemData = (...args) => G.getSystemData(...args);
 
 
 
@@ -123,6 +122,62 @@
   }
 
 
+  // Il Bacino produce un solo lotto di Razziatori, senza occupare gli
+  // slot di Invictus o Crepuscolo. Le unità mature entrano nella flotta locale.
+  function isRaiderDockBusy(planet) {
+    const dock = planet?.bacinoSpaziale;
+    return Boolean(dock?.raiderConstruction || dock?.invictusConstructions?.length ||
+      (dock?.crepuscolo && ['building','repairing','stopped'].includes(dock.crepuscolo.status)) ||
+      dock?.galatticaConstruction);
+  }
+
+  function settleRaiderConstruction(planet, now = Date.now()) {
+    const dock = planet?.bacinoSpaziale;
+    const lot = dock?.raiderConstruction;
+    if (dock?.status !== 'active' || !lot || !Number.isSafeInteger(lot.count) || lot.count < 1 ||
+        !Number.isSafeInteger(lot.endAt) || lot.endAt > now ||
+        !Number.isSafeInteger(lot.startedAt) || lot.endAt <= lot.startedAt) return 0;
+    const current = planet.fleet?.raider ?? 0;
+    if (!Number.isSafeInteger(current) || current < 0 || !Number.isSafeInteger(current + lot.count)) return 0;
+    planet.fleet = {...planet.fleet, raider:current + lot.count};
+    // Copia il Bacino: i modelli di lettura online possono condividere il
+    // documento originale e non devono modificare il suo snapshot.
+    const {raiderConstruction, ...remainingDock} = dock;
+    planet.bacinoSpaziale = remainingDock;
+    return lot.count;
+  }
+
+  function startRaiderConstruction(universe, planetIndex, count, now = Date.now()) {
+    const Data = window.UniversumData;
+    const unit = Data.SHIPS.raider;
+    const planet = universe.planets?.[planetIndex];
+    if (!planet || planet.bacinoSpaziale?.status !== 'active') throw Error('Serve un Bacino Spaziale attivo.');
+    const qty = Number(count);
+    if (!Number.isSafeInteger(qty) || qty < 1 || !Number.isSafeInteger(now) || now < 0) throw Error('Quantità non valida.');
+    settleRaiderConstruction(planet, now);
+    if (isRaiderDockBusy(planet)) throw Error('Il Bacino è già impegnato.');
+    const current = planet.fleet?.raider ?? 0;
+    if (!Number.isSafeInteger(current) || current < 0 || !Number.isSafeInteger(current + qty)) throw Error('Quantità non valida.');
+    if (universe.creativeMode) {
+      planet.fleet = {...planet.fleet, raider:current + qty};
+      planet.bacinoSpaziale.everUsed = true;
+      return {instant:true,count:qty,durationSec:0};
+    }
+    const req = Data.checkRequirements(unit.requirements,planet,universe,false);
+    if (!req.met) throw Error(`Requisiti mancanti: ${req.missing.join(', ')}`);
+    const cost = Object.fromEntries(Object.entries(unit.cost).map(([id,value])=>[id,value*qty]));
+    const durationSec = window.UniversumEngine.getSingleUnitTime(universe,planet,'raider',false,false,now)*qty;
+    const endAt = now + durationSec*1000;
+    if (!Number.isSafeInteger(durationSec) || durationSec < 1 || !Number.isSafeInteger(endAt) ||
+        !Object.values(cost).every(Number.isSafeInteger)) throw Error('Quantità non valida.');
+    if (!Object.entries(cost).every(([k,n])=>Number.isFinite(planet.resources?.[k]) && planet.resources[k]>=n)) throw Error('Risorse insufficienti per avviare la produzione.');
+    for (const [k,n] of Object.entries(cost)) planet.resources[k]-=n;
+    const construction = {count:qty,startedAt:now,endAt};
+    planet.bacinoSpaziale.everUsed=true;
+    planet.bacinoSpaziale.raiderConstruction=construction;
+    return {instant:false,count:qty,durationSec,construction};
+  }
+
   function getInvictusCount(planet, universe) {
     const b = planet && planet.bacinoSpaziale;
     if (!b) return { active: 0, building: 0, inFlight: 0, total: 0 };
@@ -167,9 +222,10 @@
     const def = Data.INVICTUS;
     const planet = universe.planets[planetIndex];
     if (!planet) throw new Error('Pianeta non trovato.');
+    settleRaiderConstruction(planet);
     const bacino = planet.bacinoSpaziale;
     if (!bacino || bacino.status !== 'active') throw new Error('Serve un Bacino Spaziale attivo per costruire un Invictus.');
-    if (bacino.supremaConstruction) throw Error('Il Bacino è impegnato nella costruzione della Suprema.');
+    if (bacino.raiderConstruction) throw Error('Il Bacino è impegnato nella costruzione dei Razziatori.');
     if (!Array.isArray(bacino.invictusConstructions)) bacino.invictusConstructions = [];
     const counts = getInvictusCount(planet, universe);
     if (counts.total >= def.maxPerBacino) throw new Error(`Massimo ${def.maxPerBacino} Invictus per Bacino (attive + in costruzione + in missione).`);
@@ -192,7 +248,7 @@
     const b = planet && planet.bacinoSpaziale;
     if (!b || b.status !== 'active') return false;
     const counts = getInvictusCount(planet, universe);
-    return counts.total === 0 && !b.crepuscolo && !b.galatticaConstruction && !b.supremaConstruction;
+    return counts.total === 0 && !b.crepuscolo && !b.galatticaConstruction && !b.raiderConstruction;
   }
 
 
@@ -247,6 +303,7 @@
     const def = window.UniversumData.CREPUSCOLO;
     const planet = universe.planets[planetIndex];
     if (!planet) throw new Error('Pianeta non trovato.');
+    settleRaiderConstruction(planet);
     if (getCrepuscoloState(universe).has) throw new Error('Hai già una Crepuscolo degli Dei nel tuo impero (max 1).');
     if (!isBacinoVuoto(planet, universe)) throw new Error('La Crepuscolo richiede un Bacino Spaziale attualmente libero, senza navi legate.');
     const now = Date.now();
@@ -264,11 +321,11 @@
   }
 
 
-  function assignCrepuscoloWreck(universe, planet) {
+  function assignCrepuscoloWreck(universe, planet, now = Date.now()) {
     const def = window.UniversumData.CREPUSCOLO;
     if (!planet || !isBacinoVuoto(planet, universe) || getCrepuscoloState(universe).has) return false;
     planet.bacinoSpaziale.everUsed = true;
-    planet.bacinoSpaziale.crepuscolo = makeCrepuscoloProject('wreck', def.wreckRepairDays, Date.now());
+    planet.bacinoSpaziale.crepuscolo = makeCrepuscoloProject('wreck', def.wreckRepairDays, now);
     return true;
   }
 
@@ -302,9 +359,10 @@
     if (!planet) throw new Error('Pianeta non trovato.');
     const req = Data.checkRequirements(def.requirements, planet, universe, false);
     if (!universe.creativeMode && !req.met) throw new Error(`Requisiti mancanti: ${req.missing.join(', ')}`);
+    settleRaiderConstruction(planet);
     const bacino = planet.bacinoSpaziale;
     if (!bacino || bacino.status !== 'active') throw new Error('Serve un Bacino Spaziale attivo per costruire una Galattica.');
-    if (bacino.supremaConstruction) throw Error('Il Bacino è impegnato nella costruzione della Suprema.');
+    if (bacino.raiderConstruction) throw Error('Il Bacino è impegnato nella costruzione dei Razziatori.');
     if (bacino.galatticaConstruction) throw new Error('Costruzione Galattica già in corso in questo Bacino.');
     const invictus = getInvictusCount(planet, universe);
     if (invictus.total > 0 || bacino.crepuscolo) throw new Error('Il Bacino ha navi legate: la Galattica richiede un Bacino senza navi.');
@@ -516,94 +574,139 @@
   }
 
 
-  function useJumpGate(universe, fromPlanetIndex, toPlanetIndex, fleetSelection) {
-    const fromP = universe.planets[fromPlanetIndex];
-    const toP = universe.planets[toPlanetIndex];
-    if (!fromP || !toP || fromP.id === toP.id) {
-      throw new Error('Seleziona due pianeti diversi dotati di Luna.');
-    }
-    if (!fromP.moon || !toP.moon) {
-      throw new Error('Entrambi i pianeti devono possedere una Luna.');
-    }
-    if (!universe.creativeMode) {
-      if ((fromP.moon.buildings?.jumpGate || 0) < 1 || (toP.moon.buildings?.jumpGate || 0) < 1) {
-        throw new Error('Entrambe le Lune devono avere un Portale Iperspaziale operativo.');
-      }
-      const now = Date.now();
-      if ((fromP.moon.jumpGateCooldownUntil || 0) > now) {
-        const remSec = Math.ceil((fromP.moon.jumpGateCooldownUntil - now) / 1000);
-        throw new Error(`Portale in ricarica: attendi ${remSec} secondi.`);
-      }
-      if (fromP.resources.deuterium < 10000) {
-        throw new Error('Servono 10.000 Deuterio per alimentare il Portale Iperspaziale.');
-      }
-    }
+  const jumpGateFuel = 10000;
+  const gateExcludedShips = new Set(['solarSatellite','invictus','crepuscolo','raider']);
 
-    const selected = Object.entries(fleetSelection || {}).map(([id,n])=>[id,Math.max(0,Math.floor(Number(n) || 0))])
-      .filter(([id,n])=>n > 0 && id !== 'solarSatellite');
-    if (!selected.length) throw Error('Seleziona almeno una nave da teletrasportare.');
-    if (selected.some(([id,n])=>(fromP.fleet?.[id] || 0) < n)) throw Error('Navi insufficienti per il salto.');
-    const at = Date.now();
-    const specialist = selected.some(([id])=>window.UniversumServices?.ids.includes(id));
-    if (specialist) {
-      window.UniversumServices.settlePlanet(universe,fromP,at);
-      window.UniversumServices.settlePlanet(universe,toP,at);
-    }
-    let movedCount = 0;
-    for (const [id,n] of selected) {
-      fromP.fleet[id] -= n;
-      toP.fleet[id] = (toP.fleet[id] || 0) + n;
-      movedCount += n;
-    }
-    if (specialist) {
-      window.UniversumServices.settlePlanet(universe,fromP,at);
-      window.UniversumServices.settlePlanet(universe,toP,at);
-    }
-
-    if (!universe.creativeMode) {
-      fromP.resources.deuterium -= 10000;
-      const speed = universe.speed || 1;
-      const cooldownSec = speed >= 100 ? 0 : Math.floor((30 * 60) / speed);
-      fromP.moon.jumpGateCooldownUntil = Date.now() + cooldownSec * 1000;
-    }
-
-    return { movedCount };
+  function getJumpGateCooldownSeconds(universe) {
+    // Velocità base delle flotte. Il turbo di produzione non cambia il Portale.
+    return Math.max(1,Math.floor(3600/Math.max(1,Number(universe.speed) || 1)));
   }
 
+  function planJumpGate(universe, fromP, toP, fleetSelection = fromP?.fleet, now = Date.now()) {
+    if (!fromP || !toP || fromP.id === toP.id || coordKey(fromP.coords.g,fromP.coords.s,fromP.coords.p) ===
+        coordKey(toP.coords.g,toP.coords.s,toP.coords.p)) throw Error('Seleziona due pianeti diversi dotati di Luna.');
+    if (!fromP.moon || !toP.moon) throw Error('Entrambi i pianeti devono possedere una Luna.');
+    for (const [label,p] of [['Origine',fromP],['Destinazione',toP]]) {
+      if (universe.creativeMode) continue;
+      if (!(p.moon.buildings?.jumpGate >= 1)) throw Error(`${label}: Portale Iperspaziale non operativo.`);
+      const until=Number(p.moon.jumpGateCooldownUntil ?? 0);
+      if (!Number.isFinite(until) || until<0) throw Error(`${label}: ricarica del Portale non valida.`);
+      if (until>now) throw Error(`${label}: Portale in ricarica per altri ${Math.ceil((until-now)/1000)} secondi.`);
+    }
+
+    const selected = Object.entries(fleetSelection || {}).filter(([id,n])=>!gateExcludedShips.has(id) && Number(n)!==0);
+    if (!selected.length) throw Error('Seleziona almeno una nave da teletrasportare.');
+    const specs=window.UniversumData.SHIPS;
+    for (const [id,raw] of selected) {
+      const n=Number(raw), from=Number(fromP.fleet?.[id] ?? 0), to=Number(toP.fleet?.[id] ?? 0);
+      if (!Object.hasOwn(specs,id) || ![n,from,to,to+n].every(Number.isSafeInteger) || n<=0 || to<0 || from<n)
+        throw Error('Navi insufficienti o quantità non valida per il salto.');
+    }
+
+    const stage = p=>JSON.parse(JSON.stringify(p));
+    const origin=stage(fromP), destination=stage(toP);
+    destination.fleet ||= {};
+    const H=window.UniversumHangars, services=window.UniversumServices;
+    const mother=Number(fleetSelection.mothership || 0);
+    if (mother>0) {
+      const manifest=p=>{
+        const count=Number(p.fleet?.mothership || 0), list=p.mothershipHangars || [];
+        if (count===0 && list.length===0) return [];
+        return H.verifyManifest(list,count);
+      };
+      const a=manifest(origin), b=manifest(destination);
+      const ids=new Set(a.map(h=>h.id));
+      if (b.some(h=>ids.has(h.id))) throw Error('Identità Nave Madre duplicata: salto annullato.');
+      const travelling=a.slice(0,mother);
+      origin.mothershipHangars=a.slice(mother);
+      destination.mothershipHangars=b.concat(travelling);
+    }
+
+    const specialist=selected.some(([id])=>services?.ids.includes(id));
+    if (specialist) {
+      services.settlePlanet(universe,origin,now);
+      services.settlePlanet(universe,destination,now);
+    }
+    const fuel=Number(origin.resources?.deuterium);
+    if (!universe.creativeMode && (!Number.isFinite(fuel) || fuel<jumpGateFuel))
+      throw Error('Servono 10.000 Deuterio per alimentare il Portale Iperspaziale.');
+    let movedCount=0;
+    for (const [id,raw] of selected) {
+      const n=Number(raw);
+      origin.fleet[id]-=n;
+      destination.fleet[id]=Number(destination.fleet[id] || 0)+n;
+      movedCount+=n;
+    }
+    if (!Number.isSafeInteger(movedCount)) throw Error('Dimensione della flotta non rappresentabile.');
+    if (!universe.creativeMode) {
+      origin.resources.deuterium-=jumpGateFuel;
+      const until=now+getJumpGateCooldownSeconds(universe)*1000;
+      origin.moon.jumpGateCooldownUntil=until;
+      destination.moon.jumpGateCooldownUntil=until;
+    }
+    if (specialist) {
+      services.settlePlanet(universe,origin,now);
+      services.settlePlanet(universe,destination,now);
+    }
+    return {origin,destination,movedCount};
+  }
+
+  function applyJumpGatePlanet(planet, staged) {
+    planet.fleet=staged.fleet;
+    planet.resources=staged.resources;
+    if (staged.mothershipHangars) planet.mothershipHangars=staged.mothershipHangars;
+    if (staged.services) planet.services=staged.services;
+    if (staged.moon.jumpGateCooldownUntil!==undefined)
+      planet.moon.jumpGateCooldownUntil=staged.moon.jumpGateCooldownUntil;
+  }
+
+  function useJumpGate(universe, fromPlanetIndex, toPlanetIndex, fleetSelection) {
+    const fromP=universe.planets[fromPlanetIndex], toP=universe.planets[toPlanetIndex];
+    const {origin,destination,movedCount}=planJumpGate(universe,fromP,toP,fleetSelection);
+    applyJumpGatePlanet(fromP,origin);
+    applyJumpGatePlanet(toP,destination);
+    return {movedCount};
+  }
+
+
+  const phalanxFuel = 5000;
+
+  function planPhalanxScan(universe, origin, galaxy, system, incoming, viewer, now = Date.now()) {
+    if (!origin?.moon) throw Error('Il pianeta selezionato non ha una Luna.');
+    const g=Number(galaxy), s=Number(system);
+    if (!Number.isSafeInteger(g) || !Number.isSafeInteger(s) || g<1 || s<1 ||
+        g>Number(universe.galaxies || 3) || s>Number(universe.systemsPerGalaxy || 250)) throw Error('Coordinate di scansione non valide.');
+    const level=Number(origin.moon.buildings?.sensorPhalanx || 0);
+    if (!universe.creativeMode && (!Number.isSafeInteger(level) || level<1))
+      throw Error('Costruisci prima la Falange dei Sensori sulla Luna.');
+    if (g!==origin.coords.g) throw Error('La Falange dei Sensori opera solo nella stessa galassia.');
+    const range=universe.creativeMode ? 999 : 2*level;
+    if (Math.abs(s-origin.coords.s)>range) throw Error(`Fuori portata: ±${range} sistemi.`);
+    const cost=universe.creativeMode ? 0 : phalanxFuel;
+    const available=Number(origin.resources?.deuterium);
+    if (cost && (!Number.isFinite(available) || available<cost))
+      throw Error('Servono 5.000 Deuterio per alimentare la scansione della Falange.');
+    const ownTargets=new Set(universe.planets.filter(p=>p.coords?.g===g && p.coords.s===s).map(p=>p.coords.p));
+    const movements=[];
+    for(const flight of incoming){
+      const target=flight.targetCoords, at=Number(flight.arrivalTime);
+      if (flight.resolved || (flight.status && flight.status!=='outbound') ||
+          (viewer && (flight.defenderUid!==viewer || flight.attackerUid===viewer)) ||
+          target?.g!==g || target.s!==s || !ownTargets.has(target.p) || !Number.isSafeInteger(at) || at<=now) continue;
+      movements.push({attackerName:String(flight.attackerName || 'Flotta in arrivo'),
+        targetCoords:{g,s,p:target.p},arrivalTime:at});
+    }
+    movements.sort((a,b)=>a.arrivalTime-b.arrivalTime);
+    return {system:{galaxy:g,system:s},movements,cost};
+  }
 
   function scanWithPhalanx(universe, moonPlanetIndex, targetGalaxy, targetSystem) {
-    const originP = universe.planets[moonPlanetIndex];
-    if (!originP || !originP.moon) {
-      throw new Error('Il pianeta selezionato non ha una Luna.');
-    }
-    const phalanxLv = Number(originP.moon.buildings?.sensorPhalanx || 0);
-    if (!universe.creativeMode && phalanxLv < 1) {
-      throw new Error('Costruisci prima la Falange di Sensori sulla Luna.');
-    }
-    if (Number(targetGalaxy) !== originP.coords.g) {
-      throw new Error('La Falange di Sensori opera solo nella stessa Galassia.');
-    }
-    const maxRange = universe.creativeMode ? 999 : phalanxLv * 2;
-    const dist = Math.abs(Number(targetSystem) - originP.coords.s);
-    if (dist > maxRange) {
-      throw new Error(`Fuori portata! Portata attuale Falange: ±${maxRange} sistemi.`);
-    }
-
-    if (!universe.creativeMode) {
-      if (originP.resources.deuterium < 5000) {
-        throw new Error('Servono 5.000 Deuterio per alimentare la scansione della Falange.');
-      }
-      originP.resources.deuterium -= 5000;
-    }
-
-    const sysData = getSystemData(universe, targetGalaxy, targetSystem);
-    const movements = (universe.incomingAttacks || []).filter(
-      (atk) => atk.targetCoords && atk.targetCoords.g === Number(targetGalaxy) && atk.targetCoords.s === Number(targetSystem)
-    );
-
-    return { system: sysData, movements };
+    const origin=universe.planets[moonPlanetIndex];
+    const scan=planPhalanxScan(universe,origin,targetGalaxy,targetSystem,universe.incomingAttacks || []);
+    if (scan.cost) origin.resources.deuterium-=scan.cost;
+    return scan;
   }
 
-  Object.assign(G, { getMoonCreationCost, makeMoon, createMoon, startBacinoSpaziale, getInvictusCount, getInvictusJumpCost, addInvictusDebris, startInvictusConstruction, isBacinoVuoto, getCrepuscoloState, makeCrepuscoloProject, beginCrepuscoloBattleRepair, startCrepuscoloConstruction, assignCrepuscoloWreck, findGalatticaAt, getGalatticaCount, findGalattica, startGalatticaConstruction, getGalatticaJumpCost, jumpGalattica, upgradeGalatticaStructure, buildGalatticaDefense, buildGalatticaShip, cancelBacinoConstruction, destroyBacinoAndFormMoon, useJumpGate, scanWithPhalanx });
+  Object.assign(G, { getMoonCreationCost, makeMoon, createMoon, startBacinoSpaziale, startRaiderConstruction, settleRaiderConstruction, isRaiderDockBusy, getInvictusCount, getInvictusJumpCost, addInvictusDebris, startInvictusConstruction, isBacinoVuoto, getCrepuscoloState, makeCrepuscoloProject, beginCrepuscoloBattleRepair, startCrepuscoloConstruction, assignCrepuscoloWreck, findGalatticaAt, getGalatticaCount, findGalattica, startGalatticaConstruction, getGalatticaJumpCost, jumpGalattica, upgradeGalatticaStructure, buildGalatticaDefense, buildGalatticaShip, cancelBacinoConstruction, destroyBacinoAndFormMoon, useJumpGate, getJumpGateCooldownSeconds, planJumpGate, applyJumpGatePlanet, planPhalanxScan, scanWithPhalanx });
 
 })();

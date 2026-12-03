@@ -9,6 +9,7 @@
   const MISSION_LABELS = {
     attack: { label: 'Attacco', badge: 'badge-red' },
     spy: { label: 'Spionaggio', badge: 'badge-blue' },
+    raid: { label: 'Razzia', badge: 'badge-red' },
     colonize: { label: 'Colonizzazione', badge: 'badge-green' },
     transport: { label: 'Trasporto', badge: 'badge-blue' },
     deploy: { label: 'Schieramento', badge: 'badge-green' },
@@ -39,7 +40,7 @@
     const galattiche = Array.isArray(uni.galattiche) ? uni.galattiche : [];
 
     let activeSieges = uni.activeSieges || [];
-    let incomingSieges = uni.incomingSieges || [];
+    let incomingSieges = (uni.incomingSieges || []).filter(siege=>window.UniversumOccupation.mayEngage(siege));
 
     if (st.isMultiplayerMode && window.fbDB && window.fbAuth?.currentUser) {
       const myUid = window.fbAuth.currentUser.uid;

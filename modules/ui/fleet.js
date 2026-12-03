@@ -3,6 +3,36 @@
   'use strict';
   const UI = window.UniversumUI;
 
+  let occupationPreview=null;
+  function previewIsCurrent(entry) {
+    const st=UI.state;
+    return occupationPreview===entry && st.isMultiplayerMode && st.currentUniverse===entry.universe &&
+      st.currentUniverse.id===entry.uniId && UI._ordinaryEntryGeneration===entry.generation &&
+      window.fbAuth?.currentUser?.uid===entry.uid &&
+      window.__UniversumMPModules?.isOnlineSessionCurrent?.(entry.universe)!==false;
+  }
+  function previewOccupationMode(universe) {
+    if (occupationPreview && previewIsCurrent(occupationPreview)) return occupationPreview;
+    const uid=window.fbAuth?.currentUser?.uid;
+    const online=window.__UniversumMPModules;
+    const load=online?.readOccupationV2LaunchMode;
+    if (!uid || !universe?.id || typeof load!=='function' || online?.isOnlineSessionCurrent?.(universe)===false) return null;
+    const entry={universe,uniId:universe.id,uid,generation:UI._ordinaryEntryGeneration,mode:'pending'};
+    occupationPreview=entry;
+    // Un'unica lettura per sessione e universo: nessun listener o timer. Il
+    // preventivo è informativo; la partenza rilegge comunque dal server.
+    entry.promise=Promise.resolve().then(()=>{
+      if (!previewIsCurrent(entry)) return null;
+      return load.call(online,entry.uniId);
+    }).then(v=>{
+      if (previewIsCurrent(entry)) entry.mode=v===true ? 'v2' : v===false ? 'legacy' : 'unknown';
+    },()=>{
+      if (previewIsCurrent(entry)) entry.mode='unknown';
+    });
+    return entry;
+  }
+
+
 
   // =========================================================
   // FLOTTA & MISSIONI (SPINTA 10-100%, ESPLORAZIONE, EMBARGO, OCCUPAZIONE)
@@ -19,11 +49,18 @@
     const planet = UI.getActivePlanet();
     const Hangars = window.UniversumHangars;
     const mothers = Hangars && Number(planet?.fleet?.mothership || 0) ? Hangars.normalizePlanet(planet) : [];
-    if (st.fleetHangarPlanetId !== planet.id) {
+    if (st.fleetHangarPlanetId !== planet.id || st.fleetHangarGeneration !== UI._ordinaryEntryGeneration) {
       st.fleetHangarPlanetId = planet.id;
+      st.fleetHangarGeneration = UI._ordinaryEntryGeneration;
       st.fleetHangarIds = [];
     }
-    const explicitCarriers = (st.fleetHangarIds || []).filter(id => mothers.some(h=>h.id===id));
+    const chosenIds = new Set(st.fleetHangarIds || []);
+    const explicitCarriers = mothers.filter(h => chosenIds.has(h.id)).map(h => h.id);
+    // Inspecting a carrier must never select it for departure.
+    const viewedId = st.fleetHangarContext && st.fleetHangarContext.generation === UI._ordinaryEntryGeneration &&
+      st.fleetHangarContext.planetId === planet.id ? st.fleetHangarContext.id : '';
+    const viewedMother = mothers.find(h => h.id === viewedId);
+    const hangarSelectionDisabled = h => st.fleetMission === 'incursion' && !h.fighters;
     const raidSelected = Math.max(0,Math.floor(Number(st.fleetSelection?.mothership || 0)));
     let raidManifest = [];
     let raidError = '';
@@ -43,7 +80,9 @@
     const maxExpHours = MCore ? MCore.getMaxExploreHours(uni) : 1;
     if (st.fleetExploreHours > maxExpHours) st.fleetExploreHours = maxExpHours;
 
-    const availableShips = Object.values(Data.SHIPS).filter((s) => s.id !== 'solarSatellite');
+    const raiding=st.fleetMission==='raid';
+    const availableShips = Object.values(Data.SHIPS).filter(s=>s.id!=='solarSatellite' &&
+      (raiding ? s.id==='raider' : s.id!=='raider'));
     const getShipAvail = (shipId) => shipId === 'invictus'
       ? Number(planet.bacinoSpaziale?.invictusActive || 0)
       : shipId === 'crepuscolo'
@@ -55,9 +94,14 @@
       const validQty = Math.min(getShipAvail(sid), Math.max(0, Math.floor(Number(quantity) || 0)));
       return sum + validQty * Number(Data.SHIPS[sid]?.cargo || 0);
     }, 0);
-    const flightStats = MCore
-      ? MCore.getAdjustedFlightStats(uni, st.fleetSelection, dist, st.fleetFuelPercent, st.fleetExploreHours, st.fleetMission)
-      : Galaxy.getFleetSpeedAndFuel(uni, st.fleetSelection, dist);
+    let flightStats, flightError='';
+    try {
+      const path=st.isMultiplayerMode ? 'online' : Siege?.launchEnhancedFleet ? 'enhanced' : 'direct';
+      const route = {origin:planet.coords,target:st.fleetTarget};
+      flightStats = MCore
+        ? MCore.getAdjustedFlightStats(uni, st.fleetSelection, dist, st.fleetFuelPercent, st.fleetExploreHours, st.fleetMission,path,route)
+        : Galaxy.getFleetSpeedAndFuel(uni, st.fleetSelection, dist,st.fleetFuelPercent,{planetaryMission:st.fleetMission,route});
+    } catch (e) {flightError=e.message; flightStats={durationSec:0,fuelCost:0};}
 
     // Il carburante occupa spazio in Galaxy.launchFleet: riservarlo anche
     // nel caricamento assistito evita di suggerire spedizioni non valide.
@@ -66,17 +110,60 @@
     // riservare entrambe le voci, esattamente come Galaxy.launchFleet.
     const invictusJumpFuel = invictusSelected > 0 && Number(planet.coords.g) === Number(st.fleetTarget.g)
       ? Galaxy.getInvictusJumpCost(planet.coords, st.fleetTarget, invictusSelected) : 0;
-    const ordinaryFuel = invictusSelected > 0
+    const siegeFuelQuote = !uni.creativeMode && (st.fleetMission === 'embargo' || st.fleetMission === 'occupy');
+    const ordinaryFuel = invictusSelected > 0 && !flightStats.ordinary && !siegeFuelQuote
       ? Galaxy.getFleetSpeedAndFuel(uni, st.fleetSelection, dist, st.fleetFuelPercent).fuelCost
       : flightStats.fuelCost;
-    const fuelReserved = Math.max(0, Math.ceil(Number(ordinaryFuel) || 0) + invictusJumpFuel);
+    const holdFuelCost=flightStats.holdFuelCost || 0;
+    const fuelReserved = Math.max(0, Math.ceil(Number(ordinaryFuel) || 0) + invictusJumpFuel + holdFuelCost);
     const cargoUsable = Math.max(0, Math.floor(cargoCapacity - fuelReserved));
+    const raidWait = raiding ? Math.max(0,Math.ceil(((uni.raidReadyAt || 0)-Date.now())/1000)) : 0;
+    const raidActive = raiding && (uni.fleetsInFlight || []).some(f=>(f.mission==='raid' || Boolean(f.raidTargetId)) && !f.resolved && ['outbound','returning'].includes(f.status));
+    st.raidLaunchBlocked=raiding && (Boolean(raidWait) || raidActive);
+    if (raiding) {
+      if (raidActive)
+        flightError='Una Razzia è in corso, anche durante il rientro.';
+      else if (raidWait) flightError='Ricarica imperiale della Razzia non ancora conclusa.';
+      else if (!(Number(st.fleetSelection?.raider)>0)) flightError='Seleziona almeno un Razziatore.';
+      else if (Number(planet.resources?.deuterium || 0)<fuelReserved) flightError='Deuterio insufficiente per il viaggio.';
+    }
+    if (flightStats.ordinary && (invictusSelected>0 || Number(st.fleetSelection.crepuscolo)>0)) {
+      try {
+        if (invictusSelected>0 && Number(planet.coords.g)!==Number(st.fleetTarget.g)) throw Error('Invictus: salto tra galassie vietato.');
+        Galaxy.validateOrdinaryFlight(flightStats,{metal:0,crystal:0,deuterium:0},0,0,Date.now(),holdFuelCost,invictusJumpFuel,[planet.coords,st.fleetTarget]);
+      } catch(e) { flightError=e.message; }
+    }
     const cargoLoaded = ['metal', 'crystal', 'deuterium'].reduce((n, key) =>
       n + Math.max(0, Math.floor(Number(st.fleetCargo[key]) || 0)), 0);
+    const specialistCargoInvalid = values => flightStats.specialistTravel && (
+      ['metal','crystal','deuterium'].reduce((n,k)=>n+Math.max(0,Math.floor(Number(values[k])||0)),0)>cargoUsable ||
+      ['metal','crystal','deuterium'].some(k=>Math.max(0,Math.floor(Number(values[k])||0))+
+        (k==='deuterium'?fuelReserved:0)>Number(planet.resources?.[k]||0)));
+    if ((flightStats.ordinary || siegeFuelQuote) && fuelReserved>cargoCapacity &&
+        !flightStats.emptySpecialist)
+      flightError='Capacità di carico insufficiente anche per il solo carburante.';
     const embargoHours = (st.fleetMission === 'embargo' && MCore)
       ? MCore.calculateEmbargoHours(st.fleetSelection, st.fleetCargo.deuterium)
       : 0;
 
+    const occupationQuote=st.isMultiplayerMode && st.fleetMission==='occupy' ? previewOccupationMode(uni) : null;
+    const occupationV2=()=>!st.isMultiplayerMode || Boolean(occupationQuote?.mode==='v2' && previewIsCurrent(occupationQuote));
+    const occupationHours = values => {
+      try {
+        const ships=Object.fromEntries(Object.entries(st.fleetSelection || {}).filter(([,n])=>Number(n)>0)
+          .map(([id,n])=>[id,Math.min(getShipAvail(id),Math.floor(Number(n)))]));
+        const O=window.UniversumOccupation;
+        return Math.min(O.MAX/O.HOUR, Math.max(0,Math.floor(Number(values.deuterium)||0))/O.fleetStats(ships).hourlyBurn).toFixed(2);
+      } catch (_) { return '0.00'; }
+    };
+    const occupationPreviewText = () => {
+      if (occupationV2()) {
+        return `<strong>Prelievo unico del 5% per giorno reale</strong>, proporzionale alla durata, sul saldo già contabilizzato al momento della liquidazione e nei limiti della stiva dei superstiti. La produzione non ancora contabilizzata non fa parte del bottino. ${st.isMultiplayerMode ? "Prima della contabilizzazione, una quota di deuterio calcolata in modo prudenziale resta riservata alla fusione." : "Il deuterio già consumato dalla fusione è già fuori dal saldo."} Il deuterio caricato mantiene l’orbita ed è distinto dal carburante di viaggio. Autonomia stimata prima della battaglia: <strong id="flt-occupation-hours" class="text-deuterium">${occupationHours(st.fleetCargo)} ore</strong>, massimo 168 ore reali.`;
+      }
+      if (occupationQuote?.mode==='legacy' && previewIsCurrent(occupationQuote)) return `<strong>Prelievo periodico del 5% per giorno maturato.</strong>`;
+      return occupationQuote?.mode==='pending' ? 'Verifica della modalità Occupazione in corso…' :
+        'Modalità Occupazione non ancora verificata. La partenza ricontrollerà la modalità sul server.';
+    };
     viewport.innerHTML = `
       <div style="display:flex; flex-direction:column; gap:14px;">
         <div class="glass-panel" style="padding:14px;">
@@ -96,9 +183,9 @@
               const avail = getShipAvail(s.id);
               const sel = Number(st.fleetSelection[s.id] || 0);
               return `
-                <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; background:rgba(0,0,0,0.35); padding:8px 10px; border-radius:8px;">
+                <div class="fleet-ship-row">
                   <div style="min-width:0; flex:1; display:flex; align-items:center; gap:10px;">
-                    ${artTag(s.id, 'unit-art-sm', s.name)}
+                    ${artTag(s.id, 'unit-art-sm fleet-ship-art', s.name)}
                     <div style="min-width:0;">
                       <strong>${escapeHTML(s.name)}</strong>
                       <div class="text-muted" style="font-size:0.85rem;">Disp: ${formatNum(avail)}</div>
@@ -118,16 +205,25 @@
           <h2 style="font-size:1.05rem; color:var(--res-crystal); margin-bottom:10px;">HANGAR NAVI MADRE</h2>
           <p class="text-muted" style="font-size:0.85rem;">Ogni Nave Madre dispone di 50 posti per Caccia Leggeri. Il caricamento è manuale: i caccia imbarcati non sono contati nella flotta libera.</p>
           <p class="text-muted" style="font-size:0.85rem; margin:8px 0;">Caccia liberi: ${formatNum(planet.fleet?.lightFighter || 0)}</p>
-          <div class="mother-hangar-list">
-          ${mothers.map((h,i)=>`<div class="mother-hangar-row">
-            <label class="mother-hangar-choice"><input type="checkbox" class="mother-hangar-select" data-id="${escapeHTML(h.id)}" ${explicitCarriers.includes(h.id)?'checked':''} ${st.fleetMission==='incursion' && !h.fighters ? 'disabled':''}> <strong>Nave Madre #${i+1}</strong></label>
-            <span class="text-muted">${h.fighters}/50 Caccia</span>
-            <input type="number" inputmode="numeric" class="form-control mother-hangar-amount" data-id="${escapeHTML(h.id)}" value="1" min="1" max="50" aria-label="Quantità caccia da spostare" style="width:75px;">
-            <button type="button" class="btn btn-blue btn-sm mother-hangar-load" data-id="${escapeHTML(h.id)}" ${h.fighters===50?'disabled':''}>CARICA</button>
-            <button type="button" class="btn btn-ghost btn-sm mother-hangar-unload" data-id="${escapeHTML(h.id)}" ${h.fighters===0?'disabled':''}>SCARICA</button>
-          </div>`).join('')}
+          <div class="mother-hangar-picker">
+            <label for="mother-hangar-picker">Nave Madre da gestire</label>
+            <select id="mother-hangar-picker" class="form-control" data-native-select>
+              <option value="" ${!viewedMother ? 'selected' : ''}>Scegli una Nave Madre</option>
+              ${mothers.map((h,i) => `<option value="${escapeHTML(h.id)}" ${h === viewedMother ? 'selected' : ''}>Nave Madre #${i+1} · ${h.fighters}/50${chosenIds.has(h.id) ? ' · in flotta' : ''}</option>`).join('')}
+            </select>
+            <p class="text-muted"><strong>${formatNum(explicitCarriers.length)}</strong> hangar selezionati individualmente per la partenza.</p>
+            ${viewedMother ? `<div class="mother-hangar-detail">
+              <p><strong>${viewedMother.fighters}/50</strong> Caccia Leggeri a bordo</p>
+              <label class="mother-hangar-choice"><input type="checkbox" class="mother-hangar-select" ${chosenIds.has(viewedMother.id) ? 'checked' : ''} ${hangarSelectionDisabled(viewedMother) ? 'disabled' : ''}> Includi questa Nave Madre nella flotta</label>
+              <div class="mother-hangar-actions">
+                <label for="mother-hangar-amount">Caccia da spostare</label>
+                <input type="number" inputmode="numeric" id="mother-hangar-amount" class="form-control" value="1" min="1" max="50">
+                <button type="button" class="btn btn-blue btn-sm mother-hangar-load" ${viewedMother.fighters===50?'disabled':''}>CARICA</button>
+                <button type="button" class="btn btn-ghost btn-sm mother-hangar-unload" ${viewedMother.fighters===0?'disabled':''}>SCARICA</button>
+              </div>
+            </div>` : ''}
           </div>
-          <small class="text-muted">Seleziona gli hangar da inviare; ogni gruppo conserva il proprio carico e la propria identità.</small>
+          <small class="text-muted">Per selezionare più Navi Madri, includile una alla volta nel menu. Ogni hangar conserva il proprio carico e la propria identità.</small>
         </div>` : ''}
 
         <div class="glass-panel" style="padding:14px;">
@@ -153,7 +249,7 @@
               <strong id="flt-fuel-pct-label" class="font-display text-deuterium">${st.fleetFuelPercent}%</strong>
             </div>
             <input type="range" id="flt-fuel-slider" min="10" max="100" step="10" value="${st.fleetFuelPercent}" style="width:100%; height:28px;">
-            <div class="text-muted" style="font-size:0.8rem;">Riduci la spinta per risparmiare fino all'80% di Deuterio (aumenta il tempo di volo).</div>
+            <div class="text-muted" style="font-size:0.8rem;">${flightStats.ordinary ? 'Riduci la spinta per risparmiare Deuterio (aumenta il tempo di volo).' : "Riduci la spinta per risparmiare fino all'80% di Deuterio (aumenta il tempo di volo)."}</div>
           </div>
 
           <div class="form-group">
@@ -162,6 +258,7 @@
               <option value="attack" ${st.fleetMission === 'attack' ? 'selected' : ''}>Attacca Bersaglio</option>
               <option value="incursion" ${st.fleetMission === 'incursion' ? 'selected' : ''}>Incursione Planetaria (Navi Madre e Caccia imbarcati)</option>
               <option value="spy" ${st.fleetMission === 'spy' ? 'selected' : ''}>Spionaggio</option>
+              <option value="raid" ${raiding ? 'selected' : ''}>Razzia (solo Razziatori)</option>
               <option value="embargo" ${st.fleetMission === 'embargo' ? 'selected' : ''}>Embargo Planetario (Blocca Rotte)</option>
               <option value="occupy" ${st.fleetMission === 'occupy' ? 'selected' : ''}>Occupazione Planetaria (Prelievo 5%/g + Riscatto)</option>
               <option value="colonize" ${st.fleetMission === 'colonize' ? 'selected' : ''}>Colonizza Pianeta Vuoto</option>
@@ -174,6 +271,7 @@
             </select>
           </div>
 
+          ${raiding ? `<p class="text-muted">Razzia: spazio massimo per il bottino: <strong>${formatNum(Math.max(0,cargoUsable-cargoLoaded))}</strong>, ridotto se si perdono unità. Ricarica imperiale: 3 ore reali dalla partenza.${raidWait ? ` Restano <strong class="live-timer" data-end="${Number(uni.raidReadyAt)}">${formatDuration(raidWait)}</strong>.` : ''}</p>` : ''}
           ${st.isMultiplayerMode && st.fleetMission === 'destroyGalattica' ? '<label>Galattica bersaglio <select id="gal-target" class="form-control"><option value="">Seleziona nome e proprietario</option></select></label><button type="button" id="gal-target-load" class="btn btn-blue">Cerca alle coordinate</button>' : ''}
           <div id="explore-options-box" class="${st.fleetMission === 'explore' ? '' : 'hidden'}" style="background:rgba(0,210,255,0.08); border:1px solid rgba(0,210,255,0.25); padding:10px; border-radius:8px; margin-bottom:12px;">
             <div class="form-group" style="margin-bottom:8px;">
@@ -193,12 +291,12 @@
 
           <div class="${st.fleetMission === 'embargo' ? '' : 'hidden'}" style="background:rgba(255,23,68,0.1); border:1px solid rgba(255,23,68,0.35); padding:10px; border-radius:8px; margin-bottom:12px; font-size:0.88rem;">
             <strong>Blocca completamente partenze e arrivi del pianeta bersaglio.</strong><br>
-            Carica <strong>Deuterio</strong> nelle stive per alimentare l'orbita • Autonomia stimata: <strong class="text-deuterium">${embargoHours} ore</strong>.
+            Carica <strong>Deuterio</strong> nelle stive per alimentare l'orbita • Autonomia stimata: <strong id="flt-embargo-hours" class="text-deuterium">${embargoHours} ore</strong>.
           </div>
 
           <div class="${st.fleetMission === 'occupy' ? '' : 'hidden'}" style="background:rgba(255,215,0,0.08); border:1px solid rgba(255,215,0,0.35); padding:10px; border-radius:8px; margin-bottom:12px;">
             <div style="font-size:0.88rem; margin-bottom:8px;">
-              <strong>Prelievo automatico del 5% al giorno</strong> finché c'è deuterio disponibile. Imposta il <strong>Riscatto</strong> che il nemico può pagare per liberare il pianeta:
+              <span id="flt-occupation-preview">${occupationPreviewText()}</span> Imposta il <strong>Riscatto</strong> che il nemico può pagare per liberare il pianeta:
             </div>
             <div class="form-grid-3">
               <div class="form-group" style="margin-bottom:0;">
@@ -244,7 +342,7 @@
           <div style="background:rgba(0,0,0,0.4); padding:12px; border-radius:8px; margin-bottom:14px; display:flex; justify-content:space-between; flex-wrap:wrap; gap:8px;">
             <span>Distanza: <strong>${formatNum(dist)}</strong></span>
             <span>Viaggio: <strong class="text-crystal">${formatDuration(flightStats.durationSec)}</strong></span>
-            <span>Carburante: <strong class="text-deuterium">${formatNum(fuelReserved)} D</strong>${invictusJumpFuel ? ` <small>(viaggio ${formatNum(ordinaryFuel)} + salto ${formatNum(invictusJumpFuel)})</small>` : ''}</span>
+            <span>Carburante: <strong class="text-deuterium">${formatNum(fuelReserved)} D</strong>${invictusJumpFuel ? ` <small>(viaggio ${formatNum(ordinaryFuel)} + salto ${formatNum(invictusJumpFuel)})</small>` : ''}${holdFuelCost ? ` <small>(viaggio ${formatNum(ordinaryFuel)} + permanenza ${formatNum(holdFuelCost)})</small>` : ''}</span>
           </div>
 
           ${st.fleetMission==='incursion' ? `<div class="glass-panel" style="padding:10px; margin-bottom:10px;">
@@ -255,22 +353,32 @@
             <div>Bottino teorico massimo: <strong>${formatNum(raidManifest.reduce((n,h)=>n+h.fighters,0)*1000)}</strong> risorse, soggetto a stiva e protezione nemica.</div>
             ${raidError?`<div class="text-danger">Requisiti mancanti: ${escapeHTML(raidError)}</div>`:''}
           </div>` : ''}
-          <button type="button" id="btn-launch-fleet" class="btn btn-green" style="width:100%;" ${usedSlots >= maxSlots || (st.fleetMission==='incursion' && raidError) ? 'disabled' : ''}>
+          ${flightError ? `<div class="text-danger">${escapeHTML(flightError)}</div>` : ''}
+          <button type="button" id="btn-launch-fleet" class="btn btn-green" style="width:100%;" ${flightError || specialistCargoInvalid(st.fleetCargo) || usedSlots >= maxSlots || (st.fleetMission==='incursion' && raidError) ? 'disabled' : ''}>
             ${svgIcon('rocket')} ${usedSlots >= maxSlots ? `SLOT FLOTTA PIENI (${usedSlots}/${maxSlots})` : 'INVIA FLOTTA IN MISSIONE'}
           </button>
         </div>
       </div>
     `;
 
-    viewport.querySelectorAll('.mother-hangar-select').forEach(box => box.addEventListener('change', () => {
-      st.fleetHangarIds = [...viewport.querySelectorAll('.mother-hangar-select:checked')].map(n=>n.dataset.id);
+    viewport.querySelector('#mother-hangar-picker')?.addEventListener('change', event => {
+      st.fleetHangarContext = { generation:UI._ordinaryEntryGeneration, planetId:planet.id, id:event.target.value };
+      UI.renderCurrentView();
+      viewport.querySelector('#mother-hangar-picker')?.focus({ preventScroll:true });
+    });
+    viewport.querySelector('.mother-hangar-select')?.addEventListener('change', event => {
+      if (!viewedMother || hangarSelectionDisabled(viewedMother)) return;
+      if (event.target.checked) chosenIds.add(viewedMother.id);
+      else chosenIds.delete(viewedMother.id);
+      st.fleetHangarIds = mothers.filter(h => chosenIds.has(h.id)).map(h => h.id);
       st.fleetSelection.mothership = st.fleetHangarIds.length;
       UI.renderCurrentView();
-    }));
+      viewport.querySelector('.mother-hangar-select')?.focus({ preventScroll:true });
+    });
     const operateHangar=async (button,direction)=>{
-      if (UI.blockPendingMutation(uni)) return;
-      const id=button.dataset.id;
-      const amountBox=[...viewport.querySelectorAll('.mother-hangar-amount')].find(el=>el.dataset.id===id);
+      if (!viewedMother || UI.blockPendingMutation(uni)) return;
+      const id=viewedMother.id;
+      const amountBox=viewport.querySelector('#mother-hangar-amount');
       const amount=Number(amountBox?.value);
       if (!Number.isSafeInteger(amount) || amount<1 || amount>50) return UI.toast('Inserisci da 1 a 50 Caccia Leggeri.', 'error');
       button.disabled=true;
@@ -290,6 +398,12 @@
     viewport.querySelectorAll('.mother-hangar-load').forEach(b=>b.addEventListener('click',()=>operateHangar(b,1)));
     viewport.querySelectorAll('.mother-hangar-unload').forEach(b=>b.addEventListener('click',()=>operateHangar(b,-1)));
 
+    const occupationPreviewEl=occupationQuote?.mode==='pending' && viewport.querySelector('#flt-occupation-preview');
+    if (occupationPreviewEl) occupationQuote.promise.then(()=>{
+      if (UI.state!==st || st.currentView!=='fleet' || st.fleetMission!=='occupy' || !previewIsCurrent(occupationQuote) ||
+          viewport.querySelector('#flt-occupation-preview')!==occupationPreviewEl) return;
+      occupationPreviewEl.innerHTML=occupationPreviewText();
+    });
     const cargoFields = { metal: 'flt-cargo-m', crystal: 'flt-cargo-c', deuterium: 'flt-cargo-d' };
     const cargoKeys = Object.keys(cargoFields);
     const cargoInt = (value) => Math.max(0, Math.floor(Number(value) || 0));
@@ -309,6 +423,18 @@
     const cargoUpdateDisplay = () => {
       const current = cargoRead();
       for (const key of cargoKeys) st.fleetCargo[key] = current[key];
+      if (st.fleetMission === 'embargo' && MCore) {
+        const hours = document.getElementById('flt-embargo-hours');
+        if (hours) hours.textContent = `${MCore.calculateEmbargoHours(st.fleetSelection, current.deuterium)} ore`;
+      }
+      if (st.fleetMission==='occupy' && occupationV2()) {
+        const hours=document.getElementById('flt-occupation-hours');
+        if (hours) hours.textContent=`${occupationHours(current)} ore`;
+      }
+      if (flightStats.specialistTravel) {
+        const button = document.getElementById('btn-launch-fleet');
+        if (button) button.disabled=Boolean(flightError || usedSlots>=maxSlots || specialistCargoInvalid(current));
+      }
       const load = Object.values(current).reduce((a,b) => a + b, 0);
       const percent = cargoUsable ? Math.round(load / cargoUsable * 100) : 0;
       const fill = document.getElementById('flt-cargo-meter-fill');
@@ -363,7 +489,9 @@
 
     viewport.querySelectorAll('.fleet-ship-input').forEach((inp) => {
       inp.addEventListener('change', () => {
-        st.fleetSelection[inp.dataset.sid] = Math.max(0, Math.floor(Number(inp.value) || 0));
+        const amount = Math.max(0, Math.floor(Number(inp.value) || 0));
+        if (inp.dataset.sid === 'mothership' && amount !== Number(st.fleetSelection.mothership || 0)) st.fleetHangarIds = [];
+        st.fleetSelection[inp.dataset.sid] = amount;
         UI.renderCurrentView();
       });
     });
@@ -372,18 +500,22 @@
       btn.addEventListener('click', () => {
         const sid = btn.dataset.sid;
         const avail = getShipAvail(sid);
-        st.fleetSelection[sid] = Math.min(avail, (st.fleetSelection[sid] || 0) + 10);
+        const amount = Math.min(avail, (st.fleetSelection[sid] || 0) + 10);
+        if (sid === 'mothership' && amount !== Number(st.fleetSelection.mothership || 0)) st.fleetHangarIds = [];
+        st.fleetSelection[sid] = amount;
         UI.renderCurrentView();
       });
     });
 
     document.getElementById('btn-fleet-all')?.addEventListener('click', () => {
+      st.fleetHangarIds = [];
       for (const s of availableShips) st.fleetSelection[s.id] = getShipAvail(s.id);
       UI.renderCurrentView();
     });
 
     document.getElementById('btn-fleet-zero')?.addEventListener('click', () => {
       st.fleetSelection = {};
+      st.fleetHangarIds = [];
       UI.renderCurrentView();
     });
 
@@ -398,6 +530,11 @@
 
     document.getElementById('flt-mission-select')?.addEventListener('change', (e) => {
       syncTarget();
+      if (e.target.value==='raid' || raiding) {
+        st.fleetSelection={};
+        st.fleetHangarIds=[];
+        st.fleetCargo={metal:0,crystal:0,deuterium:0};
+      }
       if (e.target.value === 'explore') st.fleetTarget.p = 16;
       UI.renderCurrentView();
     });
@@ -427,9 +564,13 @@
           targetGalatticaId: viewport.querySelector('#gal-target')?.value,
           blackHole: st.fleetBlackHole,
           fuelPercent: st.fleetFuelPercent,
+          ...(flightStats.ordinary ? {expectedFlightStats:{durationSec:flightStats.durationSec,
+            fuelCost:flightStats.fuelCost,capacity:flightStats.capacity,
+            holdDurationSec:flightStats.holdDurationSec || 0,holdFuelCost,
+            ...((invictusSelected>0 || Number(st.fleetSelection.crepuscolo)>0) ? {jumpFuel:invictusJumpFuel} : {})}} : {}),
           exploreHours: st.fleetExploreHours,
           ransom: st.fleetRansom,
-          carrierIds: st.fleetHangarIds?.length===Math.floor(Number(st.fleetSelection.mothership)||0) ? st.fleetHangarIds.slice() : null
+          carrierIds: explicitCarriers.length && explicitCarriers.length===Math.floor(Number(st.fleetSelection.mothership)||0) ? explicitCarriers.slice() : null
         };
 
         if (st.isMultiplayerMode && window.UniversumMP?.launchOnlineFleet) {
@@ -475,6 +616,7 @@
         UI.toast(`Flotta inviata verso [${missionObj.targetCoords.g}:${missionObj.targetCoords.s}:${missionObj.targetCoords.p}]!`, 'success');
         UI.switchView('movements');
       } catch (err) {
+        if (err.code==='flight-quote-changed') UI.renderCurrentView();
         UI.playSound('error');
         UI.toast(err.message, 'error');
       }

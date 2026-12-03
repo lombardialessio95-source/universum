@@ -70,6 +70,7 @@
   function advanceQueuesAtTimestamp(universe, nowTs, summary = null) {
     const Data = getData();
     const services = window.UniversumServices;
+    const hangars = window.UniversumHangars;
     for (const p of universe.planets || []) services?.settlePlanet(universe,p,nowTs);
     let queueCompleted = false;
 
@@ -81,6 +82,8 @@
       while (queue.length > 0) {
         const item = queue[0];
         if (!(nowTs >= item.nextUnitEndTime)) break;
+        const motherBirth = planet && item.id === 'mothership' && hangars?.isBirthLot(item);
+        if (motherBirth && hangars.isUnconfirmedBirth(planet,item)) break;
         const step = item.unitDurationSec * 1000;
         const remaining = item.remaining;
         const owned = stock[item.id];
@@ -97,6 +100,7 @@
           Number.isSafeInteger(item.nextUnitEndTime + remaining * step);
         if (canAggregate) {
           const count = Math.min(remaining, 1 + Math.floor((nowTs - item.nextUnitEndTime) / step));
+          if (motherBirth) hangars.appendBornMothers(planet,item,count);
           stock[item.id] = (owned || 0) + count;
           item.remaining -= count;
           if (summary) summary.completedUnits[name] = (previousSummary || 0) + count;
@@ -109,6 +113,7 @@
         } else {
           // Compatibilita' rigorosa con queue legacy/non-intere: unita' per unita'.
           if (specialist) services.settle(universe, planet, item.id, item.nextUnitEndTime);
+          if (motherBirth) hangars.appendBornMothers(planet,item,1);
           stock[item.id] = (stock[item.id] || 0) + 1;
           if (specialist) {
             services.completed(universe, item.id, 1, item);
@@ -173,24 +178,14 @@
   // =========================================================
   function processOfflineProgress(universe, now = Date.now()) {
     const services = window.UniversumServices;
-    const pendingSupreme = universe.planets?.some(p=>p.bacinoSpaziale?.supremaConstruction);
     const fleetEvents = services && !Number.isSafeInteger(universe.serviceRevision) &&
       universe.fleetsInFlight?.some(f=>services.ids.some(id=>(f.fleet || f.ships)?.[id]));
-    if (!(pendingSupreme || fleetEvents || services?.hasServices(universe)) || !universe.lastSeen || universe.lastSeen >= now || (universe.creativeMode && !pendingSupreme)) {
-      const summary = processOfflineInterval(universe,now);
-      window.UniversumSupremaSieges?.advanceOffline(universe, now);
-      return summary;
-    }
+    if (!(fleetEvents || services?.hasServices(universe)) || !universe.lastSeen || universe.lastSeen >= now || universe.creativeMode)
+      return processOfflineInterval(universe,now);
     const start = universe.lastSeen;
     const report = processOfflineInterval(universe,start,true);
     while (universe.lastSeen < now) {
       let boundary = services?.nextBoundary(universe,universe.lastSeen,now) ?? now;
-      if (pendingSupreme) for (const p of universe.planets) {
-        const order = p.bacinoSpaziale?.supremaConstruction;
-        if (order?.status === 'building' && order.nextPaymentAt > universe.lastSeen && order.nextPaymentAt < boundary) {
-          boundary = order.nextPaymentAt;
-        }
-      }
       if (fleetEvents) for (const f of universe.fleetsInFlight) {
         if (!services.ids.some(id=>(f.fleet || f.ships)?.[id])) continue;
         const at = f.status==='returning' ? f.returnTime : f.arrivalTime;
@@ -204,7 +199,6 @@
       for (const [key,count] of Object.entries(part.completedUnits)) report.completedUnits[key] = (report.completedUnits[key] || 0) + count;
     }
     report.offlineSeconds = Math.floor((now-start)/1000);
-    window.UniversumSupremaSieges?.advanceOffline(universe, now);
     return report;
   }
 
@@ -228,7 +222,7 @@
         p.resources.crystal = CREATIVE_RESOURCE_CAP;
         p.resources.deuterium = CREATIVE_RESOURCE_CAP;
       }
-      settleSupremes(universe, now, report);
+      settleRaiders(universe, now, report);
       universe.lastSeen = now;
       return report;
     }
@@ -237,7 +231,7 @@
       for (const planet of universe.planets || []) settleBacinoDue(planet, now, report);
       advanceQueuesAtTimestamp(universe, now, report);
       checkCrepuscoloLimbo(universe, now);
-      settleSupremes(universe, now, report);
+      settleRaiders(universe, now, report);
       universe.lastSeen = now;
       return report;
     }
@@ -265,25 +259,19 @@
     transformCompletedGalattiche(universe, report);
     advanceQueuesAtTimestamp(universe, now, report);
     checkCrepuscoloLimbo(universe, now);
-    settleSupremes(universe, now, report);
+    settleRaiders(universe, now, report);
     universe.lastSeen = now;
     return report;
   }
 
 
-  function settleSupremes(universe, now, report = null) {
-    if (!window.UniversumSuprema || Number.isSafeInteger(universe.serviceRevision)) return false;
-    let changed = false;
-    for (const planet of universe.planets || []) {
-      if (!planet.bacinoSpaziale?.supremaConstruction) continue;
-      if (window.UniversumSuprema.settle(universe, planet, now)) {
-        changed = true;
-        if (report && !planet.bacinoSpaziale.supremaConstruction) {
-          report.completedUnits['Nave Madre Suprema'] = (report.completedUnits['Nave Madre Suprema'] || 0) + 1;
-        }
-      }
-    }
-    return changed;
+  function settleRaiders(universe, now, report = null) {
+    const settle = window.__UniversumGalaxyModules?.settleRaiderConstruction;
+    if (!settle) return false;
+    let count = 0;
+    for (const p of universe.planets || []) count += settle(p,now);
+    if (count && report) report.completedUnits.Razziatori = (report.completedUnits.Razziatori || 0) + count;
+    return count > 0;
   }
 
 
@@ -298,7 +286,7 @@
         planet.resources.crystal = CREATIVE_RESOURCE_CAP;
         planet.resources.deuterium = CREATIVE_RESOURCE_CAP;
       }
-      return settleSupremes(universe, now);
+      return settleRaiders(universe, now);
     }
 
     for (const planet of universe.planets || []) {
@@ -310,8 +298,7 @@
 
     const queueCompleted = advanceQueuesAtTimestamp(universe, now, null);
     checkCrepuscoloLimbo(universe, now);
-    window.UniversumSupremaSieges?.advanceOffline(universe,now);
-    return settleSupremes(universe, now) || queueCompleted;
+    return settleRaiders(universe, now) || queueCompleted;
   }
   Object.assign(G, { addResourcesWithCap, advancePlanetResources, advanceQueuesAtTimestamp, processOfflineProgress, tick });
 

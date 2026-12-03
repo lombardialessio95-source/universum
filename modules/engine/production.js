@@ -12,12 +12,12 @@
   // PRODUZIONE RISORSE, FUSIONE ALIMENTATA E DEPOSITI
   // =========================================================
   function getMineEfficiency(produced, needed) {
-    return needed <= 0 ? 1 : Math.min(1, Math.max(0.03, produced / needed));
+    return needed <= 0 ? 1 : Math.min(1, Math.max(0, produced / needed));
   }
 
   // Trova il MASSIMO regime autosostenibile a serbatoio vuoto. Il sintetizzatore
   // dipende dall'energia della fusione, quindi la soluzione si cerca sui tratti
-  // lineari della curva (minimo 3%, proporzionale, massimo 100%), senza iterare
+  // lineari della curva (minimo 0%, proporzionale, massimo 100%), senza iterare
   // nel tick e senza rimbalzare tra accensione/spegnimento.
   function getFuelSupportedFusionFraction(energyOther, fusionFull, energyNeed, deutGross, upkeep, storedDeut) {
     if (fusionFull <= 0 || upkeep <= 0) return fusionFull > 0 ? 1 : 0;
@@ -28,10 +28,9 @@
     if (feasible(1)) return 1;
     const cuts = [0, 1];
     if (energyNeed > 0) {
-      for (const threshold of [0.03, 1]) {
-        const f = (threshold * energyNeed - energyOther) / fusionFull;
-        if (f > 0 && f < 1) cuts.push(f);
-      }
+      // Energia non negativa: l'unico cambio di pendenza interno è al 100%.
+      const f = (energyNeed - energyOther) / fusionFull;
+      if (f > 0 && f < 1) cuts.push(f);
     }
     cuts.sort((a, b) => a - b);
     for (let i = cuts.length - 2; i >= 0; i--) {
@@ -75,6 +74,10 @@
     return { fraction, fusionEnergy, energyProduced, efficiency, fuelPerHour };
   }
 
+  function nominalPlanetFusionFuelPerHour(level, effectiveSpeed) {
+    return level > 0 ? Math.ceil(10 * level * Math.pow(1.1, level) * effectiveSpeed) : 0;
+  }
+
   function getPlanetProduction(planet, universe) {
     normalizePlanet(planet);
     const Data = getData();
@@ -98,7 +101,7 @@
     const solarEnergy = Data.getBuildingEnergyDelta('solarPlant', b.solarPlant || 0, maxTemp);
     const fusionFull = Data.getBuildingEnergyDelta('fusionReactor', fusionLv, maxTemp, energyLv);
     const satCount = Number(planet.fleet?.solarSatellite || 0);
-    const satEnergy = satCount * Math.max(10, Math.floor((maxTemp + 140) / 6));
+    const satEnergy = satCount * Math.max(0, Math.floor((maxTemp + 140) / 6));
     const energyOther = solarEnergy + satEnergy;
     const metalEnergyNeed = Math.abs(Data.getBuildingEnergyDelta('metalMine', b.metalMine || 0, maxTemp));
     const crystalEnergyNeed = Math.abs(Data.getBuildingEnergyDelta('crystalMine', b.crystalMine || 0, maxTemp));
@@ -110,7 +113,7 @@
     const deutGross = Data.getBaseHourlyProduction('deuteriumSynth', b.deuteriumSynth || 0, maxTemp) *
       (1 + plasmaLv * 0.0033) * effectiveSpeed;
     // Formula nominale del consumo INVARIATA; la disponibilita' modifica solo la frazione attiva.
-    const nominalUpkeep = fusionLv > 0 ? Math.ceil(10 * fusionLv * Math.pow(1.1, fusionLv) * effectiveSpeed) : 0;
+    const nominalUpkeep = nominalPlanetFusionFuelPerHour(fusionLv, effectiveSpeed);
     const fusion = getFusionStats(energyOther, fusionFull, energyConsumed, deutGross, nominalUpkeep,
       Math.max(0, Number(planet.resources?.deuterium) || 0));
     const { energyProduced, efficiency } = fusion;
@@ -141,6 +144,6 @@
     };
   }
 
-  Object.assign(G, { getPlanetProduction, getMineEfficiency, getFusionStats });
+  Object.assign(G, { nominalPlanetFusionFuelPerHour, getPlanetProduction, getMineEfficiency, getFusionStats });
 
 })();

@@ -76,7 +76,7 @@ for (const id of Object.keys(D.BUILDINGS)) goldenCosts['b:'+id] = Array.from({le
 for (const id of Object.keys(D.MOON_BUILDINGS)) goldenCosts['moon:'+id] = Array.from({length:35}, (_,i) => D.getBuildingCost(id,i+1,true));
 for (const id of Object.keys(D.RESEARCHES)) goldenCosts['r:'+id] = Array.from({length:35}, (_,i) => D.getResearchCost(id,i+1));
 for (const id of Object.keys(D.SHIPS)) {
-  if (!['hephaestusForge','prometheusOracle'].includes(id)) goldenCosts['s:'+id] = D.SHIPS[id].cost;
+  if (!['hephaestusForge','prometheusOracle','raider'].includes(id)) goldenCosts['s:'+id] = D.SHIPS[id].cost;
 }
 for (const id of Object.keys(D.DEFENSES)) goldenCosts['d:'+id] = D.DEFENSES[id].cost;
 check(Object.keys(goldenCosts).length,71,'Numero cataloghi costi confronto baseline');
@@ -132,7 +132,8 @@ const burnedOut=compare1hour({metal:9999,crystal:9999,deuterium:3},{fusionReacto
 check(burnedOut.online.deuterium,0,'consumo deuterio non scende sotto zero');
 
 // Ripresa offline e sessioni multiplayer preesistenti mantengono il livello del deposito.
-const offlinePlanet=planet({metal:9900,crystal:30000,deuterium:123456},{metalStorage:0,crystalStorage:2,deuteriumTank:3,metalMine:20});
+// F-ECON: energia effettiva per provare saturazione e non il vecchio minimo 3%.
+const offlinePlanet=planet({metal:9900,crystal:30000,deuterium:123456},{metalStorage:0,crystalStorage:2,deuteriumTank:3,metalMine:20,solarPlant:50});
 const oldSave=universe(offlinePlanet); oldSave.lastSeen=FIXED_NOW-3600000;
 E.processOfflineProgress(oldSave);
 check(oldSave.planets[0].buildings.deuteriumTank,3,'salvataggio: livello cisterna conservato');

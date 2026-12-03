@@ -35,6 +35,7 @@
   }
   function clearLiveFleetDocs(uniId, uid) {
     _liveFleetDocs.delete(_fleetCacheKey(uniId, uid));
+    G.clearOccupationReturnChecks?.(uniId,uid);
   }
 
 
@@ -337,6 +338,25 @@
         terminalRevision:record.expectedRevision===null ? null : record.expectedRevision+1,status:'committed'};
     throw pendingDepartureError(record);
   }
+  function acknowledgedCompetingDeparture(record,evidence) {
+    const other=evidence?.receipt;
+    // La sola assenza della flotta non prova un mancato commit. Qui il
+    // checkpoint server ha anche verificato l'assenza del relativo esito
+    // immutabile e che un'altra operazione confermata ha consumato la stessa
+    // revisione, nella stessa incarnazione. Il commit tardivo è impossibile.
+    return Boolean(record.protocol===2 && record.armed===true && validRevision(record.expectedRevision) &&
+      Number.isSafeInteger(record.profileJoinedAt) && evidence?.uid===record.accountUid &&
+      evidence.universeId===record.universeId && evidence.operationId===record.operationId &&
+      evidence.joinedAt===record.profileJoinedAt && incarnation(evidence.profileCreatedAt)===record.profileIncarnation &&
+      evidence.fleet===null && evidence.operationReceipt===null &&
+      other?.acknowledged===true && terminalStatuses.has(other.status) &&
+      typeof other.operationId==='string' && other.operationId.length>0 && !other.operationId.includes('/') &&
+      other.operationId!==record.operationId && other.expectedRevision===record.expectedRevision &&
+      other.terminalRevision===record.expectedRevision+1 &&
+      Number.isSafeInteger(evidence.revision) && evidence.revision>=other.terminalRevision &&
+      other.profileJoinedAt===record.profileJoinedAt && incarnation(other.profileCreatedAt)===record.profileIncarnation);
+  }
+
   async function cancelUncertainDeparture(request,passcode,stillCurrent) {
     const {record}=request;
     if (record.protocol!==2 || record.armed!==true || !validRevision(record.expectedRevision) || record.profileJoinedAt==null)
@@ -389,7 +409,8 @@
       if (!stillCurrent()) throw pendingDepartureError(record);
       const fresh=await G.joinOnlineUniverse(u.id,passcode,{serverOnly:true,operationId:record.operationId});
       const evidence=G.ordinaryRecoveryEvidence(fresh);
-      const receipt=verifyTerminalEvidence(record,evidence);
+      const competing=acknowledgedCompetingDeparture(record,evidence);
+      const receipt=competing ? null : verifyTerminalEvidence(record,evidence);
       if (!stillCurrent()) throw pendingDepartureError(record);
       assertDepartureRecord(request);
       if (active) retiredDepartureStates.add(active);
@@ -399,12 +420,46 @@
       install.call(ui,fresh);
       if (getAuth().currentUser?.uid!==uid || ui.state.currentUniverse!==fresh || !ui.state.isMultiplayerMode)
         throw pendingDepartureError(record);
+      if (competing) {
+        clearOrdinaryDeparture(request);
+        return {status:'cancelled',operationId:record.operationId};
+      }
       settleOrdinaryDeparture(request,receipt);
       if (evidence.receipt?.operationId!==record.operationId && evidence.receipt?.acknowledged===false)
         adoptOrdinaryReceipt(fresh,uid,{ordinaryDispatchReceipt:evidence.receipt,joinedAt:evidence.joinedAt,at05ProfileCreatedAt:evidence.profileCreatedAt},false);
       return {status:receipt.status,operationId:record.operationId};
     } finally { ordinaryRecoveries.delete(key); notifyOrdinaryDepartureChanged(ui?.state?.currentUniverse); }
   }
+  async function occupationLaunchMode(uniRef) {
+    // Solo una nuova partenza Occupazione consulta il gate. Non usare il
+    // valore dalla UI, dalla cache o da un'operazione AT05 già in corso.
+    const gate=await uniRef.collection('occupationConfig').doc('v2').get({source:'server'});
+    if (gate.metadata?.fromCache!==false || gate.metadata.hasPendingWrites!==false)
+      throw Error('Modalità Occupazione non verificata dal server. Riprova.');
+    return gate.exists && gate.data().enabled===true;
+  }
+
+  function readOccupationV2LaunchMode(uniId) {
+    return occupationLaunchMode(getDB().collection('online_universes').doc(uniId));
+  }
+
+  function occupationLaunchTarget(snapshot,uid,originKey,targetKey,ships,reserve,expectedArrival) {
+    if (snapshot.metadata?.fromCache!==false || snapshot.metadata.hasPendingWrites!==false)
+      throw Error('Bersaglio Occupazione non verificato dal server.');
+    const planet=snapshot.data(), owner=planet?.ownerUid ?? null;
+    if (!snapshot.exists || typeof planet?.id!=='string' || !planet.id || originKey===targetKey ||
+        owner===uid || (owner===null ? planet.isNpc!==true : planet.isNpc===true))
+      throw Error('Scegli un pianeta nemico identificato per l’Occupazione V2.');
+    const marker=planet.occupation;
+    const expiredAtArrival=marker?.version===2 && Number.isSafeInteger(marker.endAt)
+      && Number.isSafeInteger(expectedArrival) && expectedArrival-marker.endAt>=window.UniversumOccupation.DAY;
+    if ((marker && !expiredAtArrival) || (planet.embargo && planet.embargo.attackerUid!==uid))
+      throw Error('Bersaglio non disponibile per l’Occupazione V2: assedio incompatibile o riposo in corso.');
+    if (window.UniversumOccupation.fleetStats(ships).hourlyBurn>10000000000 || reserve>2500000000000)
+      throw Error('Composizione o riserva oltre il limite numerico dell’Occupazione V2.');
+    return planet.id;
+  }
+
   async function launchOnlineFleet(universeObj, originPlanetIndex, targetCoords, mission, shipsSelected, cargo = {}, options = {}) {
     const uid=getAuth().currentUser?.uid;
     if (!uid || !universeObj?.id) throw Error('Utente non autenticato.');
@@ -421,6 +476,11 @@
     try { return await launchOnlineFleetImpl(universeObj,originPlanetIndex,targetCoords,mission,shipsSelected,cargo,options,admission); }
     finally { if (likelyOrdinary) {ordinaryAdmissions.delete(key);notifyOrdinaryDepartureChanged(universeObj);} }
   }
+  function validRaidTarget(target,uid) {
+    return Boolean(typeof target?.id==='string' && target.id && target.ownerUid!==uid &&
+      (target.ownerUid || target.isNpc===true) && !target.embargo && !target.occupation);
+  }
+
   async function launchOnlineFleetImpl(universeObj, originPlanetIndex, targetCoords, mission, shipsSelected, cargo, options,admission) {
     const auth = getAuth();
     const db = getDB();
@@ -436,6 +496,13 @@
 
     const targeted = mission === 'destroyGalattica';
     const normalizedMission = targeted ? 'destroyMoon' : mission === 'explore' ? 'expedition' : mission;
+    const isRaid=normalizedMission==='raid';
+    if (isRaid || Object.hasOwn(shipsSelected || {},'raider')) {
+      const raid=window.UniversumRaiders;
+      if (!raid) throw Error('Razzia non disponibile.');
+      raid.validateComposition(normalizedMission,shipsSelected);
+      if (isRaid && !raid.canLaunch(universeObj,Date.now())) throw Error('Una Razzia è in corso o in ricarica.');
+    }
 
     const originKey = coordsToKey(planet.coords);
     const uniRef = db.collection('online_universes').doc(universeObj.id);
@@ -450,10 +517,10 @@
     const freshOriginSnap = await uniRef.collection('planets').doc(originKey).get();
     if (freshOriginSnap.exists) {
       const freshOrigin = freshOriginSnap.data();
-      if (freshOrigin.embargo && freshOrigin.embargo.attackerUid !== user.uid) {
+      if (freshOrigin.embargo && (isRaid || freshOrigin.embargo.attackerUid !== user.uid)) {
         throw new Error(`Impossibile lanciare flotte: pianeta sotto embargo da ${freshOrigin.embargo.attackerName}!`);
       }
-      if (freshOrigin.occupation && freshOrigin.occupation.occupierUid !== user.uid) {
+      if (freshOrigin.occupation && (isRaid || freshOrigin.occupation.occupierUid !== user.uid)) {
         throw new Error(`Impossibile lanciare flotte: pianeta occupato da ${freshOrigin.occupation.occupierName}!`);
       }
     }
@@ -492,39 +559,60 @@
     }
 
     const speedPct = Math.min(100, Math.max(10, Number(options.fuelPercent || options.speedPct) || 100));
-    const expeditionHours = Math.min(MCore?.getMaxExploreHours(universeObj) || 1,
+    let expeditionHours = Math.min(MCore?.getMaxExploreHours(universeObj) || 1,
       Math.max(1, Math.floor(Number(options.exploreHours || options.expeditionHours) || 1)));
     const dist = window.UniversumGalaxy.calculateDistance(planet.coords, targetCoords);
-    const flightStats = window.UniversumGalaxy.getFleetSpeedAndFuel(universeObj, cleanShips, dist, speedPct);
+    const flightStats = window.UniversumGalaxy.getFleetSpeedAndFuel(universeObj, cleanShips, dist, speedPct,{planetaryMission:mission,
+      route:{origin:planet.coords,target:targetCoords}});
 
     const dockDispatch=Boolean(cleanShips.invictus || cleanShips.crepuscolo);
+    let jumpFuel=0;
     if (cleanShips.invictus) {
       if (+planet.coords.g!==+targetCoords.g) throw Error('Invictus: salto tra galassie vietato.');
-      flightStats.fuelCost+=window.UniversumGalaxy.getInvictusJumpCost(planet.coords,targetCoords,cleanShips.invictus);
+      jumpFuel=window.UniversumGalaxy.getInvictusJumpCost(planet.coords,targetCoords,cleanShips.invictus);
     }
+    const exploration = flightStats.ordinary && normalizedMission==='expedition'
+      ? MCore.getOrdinaryExplorationStats(universeObj,flightStats,options.exploreHours ?? options.expeditionHours)
+      : null;
+    if (exploration) expeditionHours=exploration.exploreHours;
+    const holdFuel=exploration?.holdFuelCost || 0;
+    const totalFuel=flightStats.fuelCost+jumpFuel+holdFuel;
     const cargoM = Math.max(0, Math.floor(Number(cargo.metal) || 0));
     const cargoC = Math.max(0, Math.floor(Number(cargo.crystal) || 0));
     const cargoD = Math.max(0, Math.floor(Number(cargo.deuterium) || 0));
     const blackHoleExtra = (normalizedMission === 'expedition' && options.blackHole) ? 50000 : 0;
+    const ordinaryHold=exploration?.holdDurationSec || 0;
+    if (options.expectedFlightStats) window.UniversumGalaxy.validateExpectedFlightQuote(flightStats,ordinaryHold,holdFuel,options.expectedFlightStats,jumpFuel);
+    if (flightStats.ordinary) window.UniversumGalaxy.validateOrdinaryFlight(flightStats,
+      {metal:cargoM,crystal:cargoC,deuterium:cargoD},blackHoleExtra,ordinaryHold,Date.now(),holdFuel,jumpFuel,dockDispatch ? [planet.coords,targetCoords] : null);
 
-    if (planet.resources.metal < cargoM || planet.resources.crystal < cargoC || planet.resources.deuterium < cargoD + flightStats.fuelCost + blackHoleExtra) {
+    if (planet.resources.metal < cargoM || planet.resources.crystal < cargoC || planet.resources.deuterium < cargoD + totalFuel + blackHoleExtra) {
       throw new Error('Risorse o Deuterio per il carburante insufficienti.');
     }
 
     const specialist = window.UniversumServices?.transfer(universeObj,normalizedMission,targetCoords,cleanShips);
-    if (specialist) {
+    if (specialist && !flightStats.specialistTravel) {
       const capacity = Object.entries(cleanShips).reduce((n,[id,q])=>n + q*(window.UniversumData.SHIPS[id]?.cargo || 0),0);
-      if (cargoM+cargoC+cargoD > Math.max(0,capacity-flightStats.fuelCost)) throw Error('Capacità della stiva superata.');
-    } else if (!dockDispatch && !carrierHangars.length) {
+      if (cargoM+cargoC+cargoD > Math.max(0,capacity-totalFuel)) throw Error('Capacità della stiva superata.');
+    } else if (!flightStats.ordinary && !dockDispatch && !carrierHangars.length) {
       // R10: ordinary planetary departures must reserve travel fuel in the
       // same cargo capacity as the offline engine. The black-hole fee is
       // a separate resource debit, not transported cargo.
       const capacity = Object.entries(cleanShips).reduce((n,[id,q])=>n + q*(window.UniversumData.SHIPS[id]?.cargo || 0),0);
-      if (cargoM+cargoC+cargoD+flightStats.fuelCost > capacity) throw Error('Capacità di carico delle navi insufficiente per risorse + carburante.');
+      if (cargoM+cargoC+cargoD+totalFuel > capacity) throw Error('Capacità di carico delle navi insufficiente per risorse + carburante.');
     }
     const targetKey = coordsToKey(targetCoords);
     if (specialist && originKey === targetKey) throw Error('Scegli una colonia di destinazione diversa.');
-    const targetSnap = await uniRef.collection('planets').doc(targetKey).get();
+    const occupationV2=normalizedMission==='occupy' && await occupationLaunchMode(uniRef);
+    const targetRef=uniRef.collection('planets').doc(targetKey);
+    const targetSnap=(occupationV2 || isRaid) ? await targetRef.get({source:'server'}) : await targetRef.get();
+    if (isRaid && !validRaidTarget(targetSnap.data(),user.uid))
+      throw Error('Razzia consentita solo contro un pianeta nemico non protetto.');
+    if (isRaid && options.blackHole) throw Error('Razzia incompatibile con il Buco Nero.');
+    const occupationTargetId=occupationV2 ? occupationLaunchTarget(
+      targetSnap,user.uid,originKey,targetKey,cleanShips,cargoD,Date.now()+flightStats.durationSec*1000) : null;
+    if (specialist && (!targetSnap.exists || targetSnap.data().ownerUid!==user.uid || targetSnap.data().isNpc))
+      throw Error('Le specialiste possono viaggiare soltanto tra colonie proprie.');
     if (normalizedMission === 'incursion' && (!targetSnap.exists ||
         (!targetSnap.data().ownerUid && !targetSnap.data().isNpc) || targetSnap.data().ownerUid === user.uid)) {
       throw new Error('Incursione consentita solo su un pianeta nemico valido.');
@@ -534,13 +622,13 @@
     }
 
     const defenderUid = targeted ? selected.data().ownerUid : targetSnap.exists ? (targetSnap.data().ownerUid || null) : null;
-    if (dockDispatch || carrierHangars.length) {
+    if ((dockDispatch || carrierHangars.length) && !(flightStats.ordinary && dockDispatch)) {
       const cap=Object.entries(cleanShips).reduce((s,[id,n])=>s+n*(window.UniversumData.SHIPS[id]?.cargo || 0),0);
-      if (cargoM+cargoC+cargoD+flightStats.fuelCost > cap) throw Error('Stiva Nave Madre insufficiente per carico e carburante.');
+      if (cargoM+cargoC+cargoD+totalFuel > cap) throw Error('Stiva Nave Madre insufficiente per carico e carburante.');
     }
 
     const now = Date.now();
-    const holdDurationSec = normalizedMission === 'expedition'
+    const holdDurationSec = flightStats.ordinary ? ordinaryHold : normalizedMission === 'expedition'
       ? MCore.getExplorationHoldDurationSec(universeObj, expeditionHours)
       : 0;
     const timeline = normalizedMission === 'expedition'
@@ -548,6 +636,7 @@
       : null;
     const arrivalTime = timeline ? timeline.arrivalTime : now + flightStats.durationSec * 1000;
     const returnTime = timeline ? timeline.returnTime : arrivalTime + flightStats.durationSec * 1000;
+    if (flightStats.ordinary && !Number.isSafeInteger(returnTime)) throw Error('Preventivo di viaggio non rappresentabile.');
 
     const ransom = options.ransom ? {
       metal: Math.max(0, Math.floor(Number(options.ransom.metal) || 0)),
@@ -571,6 +660,9 @@
         espionageTech: universeObj.researches?.espionageTech || 0
       },
       defenderUid,
+      ...(normalizedMission==='spy' ? {spyTargetId:targetSnap.data()?.id || null} : {}),
+      ...(isRaid ? {raidTargetId:targetSnap.data().id,raidFuelReserve:totalFuel} : {}),
+      ...(occupationV2 ? {occupationRulesVersion:2,occupationTargetId} : {}),
       ...(targeted ? {targetGalatticaId:selected.id} : {}),
       ...(dockDispatch ? {originPlanetId:planet.id,birthBacinoAt:planet.bacinoSpaziale.startedAt ?? null} : {}),
       originCoords: Object.assign({}, planet.coords),
@@ -585,6 +677,8 @@
       carrierHangars,
       cargo: { metal: cargoM, crystal: cargoC, deuterium: cargoD },
       blackHole: Boolean(options.blackHole),
+      ...(normalizedMission==='expedition' ? {rewardRulesVersion:window.__UniversumGalaxyModules?.explorationRewardVersion || 2,expeditionOriginPlanetId:planet.id,
+        ...(cleanShips.crepuscolo ? {expeditionCrepuscoloAt:planet.bacinoSpaziale.crepuscolo.startedAt ?? null} : {})} : {}),
       status: 'outbound',
       departureTime: now,
       arrivalTime,
@@ -604,7 +698,7 @@
     if (ordinaryRecoveryEpoch(universeObj,user.uid)!==epoch) throw pendingDepartureError(null);
     assertOrdinaryMutationAllowed(universeObj,user.uid,admission);
     const dispatch={ref,doc:fleetDoc,ordinary,carrierHangars,specialist:Boolean(specialist),
-      debit:{metal:cargoM,crystal:cargoC,deuterium:cargoD+flightStats.fuelCost+blackHoleExtra}};
+      debit:{metal:cargoM,crystal:cargoC,deuterium:cargoD+totalFuel+blackHoleExtra}};
     const request=ordinary ? reserveOrdinaryDeparture(universeObj,user.uid,dispatch) : null;
     if (request) dispatch.outcome={};
     try {
@@ -627,6 +721,8 @@
       try {
         const savedSnap = await ref.get();
         const serverDepartureMs = _tsToMs(savedSnap.exists ? savedSnap.data()?.departureAt : null);
+        if (isRaid && serverDepartureMs>0 && isCurrent())
+          universeObj.raidReadyAt=Math.ceil(serverDepartureMs)+window.UniversumRaiders.cooldownMs;
         if (serverDepartureMs > 0 && isCurrent() && ordinaryRecoveryEpoch(universeObj,user.uid)===epoch) {
           const durationMs = arrivalTime - now;
           const returnDurationMs = returnTime - arrivalTime;
@@ -741,12 +837,18 @@
     if (!user || !universeObj?.id) return () => {};
 
     const uniId = universeObj.id;
+    let rendered = false;
     const unsubscribe = db.collection('online_universes').doc(uniId).collection('fleets')
       .where('attackerUid', '==', user.uid)
       .where('status', 'in', ['outbound', 'returning', 'embargo', 'occupy'])
-      .onSnapshot((snap) => {
+      .onSnapshot({ includeMetadataChanges: true }, (snap) => {
         if (getAuth().currentUser?.uid!==user.uid || G.isOnlineSessionCurrent?.(universeObj)===false) return;
         _updateLiveFleetDocs(uniId, user.uid, 'own', snap.docs);
+        G.recordPointFleetSnapshot?.(universeObj,snap);
+        // Il primo snapshot server può differire dalla cache solo nei
+        // metadati. Completa il roster senza un nuovo listener o render.
+        if (rendered && snap.docChanges().length===0) return;
+        rendered = true;
         const list = snap.docs
           .map((d) => normalizeOnlineFleet(d.data(), d.id))
           .filter((f) => !f.resolved);
@@ -759,13 +861,17 @@
   }
 
 
+  const radarMissions = new Set(['attack','spy','raid','destroyMoon','blockade','embargo','occupy']);
+  function isVisibleRadarFlight(f, uid) {
+    return f.defenderUid===uid && f.attackerUid!==uid && f.status==='outbound' &&
+      radarMissions.has(f.mission);
+  }
+
   function listenIncomingFleets(universeObj, callback) {
     const auth = getAuth();
     const db = getDB();
     const user = auth.currentUser;
     if (!user || !universeObj?.id) return () => {};
-
-    const hostileMissions = new Set(['attack', 'spy', 'destroyMoon', 'blockade', 'embargo', 'occupy']);
 
     const uniId = universeObj.id;
     const unsubscribe = db.collection('online_universes').doc(uniId).collection('fleets')
@@ -776,7 +882,7 @@
         _updateLiveFleetDocs(uniId, user.uid, 'incoming', snap.docs);
         const list = snap.docs
           .map((d) => Object.assign({ id: d.id }, d.data()))
-          .filter((f) => f.status === 'outbound' && f.attackerUid !== user.uid && hostileMissions.has(f.mission));
+          .filter(f=>isVisibleRadarFlight(f,user.uid));
         callback(list);
       }, (err) => {
         clearLiveFleetDocs(uniId, user.uid);
@@ -803,7 +909,7 @@
 
 
   async function forceCleanupOnlineFleet(uniRef, fleet, fleetRef, reason) {
-    if (fleet.targetGalatticaId || fleet.originGalatticaKey || fleet.birthBacinoAt!==undefined || fleet.carrierHangars?.length) return false;
+    if (fleet.targetGalatticaId || fleet.originGalatticaKey || fleet.birthBacinoAt!==undefined || fleet.carrierHangars?.length || fleet.occupationTermsV2) return false;
     const db = getDB();
     const now = Date.now();
     const creditRef = await _resolveCreditRef(uniRef, fleet.attackerUid, fleet.originCoords);
@@ -815,13 +921,15 @@
         const freshSnap = await tx.get(fleetRef);
         if (!freshSnap.exists || freshSnap.data().resolved || freshSnap.data().status === 'completed') return;
         const fresh = freshSnap.data();
+        if (fresh.occupationTermsV2) return;
         const homeSnap = await tx.get(creditRef);
         if (!homeSnap.exists || homeSnap.data().ownerUid !== fresh.attackerUid) {
           throw Error('Colonia di rientro non disponibile.');
         }
-        const previous = window.UniversumServices?.ids.some(id=>fresh.ships?.[id])
+        const previous = fresh.ships?.mothership || window.UniversumServices?.ids.some(id=>fresh.ships?.[id])
           ? homeSnap.data().inbox?.serviceEvents : undefined;
-        _inboxCredit(tx, creditRef, {resources:fresh.cargo || {},fleet:fresh.ships || {}},previous);
+        _inboxCredit(tx, creditRef, {resources:fresh.cargo || {},fleet:fresh.ships || {}},previous,
+          fresh.ships?.mothership ? {kind:'stock',id:fleetRef.id} : null);
         tx.update(fleetRef, {
           status: 'completed', phase: 'COMPLETATA', resolved: true,
           completedAt: now, repaired: true, repairReason: String(reason || 'orphan')
@@ -855,56 +963,68 @@
       const uniSnap = await uniRef.get().catch(() => null);
       realSpeed = uniSnap && uniSnap.exists ? (uniSnap.data().speed || 10) : 10;
     }
+    function dueBurn(fleet) {
+      if (fleet.status !== 'embargo' || fleet.resolved) return null;
+      const elapsedSec = Math.max(0, (now - Number(fleet.lastSiegeTickAt || now)) / 1000);
+      if (elapsedSec < 1) return null;
+      let hourlyBurn = 0;
+      for (const [sid, qty] of Object.entries(fleet.ships || {})) {
+        hourlyBurn += Data.getShipFuelConsumption(sid) * Number(qty || 0);
+      }
+      const remaining = Math.max(0, Number(fleet.siegeDeuterium || 0) - (Math.max(40, hourlyBurn) / 3600) * elapsedSec);
+      // Mantiene la frequenza e il consumo approvati; nessuna lettura se non maturato.
+      return remaining > 0 && elapsedSec < 30 ? null : remaining;
+    }
     for (const fDoc of fleetDocs) {
-      const fleet = normalizeOnlineFleet(fDoc.data(), fDoc.id);
-      if (fleet.status !== 'embargo' || fleet.resolved) continue;
+      const cached = normalizeOnlineFleet(fDoc.data(), fDoc.id);
+      if (dueBurn(cached) === null) continue;
       try {
-        const elapsedSec = Math.max(0, (now - Number(fleet.lastSiegeTickAt || now)) / 1000);
-        if (elapsedSec < 1) continue;
-        let hourlyBurn = 0;
-        for (const [sid, qty] of Object.entries(fleet.ships || {})) {
-          hourlyBurn += Data.getShipFuelConsumption(sid) * Number(qty || 0);
-        }
-        hourlyBurn = Math.max(40, hourlyBurn);
-        let remaining = Math.max(0, Number(fleet.siegeDeuterium || 0) - (hourlyBurn / 3600) * elapsedSec);
-        // Il tempo avanza matematicamente anche senza scrivere ogni 3 secondi.
-        // Quando il carburante termina la transizione avviene al prossimo tick.
-        if (remaining > 0 && elapsedSec < 30) continue;
-        const targetRef = uniRef.collection('planets').doc(fleet.targetKey);
-        if (remaining > 0) {
-          await fDoc.ref.update({ siegeDeuterium: remaining, lastSiegeTickAt: now });
-          await targetRef.update({ 'embargo.deuterium': remaining }).catch((e) => _mpNotifyError('tick deuterio embargo', e));
-        } else {
-          // P1 FIX: usa la velocità reale dell'universo (era hardcoded 10)
+        const ended = await getDB().runTransaction(async (tx) => {
+          const fresh = await tx.get(fDoc.ref);
+          if (!fresh.exists) return null;
+          const fleet = normalizeOnlineFleet(fresh.data(), fDoc.id);
+          const remaining = dueBurn(fleet);
+          if (remaining === null) return null;
+          const targetRef = uniRef.collection('planets').doc(fleet.targetKey);
+          const target = await tx.get(targetRef);
+          const marker = target.exists ? target.data().embargo : null;
+          // Non ripristinare un embargo già rimosso né alterarne uno successivo.
+          const matching = marker && marker.attackerUid === fleet.attackerUid &&
+            (marker.fleetId ? marker.fleetId === fDoc.id :
+              marker.startedAt != null && marker.startedAt === fleet.siegeStartedAt);
+          if (remaining > 0) {
+            tx.update(fDoc.ref, {siegeDeuterium:remaining,lastSiegeTickAt:now});
+            if (matching) tx.update(targetRef, {'embargo.deuterium':remaining});
+            return null;
+          }
           const durationSec = window.UniversumGalaxy?.getFleetSpeedAndFuel
             ? Math.max(5, window.UniversumGalaxy.getFleetSpeedAndFuel({ speed: realSpeed, researches: {} }, fleet.ships, window.UniversumGalaxy.calculateDistance(fleet.targetCoords, fleet.originCoords)).durationSec || 60)
             : 60;
-          await targetRef.update({ embargo: null }).catch((e) => _mpNotifyError('fine embargo', e));
-          await fDoc.ref.update({
-            status: 'returning', phase: 'IN RITORNO', siegeDeuterium: 0, lastSiegeTickAt: now,
-            arrivalTime: now + durationSec * 1000, returnTime: now + durationSec * 1000
+          tx.update(fDoc.ref, {
+            status:'returning', phase:'IN RITORNO', siegeDeuterium:0,lastSiegeTickAt:now,
+            arrivalTime:now+durationSec*1000,returnTime:now+durationSec*1000
           });
-          if (fleet.attackerUid) {
-            await uniRef.collection('messages').add({
-              recipientUid: fleet.attackerUid,
-              title: `Embargo terminato [${fleet.targetKey}]`,
-              body: 'Deuterio nella stiva esaurito: la flotta embargo sta rientrando automaticamente alla base.',
-              timestamp: now
-            }).catch(() => {});
-          }
-          if (fleet.defenderUid) {
-            await uniRef.collection('messages').add({
-              recipientUid: fleet.defenderUid,
-              title: `Embargo terminato [${fleet.targetKey}]`,
-              body: 'Il Deuterio della flotta embargo si e esaurito: le rotte del pianeta sono di nuovo libere.',
-              timestamp: now
-            }).catch(() => {});
-          }
+          if (matching) tx.update(targetRef, {embargo:null});
+          return {fleet,cleared:Boolean(matching)};
+        });
+        if (!ended) continue;
+        const finished=ended.fleet;
+        if (finished.attackerUid) {
+          await uniRef.collection('messages').add({
+            recipientUid:finished.attackerUid,title:`Embargo terminato [${finished.targetKey}]`,
+            body:'Deuterio nella stiva esaurito: la flotta embargo sta rientrando automaticamente alla base.',timestamp:now
+          }).catch(() => {});
+        }
+        if (ended.cleared && finished.defenderUid) {
+          await uniRef.collection('messages').add({
+            recipientUid:finished.defenderUid,title:`Embargo terminato [${finished.targetKey}]`,
+            body:'Il Deuterio della flotta embargo si e esaurito: le rotte del pianeta sono di nuovo libere.',timestamp:now
+          }).catch(() => {});
         }
       } catch (e) { /* il prossimo tick riprova; mai bloccare le altre missioni */ }
     }
   }
 
-  Object.assign(G, { launchOnlineFleet, ordinaryDepartureStatus, ordinaryDepartureBusy, ordinaryDepartureInitialBusy, beginOrdinaryMutation, ordinaryMutationGuard, ordinaryCheckpointBlocked, ordinaryRecoveryEpoch, assertOrdinaryMutationAllowed, prepareOrdinaryDispatch, bindOrdinaryReceipt, ordinaryReceiptAcknowledgement, acknowledgeSettledDeparture, adoptOrdinaryReceipt, verifyOrdinaryDeparture, recallOnlineFleet, _mpNotifyError, listenOwnFleets, listenIncomingFleets, getLiveFleetDocs, clearLiveFleetDocs, _cleanupReasonText, forceCleanupOnlineFleet, processEmbargoFleets });
+  Object.assign(G, { launchOnlineFleet, validRaidTarget, readOccupationV2LaunchMode, ordinaryDepartureStatus, ordinaryDepartureBusy, ordinaryDepartureInitialBusy, beginOrdinaryMutation, ordinaryMutationGuard, ordinaryCheckpointBlocked, ordinaryRecoveryEpoch, assertOrdinaryMutationAllowed, prepareOrdinaryDispatch, bindOrdinaryReceipt, ordinaryReceiptAcknowledgement, acknowledgeSettledDeparture, adoptOrdinaryReceipt, verifyOrdinaryDeparture, recallOnlineFleet, _mpNotifyError, listenOwnFleets, listenIncomingFleets, isVisibleRadarFlight, getLiveFleetDocs, clearLiveFleetDocs, _cleanupReasonText, forceCleanupOnlineFleet, processEmbargoFleets });
 
 })();

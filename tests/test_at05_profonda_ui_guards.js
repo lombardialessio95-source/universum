@@ -68,9 +68,8 @@ async function main() {
     let click;
     const element={dataset,addEventListener:(_,fn)=>{click=fn;}};
     const scope={
-      querySelectorAll:s=>s===selector ? [element] : s==='.mother-hangar-amount'
-        ? [{dataset:{id:'hangar-a'},value:'3'}] : [],
-      querySelector:()=>null
+      querySelectorAll:s=>s===selector ? [element] : [],
+      querySelector:s=>s==='#mother-hangar-amount' ? {value:'3'} : null
     };
     await UI[render](scope);
     assert.equal(typeof click,'function');
@@ -92,6 +91,7 @@ async function main() {
 
   planet.fleet.mothership=1;
   planet.mothershipHangars=[{id:'hangar-a',fighters:0}];
+  UI.state.fleetHangarContext={generation:UI._ordinaryEntryGeneration,planetId:planet.id,id:'hangar-a'};
   let hangarChanges=0;
   win.UniversumMP.changeOnlineMothershipHangar=async()=>{hangarChanges++;};
   await guardedClick('renderFleet','.mother-hangar-load',{id:'hangar-a'},()=>hangarChanges);

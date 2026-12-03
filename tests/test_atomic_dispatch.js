@@ -63,12 +63,15 @@ async function runTests(fleetSource,syncSource,universesSource,galatticheSource)
       UniversumMissionsCore:{getMaxFleetSlots:()=>100,getMaxExploreHours:()=>4,getExplorationHoldDurationSec:(u,h)=>h*3600,buildExplorationTimeline:(now,d,h)=>({departureTime:now,zoneArrivalTime:now+d*1000,explorationEndTime:now+(d+h)*1000,arrivalTime:now+(d+h)*1000,returnTime:now+(2*d+h)*1000,travelDurationMs:d*1000,explorationHoldMs:h*1000,returnTravelDurationMs:d*1000})},
       UniversumServices:{ids,forge:ids[0],oracle:ids[1],transfer:(u,m,t,ships)=>ids.some(id=>ships[id]),settlePlanet:()=>{mode.settles++}},
       UniversumHangars:{select:p=>cp(p.mothershipHangars),take:(p,hs)=>{p.mothershipHangars=p.mothershipHangars.filter(h=>!hs.some(x=>x.id===h.id))},normalizePlanet:()=>{},validateMission:()=>{},verifyManifest:x=>x}};
+    W.UniversumHangars.mergeInboxManifest=require('./helpers/game').win.UniversumHangars.mergeInboxManifest;
     if (realCatalog) {
-      W.__UniversumCatalog={}; W.__UniversumGalaxyModules={};
-      for (const file of ['modules/data/ships.js','modules/data/megastructures.js','data.js','modules/galaxy/fleet-dispatch.js','modules/galaxy/megastructures.js'])
+      W.__UniversumCatalog={}; W.__UniversumGalaxyModules={}; W.__UniversumEngineModules={};
+      for (const file of ['modules/data/ships.js','modules/data/megastructures.js','data.js','modules/engine/timings.js','modules/galaxy/fleet-dispatch.js','modules/galaxy/megastructures.js'])
         new Function('window',fs.readFileSync(path.join(__dirname,'..',file),'utf8'))(W);
-      for (const id of ['calculateDistance','getFleetSpeedAndFuel','getInvictusJumpCost'])
+      W.UniversumEngine={...W.__UniversumEngineModules,normalizeResearchState:()=>{}};
+      for (const id of ['calculateDistance','getFleetSpeedAndFuel','getInvictusJumpCost','usesOrdinaryTravel','usesSpecialistTravel','validateOrdinaryFlight','validateExpectedFlightQuote'])
         W.UniversumGalaxy[id]=W.__UniversumGalaxyModules[id];
+      new Function('window',fs.readFileSync(path.join(__dirname,'..','missions-core.js'),'utf8'))(W);
     }
     const firebase={firestore:{FieldValue:{serverTimestamp:()=>null,delete:()=>null}}};
     new Function("window","firebase",syncSource)(W,firebase);
@@ -84,21 +87,208 @@ async function runTests(fleetSource,syncSource,universesSource,galatticheSource)
   }
   async function rejected(f,label){let error;try{await f()}catch(e){error=e}ok(error,label+" expected rejection");return error}
   async function test(name,fn){try{await fn();results.push({name,pass:true})}catch(e){results.push({name,pass:false,error:String(e)})}}
+  // The disabled-by-default Occupation pilot uses the genuine AT05 launch path.
+  function occupationPilot({enabled=true}={}) {
+    const f=fixture();
+    const shared=require('./helpers/game').win;
+
+    f.W.UniversumOccupation=shared.UniversumOccupation;
+    const target=f.planets+enemy, gate=f.root+'/occupationConfig/v2';
+    f.store.set(target,{id:'world-3',ownerUid:'enemy',fleet:{},defenses:{}});
+    if (enabled!==null) f.store.set(gate,{enabled});
+    return {...f,target,gate};
+  }
+  for(const enabled of [null,false,true]) await test(`I19 pilot gate ${enabled}: keeps AT05 debit, only enabled gets mode and identity`,async()=>{
+    const f=occupationPilot({enabled}), visited=[];
+    f.mode.beforeGet=key=>visited.push(key);
+    const flight=await f.launch(enemy,'occupy');
+    const remote=f.store.get(f.fleets+flight.id);
+    eq(remote.occupationRulesVersion,enabled===true?2:undefined,'computed mode');
+    eq(remote.occupationTargetId,enabled===true?'world-3':undefined,'frozen target identity');
+    eq(remote.cargo,{metal:100,crystal:50,deuterium:20},'orbital reserve remains separate');
+    eq(f.state().remote.resources,{metal:900,crystal:950,deuterium:99940},'travel plus cargo debit');
+    eq(f.mode.commits,1,'one AT05 commit');
+    eq(visited.filter(x=>x===f.gate).length,1,'gate read once');
+  });
+  for(const [name,version,elapsed,accepted] of [
+    ['active',2,-3600000,false],['cooldown',2,86300000,false],
+    ['legacy',1,86430000,false],['eligible rollover',2,86430000,true]
+  ]) await test(`I20 new launch with ${name} marker keeps existing debit boundary`,async()=>{
+    const f=occupationPilot(), planet=f.store.get(f.target);
+    planet.occupation={version,endAt:Date.now()-elapsed,fleetId:'previous',epoch:'previous'};
+    const before=f.state();
+    if (accepted) {
+      const flight=await f.launch(enemy,'occupy');
+      eq(flight.occupationTargetId,'world-3','old marker does not alter target binding');
+      eq(flight.occupationRulesVersion,2,'still ordinary AT05 dispatch with V2 mode');
+      eq(f.mode.commits,1,'one commit');
+      eq(f.store.get(f.target).occupation,planet.occupation,'departure never moves the marker');
+    } else {
+      const e=await rejected(()=>f.launch(enemy,'occupy'),'unsafe rollover');
+      ok(/Bersaglio non disponibile/.test(e.message),'useful message');
+      eq(f.state(),before,'no mutations');
+      eq(f.mode.commits,0,'no writes');
+      eq(f.storageMap.size,0,'no local receipt');
+    }
+  });
+  await test('I19 attack never reads gate or trusts caller opt-in',async()=>{
+    const f=occupationPilot(),hits=[];
+    f.mode.beforeGet=key=>hits.push(key);
+    const flight=await f.launch(enemy,'attack',undefined,undefined,{occupationRulesVersion:2,occupationTargetId:'ignored'});
+    eq(hits.includes(f.gate),false,'no lookup');
+    eq(flight.occupationRulesVersion,undefined,'no opt-in');
+    eq(f.mode.commits,1,'unchanged dispatch');
+  });
+  for (const unsafe of ['cached-gate','offline-gate','cached-target']) {
+    await test(`I19 ${unsafe}: reject before beginning debit or writing the local receipt`,async()=>{
+      const f=occupationPilot(),before=f.state();
+      if (unsafe==='cached-gate') f.mode.cache=f.gate;
+      if (unsafe==='offline-gate') f.mode.readFail=true;
+      if (unsafe==='cached-target') f.mode.cache=f.target;
+      const e=await rejected(()=>f.launch(enemy,'occupy'),'unsafe admission');
+      ok(/Occupazione|server unavailable/.test(e.message),'useful message');
+      eq(f.state(),before,'state intact');
+      eq(f.mode.commits,0,'no writes');
+      eq(f.storageMap.size,0,'no receipt');
+    });
+  }
+  await test('I23 V2: a defended planet launches atomically without changing the target',async()=>{
+    const f=occupationPilot();
+    f.store.get(f.target).fleet={lightFighter:12,mothership:1};
+    f.store.get(f.target).defenses={gaussCannon:3};
+    const initial=cp(f.store.get(f.target));
+    const flight=await f.launch(enemy,'occupy');
+    const remote=f.store.get(f.fleets+flight.id);
+    eq(remote.occupationTargetId,'world-3','stable target identity');
+    eq(remote.occupationRulesVersion,2,'gate respected');
+    eq(f.mode.commits,1,'once through AT05');
+    eq(f.store.get(f.target),initial,'no combat delta at departure');
+  });
+  await test('I19 recovery of existing legacy pending occupation does not read pilot gate or debit again',async()=>{
+    const f=occupationPilot({enabled:false});
+    f.mode.fail='lostAck';
+    await rejected(()=>f.launch(enemy,'occupy'),'lost acknowledgement');
+    const before=f.state(),hits=[];
+    f.mode.beforeGet=key=>hits.push(key);
+    f.store.set(f.gate,{enabled:true});
+    await rejected(()=>f.launch(enemy,'occupy'),'still pending');
+    eq(hits.includes(f.gate),false,'still no gate read');
+    eq(f.state(),before,'no duplicate or reclassification');
+    eq(f.mode.commits,1,'only original commit');
+  });
+
   // R10: real catalog and travel formulas; only storage/transaction and service adapters are mocked.
   const r10=(f,cargo,ships={lightFighter:3},opts={},target={g:1,s:1,p:3},mission='attack')=>f.G.launchOnlineFleet(f.u,0,target,mission,ships,cargo,opts);
-  const r10Fuel=(f,ships,target,pct=100)=>f.W.UniversumGalaxy.getFleetSpeedAndFuel(f.u,ships,f.W.UniversumGalaxy.calculateDistance(f.p.coords,target),pct).fuelCost;
+  const r10Fuel=(f,ships,target,pct=100)=>f.W.UniversumGalaxy.getFleetSpeedAndFuel(f.u,ships,f.W.UniversumGalaxy.calculateDistance(f.p.coords,target),pct,{planetaryMission:'attack'}).fuelCost;
   async function r10Reject(f,fn){const before=f.state(),storage=[...f.storageMap];const e=await rejected(fn,'R10');ok(/Capacità di carico|Capacità della stiva|Stiva Nave Madre/.test(e.message),'capacity rejection: '+e.message);eq(f.state(),before,'no local or remote mutation');eq([...f.storageMap],storage,'no reservation');eq([f.mode.attempts,f.mode.commits,f.mode.writes.length],[0,0,0],'no transaction');}
-  await test('R10 real catalog exact boundary: 150 capacity - 2 fuel = 148',async()=>{const f=fixture({realCatalog:true});eq(r10Fuel(f,{lightFighter:3},{g:1,s:1,p:3}),2,'original fuel');const d=await r10(f,{metal:148});eq(d.cargo.metal,148,'exact load');eq(f.state().remote.resources.deuterium,99998,'fuel debited');eq(f.mode.commits,1,'one commit');});
-  await test('R10 real catalog boundary + 1 rejected before reservation',async()=>{const f=fixture({realCatalog:true});await r10Reject(f,()=>r10(f,{metal:149}));});
-  await test('R10 mixed metal/crystal/deuterium exact',async()=>{const f=fixture({realCatalog:true});await r10(f,{metal:70,crystal:70,deuterium:8});eq(f.state().remote.resources,{metal:930,crystal:930,deuterium:99990},'actual debits');});
-  await test('R10 mixed total + 1 rejected',async()=>{const f=fixture({realCatalog:true});await r10Reject(f,()=>r10(f,{metal:70,crystal:70,deuterium:9}));});
-  await test('R10 low speed allows one more cargo when formula permits',async()=>{const f=fixture({realCatalog:true});eq(r10Fuel(f,{lightFighter:3},{g:1,s:1,p:3},10),1,'minimum fuel');await r10(f,{metal:149},{lightFighter:3},{fuelPercent:10});eq(f.state().remote.resources.deuterium,99999,'minimum debit');});
+  await test('R10 real catalog exact boundary: 150 capacity - 8 fuel = 142',async()=>{const f=fixture({realCatalog:true});eq(r10Fuel(f,{lightFighter:3},{g:1,s:1,p:3}),8,'approved fuel');const d=await r10(f,{metal:142});eq(d.cargo.metal,142,'exact load');eq(f.state().remote.resources.deuterium,99992,'fuel debited');eq(f.mode.commits,1,'one commit');});
+  await test('R10 real catalog boundary + 1 rejected before reservation',async()=>{const f=fixture({realCatalog:true});await r10Reject(f,()=>r10(f,{metal:143}));});
+  await test('R10 mixed metal/crystal/deuterium exact',async()=>{const f=fixture({realCatalog:true});await r10(f,{metal:70,crystal:70,deuterium:2});eq(f.state().remote.resources,{metal:930,crystal:930,deuterium:99990},'actual debits');});
+  await test('R10 mixed total + 1 rejected',async()=>{const f=fixture({realCatalog:true});await r10Reject(f,()=>r10(f,{metal:70,crystal:70,deuterium:3}));});
+  await test('R10 low speed allows one more cargo when formula permits',async()=>{const f=fixture({realCatalog:true});eq(r10Fuel(f,{lightFighter:3},{g:1,s:1,p:3},10),3,'approved low speed fuel');await r10(f,{metal:147},{lightFighter:3},{fuelPercent:10});eq(f.state().remote.resources.deuterium,99997,'low speed debit');});
   await test('R10 intergalactic fighter without room even for fuel rejected',async()=>{const f=fixture({realCatalog:true});const target={g:9,s:1,p:3};const ships={lightFighter:1};ok(r10Fuel(f,ships,target)>50,'travel exceeds stowage');await r10Reject(f,()=>r10(f,{},ships,{},target));});
   await test('R10 black-hole fee not treated as cargo',async()=>{const f=fixture({realCatalog:true});const target={g:1,s:1,p:4};const fuel=r10Fuel(f,{lightFighter:3},target);await r10(f,{metal:150-fuel},{lightFighter:3},{blackHole:true},target,'explore');eq(f.state().remote.resources.deuterium,100000-fuel-50000,'separate fee');});
   await test('R10 empty specialist transfer retains zero-capacity exception',async()=>{const f=fixture({realCatalog:true});await r10(f,{}, {hephaestusForge:1},{},{g:1,s:1,p:2},'deploy');eq(f.state().remote.fleet.hephaestusForge,0,'specialist dispatched');});
   await test('R10 zero-capacity specialist with cargo rejected',async()=>{const f=fixture({realCatalog:true});await r10Reject(f,()=>r10(f,{metal:1},{hephaestusForge:1},{},{g:1,s:1,p:2},'deploy'));});
   await test('R10 Invictus supplement remains included',async()=>{const f=fixture({realCatalog:true});const target={g:1,s:4,p:1};const ships={invictus:1};const fuel=r10Fuel(f,ships,target)+f.W.UniversumGalaxy.getInvictusJumpCost(f.p.coords,target,1);const cap=f.W.UniversumData.SHIPS.invictus.cargo;eq(f.W.UniversumGalaxy.getInvictusJumpCost(f.p.coords,target,1),5000,'original supplement');f.p.resources.metal=cap*2;f.store.get(f.planets+origin).resources.metal=cap*2;await r10Reject(f,()=>r10(f,{metal:cap-fuel+1},ships,{},target));});
   await test('R10 carrier hangar does not enlarge resource stowage',async()=>{const f=fixture({realCatalog:true});const ships={mothership:1},target={g:1,s:1,p:3};const fuel=r10Fuel(f,ships,target);const cap=f.W.UniversumData.SHIPS.mothership.cargo;f.p.resources.metal=cap*2;f.store.get(f.planets+origin).resources.metal=cap*2;await r10Reject(f,()=>r10(f,{metal:cap-fuel+1},ships,{},target));});
+  // Approved F-MOV-A frozen rows: actual new online launcher and AT05 transaction, real catalog.
+  for(const row of require('./helpers/fmov_a_matrix.json')) await test(`F-MOV-B matrix ${row.case} ${row.speed}x ${row.pct}%`,async()=>{
+    const f=fixture({realCatalog:true});f.u.speed=row.speed;f.u.researches={...row.tech};
+    const target={g:1,s:2,p:1};f.p.fleet={...row.fleet};f.p.mothershipHangars=[];f.p.resources={metal:1e12,crystal:1e12,deuterium:1e12};
+    f.store.set(f.planets+origin,cp(f.p));
+    const q=f.W.UniversumGalaxy.getFleetSpeedAndFuel(f.u,row.fleet,row.distance,row.pct,{planetaryMission:'transport'});
+    eq([q.durationSec,q.fuelCost,q.capacity],[Math.max(10,row.durationSec),row.fuelCost,row.capacity],'frozen matrix');
+    const load=row.capacity-row.fuelCost;
+    const d=await r10(f,{metal:load},row.fleet,{fuelPercent:row.pct},target,'transport');
+    eq([d.arrivalTime-d.departureTime,d.returnTime-d.arrivalTime],[Math.max(10,row.durationSec)*1000,Math.max(10,row.durationSec)*1000],'actual ETA');
+    eq(f.state().remote.resources,{metal:1e12-load,crystal:1e12,deuterium:1e12-row.fuelCost},'actual debit');
+    eq([f.mode.commits,f.state().created,f.state().flights],[1,1,1],'atomic');
+  });
+  // B1 uses the existing real dispatch path, never a new transaction protocol.
+  for(const [fleet,mission,fuel] of [[{espionageProbe:2},'spy',1],[{lightFighter:1},'attack',3]]) await test('F-MOV-B1 min 10 and fixed debit '+mission,async()=>{
+    const f=fixture({realCatalog:true});f.u.speed=1000;f.u.researches={combustionDrive:6,impulseDrive:4,hyperspaceDrive:4,computerTech:10};
+    f.p.fleet={...fleet};f.p.mothershipHangars=[];f.store.set(f.planets+origin,cp(f.p));
+    const target={g:1,s:1,p:3},d=await r10(f,{},fleet,{fuelPercent:100},target,mission);
+    eq([d.arrivalTime-d.departureTime,d.returnTime-d.arrivalTime],[10000,10000],'new minimum');
+    eq(f.state().remote.resources.deuterium,100000-fuel,'same fuel');eq([f.mode.commits,f.state().created,f.state().flights],[1,1,1],'atomic');
+  });
+  const bFixture=()=>{const f=fixture({realCatalog:true});f.u.speed=5;return f;};
+  await test('F-MOV-B P01/P02 capacity -1 and +1',async()=>{const a=bFixture();await r10(a,{metal:141});eq(a.state().remote.resources.deuterium,99992,'actual fuel');const b=bFixture();await r10Reject(b,()=>r10(b,{metal:143}));});
+  for(const n of [7,8,9])await test('F-MOV-B P03/P04 deuterium '+n,async()=>{
+    const f=bFixture();f.p.resources.deuterium=n;f.store.get(f.planets+origin).resources.deuterium=n;
+    if(n===7){const before=f.state(),journal=[...f.storageMap];const e=await rejected(()=>r10(f,{}),'D-1');ok(/insufficienti/.test(e.message),'reason');eq(f.state(),before,'no mutation');eq([...f.storageMap],journal,'no journal');eq(f.mode.attempts,0,'no transaction');}
+    else{await r10(f,{});eq(f.state().remote.resources.deuterium,n-8,'D boundary');eq(f.mode.commits,1,'one commit');}
+  });
+  await test('F-MOV-B P06 long spy probe exceeds capacity',async()=>{const f=bFixture();await r10Reject(f,()=>r10(f,{}, {espionageProbe:1},{},{g:9,s:1,p:1},'spy'));});
+  await test('F-MOV-B P07 retry does not recompute original fuel or duration',async()=>{const f=bFixture();f.mode.retry=true;const q=f.W.UniversumGalaxy.getFleetSpeedAndFuel(f.u,{lightFighter:3},1010,100,{planetaryMission:'attack'});f.mode.afterCallback=()=>{f.u.speed=1000;f.u.researches.combustionDrive=99;};const d=await r10(f,{metal:10});eq([f.mode.attempts,f.mode.commits,f.state().created],[2,1,1],'retry');eq(f.state().remote.resources.deuterium,99992,'fixed debit');eq(d.arrivalTime-d.departureTime,q.durationSec*1000,'fixed duration');});
+  await test('F-MOV-B P08 rejected commit preserves original stock',async()=>{const f=bFixture(),before=f.state();f.mode.fail='create';await rejected(()=>r10(f,{}),'create fail');eq(f.state(),before,'conservation');eq(f.mode.commits,0,'zero commits');});
+  await test('F-MOV-B P09 lost acknowledgment remains pending, no duplicate debit',async()=>{const f=bFixture();f.mode.fail='lostAck';await rejected(()=>r10(f,{}),'lost response');eq(f.state().remote.resources.deuterium,99992,'one debit');await rejected(()=>r10(f,{}),'pending blocks new dispatch');eq(f.mode.commits,1,'one commit');eq(f.state().remote.resources.deuterium,99992,'no duplicate debit');});
+  await test('F-MOV-B overflow rejected before mutation',async()=>{const f=bFixture(),before=f.state(),journal=[...f.storageMap];const e=await rejected(()=>r10(f,{metal:Number.MAX_SAFE_INTEGER+1}),'overflow');ok(/non rappresentabile/.test(e.message),'overflow reason');eq(f.state(),before,'no mutation');eq([...f.storageMap],journal,'no reservation');eq(f.mode.attempts,0,'no transaction');});
+  await test('F-MOV-B stale preview rejected before reservation',async()=>{const f=bFixture(),before=f.state(),journal=[...f.storageMap];const expected={...f.W.UniversumGalaxy.getFleetSpeedAndFuel(f.u,{lightFighter:3},1010,100,{planetaryMission:'attack'}),holdDurationSec:0,holdFuelCost:0};f.u.speed=10;const e=await rejected(()=>r10(f,{}, {lightFighter:3},{expectedFlightStats:expected}),'stale');eq(e.code,'flight-quote-changed','reason');eq(f.state(),before,'no mutation');eq([...f.storageMap],journal,'no reservation');eq(f.mode.attempts,0,'no transaction');});
+  // C3-I01A: actual B1/core + transaction mock. The ledger contract stays unchanged.
+  const expShips={smallCargo:10},expTarget={g:1,s:2,p:16};
+  function expFixture(speed=5){
+    const f=fixture({realCatalog:true});f.u.speed=speed;
+    f.u.researches={combustionDrive:6,impulseDrive:4,hyperspaceDrive:4,computerTech:10,expeditionTech:6};
+    f.p.fleet={...expShips};f.p.mothershipHangars=[];
+    f.p.resources={metal:100000,crystal:100000,deuterium:100000};
+    f.store.set(f.planets+origin,cp(f.p));return f;
+  }
+  function expQuote(f,pct,hours,mission='explore'){
+    const C=f.W.UniversumMissionsCore,G=f.W.UniversumGalaxy;
+    const distance=G.calculateDistance(f.p.coords,expTarget),q=C.getAdjustedFlightStats(f.u,expShips,distance,pct,hours,mission,'online');
+    const model=require('./helpers/fmov_a_model'),ind=model.proposed(model.specsFromCatalog(f.W.UniversumData,expShips,f.u.researches),distance,pct/100,f.W.UniversumEngine.getEffectiveMilitarySpeed(f.u));
+    eq(q.fuelCost,ind.robust,'independent base');eq(q.durationSec,Math.max(10,ind.round),'independent travel');
+    eq(q.holdFuelCost,Math.ceil(q.fuelCost*.25*(hours-1)),'independent hold fuel');
+    eq(q.holdDurationSec,Math.max(15,Math.floor(hours*3600/Math.sqrt(f.u.speed))),'independent hold time');return q;
+  }
+  const expLaunch=(f,cargo,options={},mission='explore')=>r10(f,cargo,expShips,options,expTarget,mission);
+  function expVerify(f,d,q,before,cargo={},fee=0){
+    const total=q.fuelCost+q.holdFuelCost,expected=(cargo.deuterium||0)+total+fee;
+    eq(f.state().remote.resources.deuterium,before-expected,'debit incl hold');
+    eq(f.state().local.resources.deuterium,before-expected,'local debit');
+    eq(f.state().remote.fleet.smallCargo,0,'stock');eq(f.state().created,1,'one fleet');
+    eq(d.mission,'expedition','alias');eq(d.expeditionHours,q.exploreHours,'persisted hours');
+    eq([d.zoneArrivalTime-d.departureTime,d.arrivalTime-d.zoneArrivalTime,d.returnTime-d.arrivalTime],[q.durationSec*1000,q.holdDurationSec*1000,q.durationSec*1000],'timeline');
+    const op=f.store.get(f.root+'/ordinaryDispatchOps/'+d.id);eq(op.proof.resourcesDebit,{metal:cargo.metal||0,crystal:cargo.crystal||0,deuterium:expected},'unchanged debit proof exact total');
+    eq(op.receipt.operationId,d.id,'ledger stable ID');eq(f.mode.commits,1,'one commit');
+    ok(!JSON.stringify(f.store.get(f.fleets+d.id)).includes('holdFuelCost'),'no schema extension');
+  }
+  await test('C3-I01A 27 online matrix: 1/5/10x, 10/50/100%, 1/4/7h, exact proof and timeline',async()=>{
+    for(const speed of [1,5,10])for(const pct of [10,50,100])for(const hours of [1,4,7]){
+      const f=expFixture(speed),q=expQuote(f,pct,hours),cargo={metal:100,deuterium:7};
+      const d=await expLaunch(f,cargo,{fuelPercent:pct,exploreHours:hours,expectedFlightStats:q});expVerify(f,d,q,100000,cargo);
+    }
+  });
+  await test('C3-I01A 19+15=34, alias and normalized invalid hours',async()=>{
+    for(const [raw,hours] of [[4,4],[4.9,4],[99,7],[-2,1],[0,1],[NaN,1],['bad',1],[Infinity,7],[undefined,1]]){
+      const f=expFixture(),q=expQuote(f,50,hours,'expedition');if(hours===4)eq([q.fuelCost,q.holdFuelCost],[19,15],'C3 example');
+      const d=await expLaunch(f,{}, {fuelPercent:50,expeditionHours:raw,expectedFlightStats:q},'expedition');expVerify(f,d,q,100000);
+    }
+  });
+  await test('C3-I01A exact +/- stiva and D, fee outside hold',async()=>{
+    for(const fee of [0,50000])for(const kind of ['capacity','D'])for(const delta of [-1,0,1]){
+      const f=expFixture(),q=expQuote(f,50,4),total=q.fuelCost+q.holdFuelCost;
+      const cargo=kind==='capacity'?{metal:q.capacity-total+delta}:{deuterium:7};
+      if(kind==='D'){f.p.resources.deuterium=total+fee+7+delta;f.store.set(f.planets+origin,cp(f.p));}
+      const before=f.p.resources.deuterium,opts={fuelPercent:50,exploreHours:4,blackHole:!!fee,expectedFlightStats:q};
+      if(kind==='capacity'&&delta>0)await r10Reject(f,()=>expLaunch(f,cargo,opts));
+      else if(kind==='D'&&delta<0){const state=f.state(),e=await rejected(()=>expLaunch(f,cargo,opts),'D');ok(/insufficienti/.test(e.message),'D error');eq(f.state(),state,'no mutation');eq(f.mode.attempts,0,'no transaction');}
+      else expVerify(f,await expLaunch(f,cargo,opts),q,before,cargo,fee);
+    }
+  });
+  await test('C3-I01A stale base/hold/ETA/capacity rejected without writes',async()=>{
+    for(const change of [{holdFuelCost:0},{holdDurationSec:1},{fuelCost:20},{durationSec:1},{capacity:1}]){
+      const f=expFixture(),q=expQuote(f,50,4),b=f.state();const e=await rejected(()=>expLaunch(f,{}, {fuelPercent:50,exploreHours:4,expectedFlightStats:{...q,...change}}),'stale');eq(e.code,'flight-quote-changed','quote');eq(f.state(),b,'no mutation');eq(f.mode.attempts,0,'no transaction');eq(f.storageMap.size,0,'no pending');
+    }
+  });
+  await test('C3-I01A transaction retry once and lost ack blocks duplicate',async()=>{
+    const f=expFixture(),q=expQuote(f,50,4);f.mode.retry=true;const opts={fuelPercent:50,exploreHours:4,expectedFlightStats:q};
+    expVerify(f,await expLaunch(f,{},opts),q,100000);eq(f.mode.attempts,2,'two callbacks');
+    const lost=expFixture();lost.mode.fail='lostAck';await rejected(()=>expLaunch(lost,{},opts),'lost ack');eq(lost.state().remote.resources.deuterium,99966,'one debit');const snapshot=lost.state();await rejected(()=>expLaunch(lost,{},opts),'pending');eq(lost.state(),snapshot,'no duplication');eq(lost.mode.commits,1,'one commit');
+    const fail=expFixture(),before=fail.state();fail.mode.fail='create';await rejected(()=>expLaunch(fail,{},opts),'atomic failure');eq(fail.state(),before,'rollback');eq(fail.mode.commits,0,'no commit');
+  });
   const debit={metal:900,crystal:950,deuterium:99940};
   await test("T01/T11 attack succeeds, atomic planet+fleet+player",async()=>{const f=fixture();const d=await f.launch();const s=f.state();eq(s.local.fleet.lightFighter,7,"local ships");eq(s.remote.fleet.lightFighter,7,"remote ships");eq(s.local.resources,debit,"local resources");eq(s.remote.resources,debit,"remote resources");eq([s.created,s.flights,f.mode.commits,f.mode.calls],[1,1,1,0],"one commit");ok(f.mode.writes.includes(f.fleets+d.id),"fleet in tx");ok(f.mode.writes.includes(f.planets+origin),"planet in tx");ok(f.mode.writes.includes(f.player),"player in tx");eq(d.defenderUid,"enemy","enemy destination");eq(s.player.specialistFlights,["existing"],"specialist registry");eq(f.mode.settles,0,"no new specialist upkeep");eq(s.player.points,f.G.computePlayerPoints(f.u),"points after debit");});
   await test("T02/T04/T05/T06 create fails, no losses",async()=>{const f=fixture();const before=f.state();f.mode.fail="create";await rejected(()=>f.launch(),"create");eq(f.state(),before,"full conservation");eq(f.mode.commits,0,"no commit");});

@@ -113,10 +113,41 @@
       return Math.max(2000, Math.min(elapsedMs, timeline.travelDurationMs));
     },
 
+    // New B1 planetary expeditions: a single integer-hour quote for all paths.
+    // The base travel fuel remains separate from the hold and black-hole fee.
+    getOrdinaryExplorationStats(universe, stats, hours) {
+      const validHours = Math.min(Math.floor(MissionsCore.getMaxExploreHours(universe)),
+        Math.max(1, Math.floor(Number(hours) || 1)));
+      const holdFuelCost = Math.ceil(stats.fuelCost * 0.25 * (validHours - 1));
+      if (!Number.isSafeInteger(validHours) || validHours < 1 ||
+          !Number.isSafeInteger(holdFuelCost) || holdFuelCost < 0 ||
+          !Number.isSafeInteger(stats.fuelCost + holdFuelCost))
+        throw Error('Preventivo di esplorazione non rappresentabile.');
+      return {exploreHours: validHours, holdFuelCost,
+        holdDurationSec: MissionsCore.getExplorationHoldDurationSec(universe,validHours)};
+    },
+
     // Calcola velocità, durata e consumo carburante in base alla % potenza/carburante (10% - 100%)
-    getAdjustedFlightStats(universe, fleetSelection, distance, fuelPercent = 100, exploreHours = 1, mission = 'attack') {
+    getAdjustedFlightStats(universe, fleetSelection, distance, fuelPercent = 100, exploreHours = 1, mission = 'attack', path = 'enhanced', route = null) {
       const Galaxy = window.UniversumGalaxy;
       const pct = Math.min(100, Math.max(10, Math.round(Number(fuelPercent) || 100)));
+      if (Galaxy.usesOrdinaryTravel?.(universe,fleetSelection,mission) ||
+          Galaxy.usesSpecialistTravel?.(universe,fleetSelection,mission,route)) {
+        const selectedPct=Math.min(100,Math.max(10,Number(fuelPercent)||100));
+        const stats=Galaxy.getFleetSpeedAndFuel(universe,fleetSelection,distance,selectedPct,{planetaryMission:mission,route});
+        const exploration = mission==='explore' || mission==='expedition'
+          ? MissionsCore.getOrdinaryExplorationStats(universe,stats,exploreHours)
+          : {exploreHours:0,holdFuelCost:0,holdDurationSec:0};
+        return {...stats,fuelPercent:selectedPct,...exploration};
+      }
+      // The direct and online legacy siege engines use their existing percentage
+      // tariff directly. Quote it without applying the enhanced scaling a second time.
+      if (!universe.creativeMode && (mission === 'embargo' || mission === 'occupy') &&
+          (path === 'direct' || path === 'online')) {
+        const selectedPct = Math.min(100, Math.max(10, Number(fuelPercent) || 100));
+        return {...Galaxy.getFleetSpeedAndFuel(universe, fleetSelection, distance, selectedPct),
+          fuelPercent:selectedPct, holdDurationSec:0, exploreHours:0};
+      }
       const base = Galaxy.getFleetSpeedAndFuel(universe, fleetSelection, distance);
 
       // Riducendo la % carburante, il consumo cala quasi quadraticamente e la durata aumenta
@@ -155,13 +186,13 @@
       const Data = window.UniversumData;
       let hourlyBurn = 0;
       for (const [sid, count] of Object.entries(fleetSelection || {})) {
-        const qty = Number(count) || 0;
+        const qty = Math.max(0, Math.floor(Number(count) || 0));
         if (qty > 0 && Data.SHIPS[sid]) {
           hourlyBurn += Data.getShipFuelConsumption(sid) * qty;
         }
       }
-      hourlyBurn = Math.max(50, hourlyBurn);
-      const deut = Math.max(0, Number(cargoDeuterium) || 0);
+      hourlyBurn = Math.max(40, hourlyBurn);
+      const deut = Math.max(0, Math.floor(Number(cargoDeuterium) || 0));
       return Number((deut / hourlyBurn).toFixed(2));
     },
 

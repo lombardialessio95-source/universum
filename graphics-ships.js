@@ -15,7 +15,7 @@
     drawPanelLines: _drawPanelLines
   } = G.helpers;
 
-  const preRenderedOffscreens = {};
+  let renderScratch;
 
   function _createOffscreen() {
     const canvas = document.createElement('canvas');
@@ -24,15 +24,16 @@
     return { canvas, c: canvas.getContext('2d') };
   }
 
-  function _wrapPreRendered(key, drawFn) {
+  function _wrapRenderer(drawFn) {
     return function (targetCtx, mode) {
-      const cacheKey = mode ? `${key}:${mode}` : key;
-      if (!preRenderedOffscreens[cacheKey]) {
-        const { canvas, c } = _createOffscreen();
-        drawFn(c, mode);
-        preRenderedOffscreens[cacheKey] = canvas;
-      }
-      targetCtx.drawImage(preRenderedOffscreens[cacheKey], 0, 0);
+      // Il core conserva già PNG e canvas richiesti esplicitamente. Qui basta
+      // una superficie temporanea, con lo stesso stato vergine per ogni icona.
+      if (!renderScratch) renderScratch = _createOffscreen();
+      else if (typeof renderScratch.c.reset === 'function') renderScratch.c.reset();
+      else renderScratch.canvas.width = SIZE;
+      const { canvas, c } = renderScratch;
+      drawFn(c, mode);
+      targetCtx.drawImage(canvas, 0, 0);
     };
   }
 
@@ -49,6 +50,32 @@
       RAW_SHIP_RENDERERS.espionageProbe(c);
       c.strokeStyle = '#8eeafa'; c.lineWidth = 3;
       c.beginPath(); c.ellipse(64,64,38,17,-0.42,0,Math.PI*2); c.stroke();
+    },
+    raider(c) {
+      // Sagoma originale: muso a cuneo, due gondole di carico e propulsori ambrati.
+      const amber = '#ffae55';
+      _drawCardBg(c, amber);
+      for (const y of [41, 87]) {
+        _drawEngineGlow(c, 36, y, 10, amber, Math.PI, 23);
+        _drawMetallicHull(c, p => {
+          p.moveTo(36,y-10); p.lineTo(65,y-10); p.lineTo(79,y-4);
+          p.lineTo(76,y+8); p.lineTo(37,y+10);
+        }, '#79564a', '#f4cba3', '#d2a27c');
+      }
+      _drawMetallicHull(c, p => {
+        p.moveTo(29,55); p.lineTo(49,54); p.lineTo(60,40);
+        p.lineTo(108,64); p.lineTo(60,88); p.lineTo(49,74); p.lineTo(29,73);
+      }, '#3d5567', '#bcced7', '#67d6ed');
+      _drawMetallicHull(c, p => {
+        p.moveTo(64,58); p.lineTo(84,58); p.lineTo(97,64);
+        p.lineTo(84,70); p.lineTo(64,70);
+      }, '#326f87', '#96efff', '#72e6ff');
+      c.strokeStyle = '#ffbb72';
+      c.lineWidth = 2;
+      for (const y of [41, 87]) {
+        c.beginPath(); c.moveTo(44,y); c.lineTo(63,y); c.stroke();
+        c.beginPath(); c.moveTo(56,y-5); c.lineTo(56,y+5); c.stroke();
+      }
     },
     smallCargo(c) {
       _drawCardBg(c, '#00d2ff');
@@ -912,12 +939,12 @@
 
   const SHIP_RENDERERS = {};
   for (const [key, fn] of Object.entries(RAW_SHIP_RENDERERS)) {
-    SHIP_RENDERERS[key] = _wrapPreRendered(key, fn);
+    SHIP_RENDERERS[key] = _wrapRenderer(fn);
   }
 
   const DEFENSE_RENDERERS = {};
   for (const [key, fn] of Object.entries(RAW_DEFENSE_RENDERERS)) {
-    DEFENSE_RENDERERS[key] = _wrapPreRendered(key, fn);
+    DEFENSE_RENDERERS[key] = _wrapRenderer(fn);
   }
 
   G.registerRenderers(

@@ -1358,11 +1358,66 @@ input[type="number"]::-webkit-outer-spin-button { -webkit-appearance:none; margi
 /* Blocca temporaneamente la lobby SOLO durante il cambio di release verificata. */
 #screen-lobby.universum-update-lock { pointer-events: none; }
 
-/* FASE 3 — Hangar Nave Madre, in linea con i pannelli Flotta esistenti. */
-.mother-hangar-list { display:flex; flex-direction:column; gap:8px; margin:10px 0; }
-.mother-hangar-row { display:flex; align-items:center; flex-wrap:wrap; gap:8px;
-  background:rgba(0,0,0,.35); border-radius:8px; padding:8px 10px; }
-.mother-hangar-choice { min-width:120px; flex:1; display:flex; align-items:center; gap:7px; }
-.mother-hangar-row > .text-muted { min-width:85px; }
-@media (max-width:480px) { .mother-hangar-row { justify-content:space-between; }
-  .mother-hangar-choice { width:100%; flex-basis:100%; } }
+/* Flotte e Bacino */
+.fleet-ship-row { display:flex; justify-content:space-between; align-items:center; gap:8px;
+  padding:8px 10px; border-radius:8px; background:rgba(0,0,0,.35); overflow-wrap:anywhere; }
+.fleet-ship-art { width:40px; height:40px; object-fit:contain; }
+.mother-hangar-picker { display:grid; gap:8px; margin:10px 0; min-width:0; }
+.mother-hangar-picker select { min-width:0; width:100%; max-width:32rem; min-height:44px; }
+.mother-hangar-detail { display:grid; gap:8px; padding:10px; border-radius:8px; background:rgba(0,0,0,.35); }
+.mother-hangar-choice { display:flex; align-items:center; min-height:44px; gap:8px; cursor:pointer; }
+.mother-hangar-choice input { flex:none; inline-size:18px; block-size:18px; accent-color:var(--res-crystal); }
+.mother-hangar-actions { display:flex; align-items:center; flex-wrap:wrap; gap:8px; }
+.mother-hangar-actions .form-control { width:5rem; }
+.mother-hangar-actions button { min-height:44px; }
+.research-megastructure-art { width:clamp(72px, 23vw, 128px); height:auto; aspect-ratio:1; object-fit:contain; }
+.bacino-art { width:clamp(60px, 16vw, 88px); height:auto; aspect-ratio:1; object-fit:contain; }
+.bacino-structure-art { width:clamp(90px, 27vw, 144px); height:auto; aspect-ratio:1; object-fit:contain; }
+.bacino-art-line { display:flex; flex-wrap:wrap; gap:12px; align-items:center; margin-bottom:8px; }
+.bacino-art-line > :not(img) { flex:1 1 11rem; min-width:0; overflow-wrap:anywhere; }
+
+
+/* UI-GRAFICA-GUIDA: produzione oraria in Panoramica */
+.overview-production {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  text-align: center;
+}
+
+.overview-production-card {
+  min-width: 0;
+  background: rgba(0, 0, 0, 0.35);
+  padding: 8px;
+  border-radius: 8px;
+}
+
+.overview-production-label {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 4px;
+  min-height: 32px;
+  font-size: 0.8rem;
+}
+
+.overview-production-label .res-icon { margin: 0; }
+
+.overview-production-value {
+  font-size: 0.95rem;
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 540px) {
+  .overview-production { gap: 4px; }
+  .overview-production-card { padding: 6px 3px; }
+  .overview-production-label {
+    flex-direction: column;
+    font-size: clamp(0.65rem, 2.8vw, 0.8rem);
+  }
+  .overview-production-label .res-icon {
+    width: 24px;
+    height: 24px;
+  }
+  .overview-production-value { font-size: clamp(0.75rem, 3.5vw, 0.95rem); }
+}

@@ -38,7 +38,7 @@
       universe.galatticaVersions[doc.id] = data.version;
     }
   }
-  async function prepareGalattiche(tx, universe, uid, launch) {
+  async function prepareGalattiche(tx, universe, uid, launch, pointStates = null) {
     const writes = [];
     const present = new Set();
     for (const local of universe.galattiche || []) {
@@ -59,6 +59,7 @@
           (snap.data()?.version || 0) !== expected) {
         throw Object.assign(Error('Galattica aggiornata da un’altra sessione.'),{code:'service-conflict'});
       }
+      pointStates?.push(state);
       if (!sending && universe.galatticaSignatures?.[ref.id]===JSON.stringify(state) && universe.galatticaMapSignatures?.[ref.id]) continue;
       writes.push({ ref, data: { ownerUid: uid, ownerName: universe.emperor || '', state,
         systemKey: state.coords.g + '_' + state.coords.s, coordKey: G.coordsToKey(state.coords), destroyed: false, version: expected + 1, updatedAt: Date.now() } });
@@ -94,6 +95,7 @@
     if (!uid || !Number.isSafeInteger(u.serviceRevision)) throw Error('Riapri la partita multiplayer.');
     const source=u.galattiche?.find(g=>g.id===id);
     if (!source) throw Error('Galattica di origine non disponibile.');
+    if (Number(selection?.raider)>0) throw Error('I Razziatori partono solo da un pianeta, in missione Razzia.');
     if (!['attack','spy','transport','recycle','explore','destroyMoon','embargo','blockade','occupy'].includes(mission))
       throw Error('Missione non disponibile dalla Galattica.');
     const before=JSON.stringify(source);
@@ -109,9 +111,11 @@
     const doc={...flight,id:ref.id,originGalatticaId:id,originGalatticaKey:uid+'~'+id,originKey:G.coordsToKey(source.coords),
       departureDriveTech:driveTech(u),targetKey,mission:mission==='explore'?'expedition':mission==='blockade'?'embargo':mission,
       attackerUid:uid,attackerName:u.emperor || 'Comandante',attackerTech:attackTech(u),
+      ...(mission==='spy' ? {spyTargetId:dest.data()?.id || null} : {}),
       defenderUid:dest.data()?.ownerUid || null,phase:'IN VIAGGIO',resolved:false,
       blackHole:Boolean(options.blackHole),expeditionHours:flight.exploreHours || 1,schemaVersion:window.__UniversumMPVariables.FLEET_SCHEMA_VERSION};
-    await G.syncPlayerState(u,{force:true,galLaunch:{ref,doc,state,key:doc.originGalatticaKey,expected,before}});
+    const committed=await G.syncPlayerState(u,{force:true,galLaunch:{ref,doc,state,key:doc.originGalatticaKey,expected,before}});
+    if (committed!==true) throw Error('Partenza dalla Galattica non confermata.');
     if (!u.fleetsInFlight.some(f=>f.id===doc.id)) u.fleetsInFlight.push(doc);
     return doc;
     } finally { release(); }
@@ -175,7 +179,7 @@
     const manifest=fleet.carrierHangars || [];
     if (manifest.length) window.UniversumHangars.verifyManifest(manifest,fleet.ships.mothership || 0);
     if (dest) {
-      G._inboxCredit(tx,dest.ref,{resources:fleet.cargo,fleet:fleet.ships},dest.data().inbox?.serviceEvents);
+      G._inboxCredit(tx,dest.ref,{resources:fleet.cargo,fleet:fleet.ships},dest.data().inbox?.serviceEvents,fleet.ships?.mothership ? {kind:manifest.length ? 'return' : 'stock',id:ref.id} : null);
       if (manifest.length) tx.update(dest.ref,{['inbox.hangarReturns.'+ref.id]:manifest});
     } else {
       const state=doc.state;

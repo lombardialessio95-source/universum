@@ -72,6 +72,18 @@
   }
 
 
+  // OGame: 41 temperature massime intere per posizione. Il tiro per
+  // coordinate resta identico nell'anteprima, alla fondazione e nei retry.
+  const colonyMaxTempMinimum = [220,170,120,70,60,50,40,30,20,10,0,-10,-50,-90,-130];
+  function colonyTemperature({g,s,p}) {
+    const position=Number(p);
+    if (!Number.isInteger(position) || position<1 || position>15) throw Error('Posizione di colonizzazione non valida.');
+    const draw=mulberry32(hashString(`colony-temperature:${Number(g)}:${Number(s)}:${position}`))();
+    const maxTemp=colonyMaxTempMinimum[position-1]+Math.floor(draw*41);
+    return {minTemp:maxTemp-40,maxTemp};
+  }
+
+
   function calculateSlotMaxFields(position, rngVal) {
     const centerBonus = Math.max(0, 5 - Math.abs(8 - position)) * 18;
     return Math.floor(130 + centerBonus + rngVal * 95);
@@ -106,8 +118,7 @@
         ownerType: 'none',
         name: 'Spazio Profondo (Pianeta Distrutto)',
         emperor: null,
-        maxTemp: temps.maxTemp,
-        minTemp: temps.minTemp,
+        ...colonyTemperature({g,s,p}),
         fieldsMax: maxFields,
         moon: null,
         galattica: galatticaRef,
@@ -150,8 +161,7 @@
         ownerType: 'none',
         name: 'Slot Colonizzabile',
         emperor: null,
-        maxTemp: temps.maxTemp,
-        minTemp: temps.minTemp,
+        ...colonyTemperature({g,s,p}),
         fieldsMax: maxFields,
         moon: null,
         galattica: galatticaRef,
@@ -168,8 +178,7 @@
         ownerType: 'none',
         name: 'Slot Colonizzabile',
         emperor: null,
-        maxTemp: temps.maxTemp,
-        minTemp: temps.minTemp,
+        ...colonyTemperature({g,s,p}),
         fieldsMax: maxFields,
         moon: null,
         galattica: galatticaRef,
@@ -318,6 +327,6 @@
     };
   }
 
-  Object.assign(G, { hashString, mulberry32, coordKey, parseCoordKey, calculatePlanetTemperature, calculateSlotMaxFields, generateProceduralSlot, getSystemData });
+  Object.assign(G, { hashString, mulberry32, coordKey, parseCoordKey, calculatePlanetTemperature, colonyTemperature, calculateSlotMaxFields, generateProceduralSlot, getSystemData });
 
 })();

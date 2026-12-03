@@ -45,8 +45,8 @@
       case 'deuteriumSynth':
         return -Math.ceil(20 * lv * Math.pow(1.1, lv));
       case 'solarPlant':
-        // Bonus lieve su pianeti caldi
-        return Math.floor(20 * lv * Math.pow(1.1, lv) * (1 + maxTemp / 400));
+        // F-ECON: produzione indipendente dalla temperatura.
+        return Math.floor(20 * lv * Math.pow(1.1, lv));
       case 'fusionReactor': {
         const tech = Math.max(0, Math.floor(Number(energyTechLevel) || 0));
         return Math.floor(30 * lv * Math.pow(1.05 + 0.01 * tech, lv));
@@ -67,7 +67,7 @@
         return Math.floor(20 * lv * Math.pow(1.1, lv));
       case 'deuteriumSynth': {
         // Pianeti freddi producono significativamente più deuterio
-        const tempFactor = Math.max(0.2, 1.36 - 0.004 * maxTemp);
+        const tempFactor = Math.max(0, 1.44 - 0.004 * maxTemp);
         return Math.floor(10 * lv * Math.pow(1.1, lv) * tempFactor);
       }
       default:

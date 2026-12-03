@@ -128,11 +128,12 @@
       }
 
       const activeP = UI.getActivePlanet();
+      const raiderInProgress=Boolean(activeP?.bacinoSpaziale?.raiderConstruction);
       const prevQueueCount = (activeP?.buildQueue?.length || 0) +
         (activeP?.shipyardQueue?.length || 0) +
         (activeP?.defenseQueue?.length || 0) +
         (uni.researchQueue ? 1 : 0) +
-        ((uni.planets || []).filter(p => p.localResearchQueue).length);
+        ((uni.planets || []).filter(p => p.localResearchQueue).length) + (raiderInProgress ? 1 : 0);
 
       const now = Date.now();
       const elapsed = Math.max(0,now-lastTick);
@@ -159,11 +160,11 @@
         (activeP?.shipyardQueue?.length || 0) +
         (activeP?.defenseQueue?.length || 0) +
         (uni.researchQueue ? 1 : 0) +
-        ((uni.planets || []).filter(p => p.localResearchQueue).length) : prevQueueCount;
+        ((uni.planets || []).filter(p => p.localResearchQueue).length) + (activeP?.bacinoSpaziale?.raiderConstruction ? 1 : 0) : prevQueueCount;
 
       if (newQueueCount < prevQueueCount) {
         UI.playSound('complete');
-        if (['buildings', 'research', 'shipyard'].includes(st.currentView)) {
+        if (['buildings', 'research', 'shipyard'].includes(st.currentView) || (raiderInProgress && st.currentView==='moon')) {
           if (document.hidden) pendingCompletionRender = true;
           else UI.renderCurrentView();
         }
@@ -179,8 +180,10 @@
       if (pending || document.hidden) return; // Mantieni la simulazione, evita soltanto il lavoro DOM.
       if (pendingCompletionRender) {
         pendingCompletionRender = false;
-        if (['buildings', 'research', 'shipyard'].includes(st.currentView)) UI.renderCurrentView();
+        if (['buildings', 'research', 'shipyard','moon'].includes(st.currentView)) UI.renderCurrentView();
       }
+      if (st.currentView==='fleet' && st.fleetMission==='raid' &&
+          st.raidLaunchBlocked===window.UniversumRaiders?.canLaunch(uni,now)) UI.renderCurrentView();
       if (st.currentView === 'overview') UI.refreshWorkOrders();
       UI.updateTopBarNumbers();
       if (!st.isMultiplayerMode) window.UniversumTutorial?.check();
@@ -232,8 +235,11 @@
     st.currentUniverse = universe;
     UI.updateOrdinaryDeparturePanel();
 
-    const offlineReport = window.UniversumEngine.processOfflineProgress(universe);
-    window.UniversumGalaxy.processFleetsAndBots(universe);
+    const now = Date.now();
+    const offlineReport = window.UniversumEngine.processOfflineProgress(universe,now);
+    window.UniversumGalaxy.processFleetsAndBots(universe,now);
+    // Un cambio d'identità maturato nel frattempo può invalidare solo il bottino.
+    window.UniversumSiege?.settleExpiredOccupations(universe,now);
 
     const home = universe.planets[0];
     if (home) {
@@ -246,8 +252,9 @@
     UI.configureGameShellUI();
     UI.refreshPlanetSelector();
     UI.updateTopBarNumbers();
-    UI.switchView('overview');
+    // Il reset del loop annulla anche il canvas precedente: va fatto prima di montare la Panoramica.
     UI.startGameLoop();
+    UI.switchView('overview');
     window.UniversumTutorial?.onStart();
 
     if (!universe.creativeMode && offlineReport.offlineSeconds >= 30) {
@@ -279,9 +286,8 @@
     sessionOwners.set(universe,window.fbAuth?.currentUser?.uid);
     const isCurrent=()=>st.currentUniverse===universe && online?.isOnlineSessionCurrent(universe)!==false;
     universe.creativeMode = false;
-
-    if (universe.supremaRecoveryStaging) window.UniversumSupremaStaging?.onJoin(universe)
-      .catch(error=>UI.toast(error.message,'error'));
+    if (universe.retiredSupremeDataDetected)
+      UI.toast('Riferimenti legacy della Suprema rilevati e conservati. La funzione è disattivata.', 'info');
 
     const home = universe.planets[0];
     if (home) {
@@ -337,8 +343,9 @@
     UI.configureGameShellUI();
     UI.refreshPlanetSelector();
     UI.updateTopBarNumbers();
-    UI.switchView('overview');
+    // Il reset del loop annulla anche il canvas precedente: va fatto prima di montare la Panoramica.
     UI.startGameLoop();
+    UI.switchView('overview');
   };
 
 

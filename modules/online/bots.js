@@ -283,13 +283,9 @@
     const homeRef = uniRef.collection('planets').doc(coordsToKey(home.coords));
 
     const weights = { metal: 3.0, crystal: 2.0, deuterium: 1.0 };
-    const bonus = bot.botPersonality === 'Pacifico' ? 1.2 : 1.0;
-    const received = Math.floor((amount / weights[giveRes]) * weights[getRes] * bonus);
-    if (received <= 0) throw new Error('Quantità troppo bassa.');
-
     const FV = firebase.firestore.FieldValue;
     guard.check();
-    await db.runTransaction(async (tx) => {
+    return await db.runTransaction(async (tx) => {
       guard.check();
       const homeSnap = await tx.get(homeRef);
       const freshBot = await tx.get(botRef);
@@ -298,7 +294,11 @@
           freshBot.data().botPersonality === 'Guerriero') throw new Error('Scambio non autorizzato.');
 
       const homeEff = _effectivePlanetView(homeSnap.data(), universeObj.speed || 10);
-      const botEff = _effectivePlanetView(freshBot.data(), universeObj.speed || 10);
+      const botData = freshBot.data();
+      const botEff = _effectivePlanetView(botData, universeObj.speed || 10);
+      const bonus = botData.botPersonality === 'Pacifico' ? 1.2 : 1.0;
+      const received = Math.floor((amount / weights[giveRes]) * weights[getRes] * bonus);
+      if (received <= 0) throw new Error('Quantità troppo bassa.');
 
       if ((homeEff.resources[giveRes] || 0) < amount) {
         throw new Error(`Risorse insufficienti (${giveRes}).`);
@@ -313,14 +313,19 @@
       };
       guard.check();
       tx.update(homeRef, updHome);
+      // Registra la stessa maturazione usata per verificare la disponibilità.
+      // Consuma soltanto l'inbox delle risorse, non le ricevute delle unità.
       tx.update(botRef, {
-        [`resources.${giveRes}`]: FV.increment(amount),
-        [`resources.${getRes}`]: FV.increment(-received),
-        lastUpdated: Date.now()
+        resources: {...botEff.resources,
+          [giveRes]:botEff.resources[giveRes]+amount,
+          [getRes]:botEff.resources[getRes]-received},
+        ...(botData.inbox?.resources ? {'inbox.resources':FV.delete()} : {}),
+        ...(botData.inbox?.occupationDebits ? {'inbox.occupationDebits':FV.delete()} : {}),
+        ...(botData.inbox?.occupationEvents ? {'inbox.occupationEvents':FV.delete()} : {}),
+        lastUpdated: botData.growthEnabled === false ? Date.now() : botEff.lastUpdated
       });
+      return {given:amount, received};
     });
-
-    return { given: amount, received };
     } finally { guard.release(); }
   }
 
@@ -394,10 +399,12 @@
       resolved: false
     };
     const raidRef = uniRef.collection('fleets').doc(`npc_raid_${user.uid}_${Math.floor(now / 60000)}`);
-    await db.runTransaction(async (tx) => {
-      if ((await tx.get(raidRef)).exists) return;
+    const created = await db.runTransaction(async (tx) => {
+      if ((await tx.get(raidRef)).exists) return false;
       tx.set(raidRef, raidDoc);
+      return true;
     });
+    if (!created) return;
 
     await uniRef.collection('messages').add({
       recipientUid: user.uid,

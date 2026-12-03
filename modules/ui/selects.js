@@ -18,7 +18,7 @@
     }
 
     function enhanceSelect(sel) {
-      if (!sel || sel.dataset.uniEnhanced === '1') return;
+      if (!sel || sel.dataset.uniEnhanced === '1' || sel.hasAttribute('data-native-select')) return;
       // Il selettore nativo resta accessibile nella Panoramica stretta e scorrevole.
       if (sel.hasAttribute('data-choice') && window.matchMedia('(max-width: 640px)').matches) return;
       sel.dataset.uniEnhanced = '1';

@@ -26,8 +26,9 @@ function loadModule(file, win, extra = {}) {
           where: (field, op, value) => ({
             get: async () => { getCount++; return { docs: [] }; },
             where: (field2, op2, value2) => ({
-              onSnapshot: (callback) => {
-                const item = {field, value, field2, value2, callback, closed:false};
+              onSnapshot: (options, callback) => {
+                if(typeof options==='function') {callback=options;options={};}
+                const item = {field, value, field2, value2, callback, options, closed:false};
                 listeners.push(item);
                 return () => {item.closed = true;};
               }
@@ -47,13 +48,19 @@ function loadModule(file, win, extra = {}) {
   const win = {__UniversumMPModules: G, __UniversumMPVariables:{FLEET_SCHEMA_VERSION:2, _ONLINE_SUPPORTED_MISSIONS:new Set(), _mpErrorToastAt:new Map()}, fbAuth:{currentUser:{uid}}, UniversumUI:{state:{currentUniverse:{id:'u',speed:10}}}};
   loadModule('modules/online/fleet-control.js', win);
   loadModule('modules/online/combat-resolver.js', win);
-  const own = G.listenOwnFleets({id:'u'},()=>{});
+  const roster=[];let renders=0;
+  G.recordPointFleetSnapshot=(u,snap)=>roster.push(snap.metadata?.fromCache);
+  const own = G.listenOwnFleets({id:'u'},()=>{renders++;});
   const incoming = G.listenIncomingFleets({id:'u'},()=>{});
   assert.strictEqual(listeners.length, 2, 'listener esistenti riutilizzati');
   const future = Date.now() + 300000;
   const f1 = {id:'f1',ref:{},data:()=>({attackerUid:uid,defenderUid:'B',status:'outbound',mission:'attack',arrivalTime:future,resolved:false})};
   const f2 = {id:'f2',ref:{},data:()=>({attackerUid:'B',defenderUid:uid,status:'outbound',mission:'attack',arrivalTime:future,resolved:false})};
-  listeners[0].callback({docs:[f1]});
+  assert.equal(listeners[0].options.includeMetadataChanges,true);
+  listeners[0].callback({docs:[f1],metadata:{fromCache:true},docChanges:()=>[f1]});
+  listeners[0].callback({docs:[f1],metadata:{fromCache:false},docChanges:()=>[]});
+  assert.deepStrictEqual(roster,[true,false],'il passaggio cache→server aggiorna il roster anche a dati identici');
+  assert.equal(renders,1,'un evento di soli metadati non ridisegna la UI');
   assert(listeners[1].value2.includes('returning'), 'il difensore può risolvere anche il rientro');
   listeners[1].callback({docs:[f1,f2]});
   assert.strictEqual(G.getLiveFleetDocs('u').length,2,'flotte proprie e in arrivo ricostruite');
@@ -94,17 +101,25 @@ function loadModule(file, win, extra = {}) {
 
   const updates=[];
   const activeTime=Date.now();
-  const shipDoc=(elapsed)=>({id:'emb', data:()=>({attackerUid:uid,status:'embargo', resolved:false, siegeDeuterium:100000, ships:{lightFighter:10}, lastSiegeTickAt:activeTime-elapsed*1000, targetKey:'1_1_2'}),ref:{update: async(data)=>updates.push(['fleet',data])}});
-  const ref={collection:()=>({doc:()=>({update:async(data)=>updates.push(['planet',data])})})};
+  const fleetRef={kind:'fleet'},planetRef={kind:'planet'};
+  const shipDoc=(elapsed)=>({id:'emb', data:()=>({attackerUid:uid,status:'embargo', resolved:false, siegeDeuterium:100000, ships:{lightFighter:10}, lastSiegeTickAt:activeTime-elapsed*1000, targetKey:'1_1_2'}),ref:fleetRef});
+  const ref={collection:()=>({doc:()=>planetRef})};
+  let fresh=shipDoc(10),reads=0,transactions=0;
+  db.runTransaction=async fn=>{transactions++;return fn({get:async r=>{reads++;return {exists:true,data:()=>r===fleetRef?fresh.data():{embargo:{fleetId:'emb',attackerUid:uid,deuterium:100000}}};},update:(r,data)=>updates.push([r.kind,data])});};
   win.UniversumData={SHIPS:{lightFighter:{fuelConsumption:10}},getShipFuelConsumption:()=>10};
-  await G.processEmbargoFleets(ref,[shipDoc(10)],activeTime,10);
+  await G.processEmbargoFleets(ref,[fresh],activeTime,10);
   assert.strictEqual(updates.length,0,'embargo non scritto ogni 3s');
-  await G.processEmbargoFleets(ref,[shipDoc(31)],activeTime,10);
+  assert.strictEqual(reads,0,'nessuna lettura transazionale prima del tick maturato');
+  fresh=shipDoc(31);
+  await G.processEmbargoFleets(ref,[fresh],activeTime,10);
   assert.strictEqual(updates.length,2,'embargo aggiornato dopo 30s');
-  console.log('✓ embargo: 0 scritture a 10 secondi, 2 a 31 secondi');
+  assert.strictEqual(reads,2,'solo due letture puntuali al tick maturato');
+  assert.strictEqual(transactions,1,'flotta e marcatore aggiornati in una transazione');
+  console.log('✓ embargo: 0 letture/scritture a 10s; 2 letture puntuali, 2 scritture atomiche a 31s');
 
   const systemCalls=[];
   const sysWin={
+    __UniversumGalaxyModules:require("./helpers/game").win.__UniversumGalaxyModules,
     __UniversumMPModules:{
       getDB:()=>({collection:()=>({doc:()=>({collection:()=>({where:()=>({where:()=>({get:async()=>{systemCalls.push('planets');return {docs:[]};}})})}),get:async()=>{systemCalls.push('meta'); return {data:()=>({speed:10})}}})})}),
       generatePlanetSpecs:()=>({minTemp:0,maxTemp:20,fieldsMax:150}),
