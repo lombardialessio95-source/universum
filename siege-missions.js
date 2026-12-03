@@ -132,6 +132,10 @@
 
     // Wrapper unificato per lanciare qualsiasi missione (incluse embargo, occupy, spinta % e ore esplorazione)
     launchEnhancedFleet(universe, planetIndex, targetCoords, mission, fleetSelection, cargo = {}, options = {}) {
+      if (mission==='raid') return window.UniversumGalaxy.launchFleet(universe,planetIndex,targetCoords,mission,
+        fleetSelection,{metal:0,crystal:0,deuterium:0,...cargo},options);
+      window.UniversumRaiders?.validateComposition(mission,fleetSelection);
+
       const Data = window.UniversumData;
       const Galaxy = window.UniversumGalaxy;
       const MCore = window.UniversumMissionsCore;
@@ -716,8 +720,9 @@
   const origTick = window.UniversumEngine?.tick;
   if (typeof origTick === 'function') {
     window.UniversumEngine.tick = function (universe, deltaSec) {
-      origTick.call(window.UniversumEngine, universe, deltaSec);
+      const completed = origTick.call(window.UniversumEngine, universe, deltaSec);
       SiegeMissions.tickSiegesAndMissions(universe);
+      return completed;
     };
   }
 

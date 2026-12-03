@@ -9,6 +9,7 @@
   const MISSION_LABELS = {
     attack: { label: 'Attacco', badge: 'badge-red' },
     spy: { label: 'Spionaggio', badge: 'badge-blue' },
+    raid: { label: 'Razzia', badge: 'badge-red' },
     colonize: { label: 'Colonizzazione', badge: 'badge-green' },
     transport: { label: 'Trasporto', badge: 'badge-blue' },
     deploy: { label: 'Schieramento', badge: 'badge-green' },

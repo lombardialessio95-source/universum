@@ -585,6 +585,8 @@
     const output = {
       id: universeId,
       serviceRevision: playerState.serviceRevision || 0,
+      raidReadyAt: playerState.raidLaunchedAt?.toMillis
+        ? Math.ceil(playerState.raidLaunchedAt.toMillis())+10800000 : 0,
       at05ProfileIncarnation: playerState.at05ProfileCreatedAt==null ? null : `${playerState.at05ProfileCreatedAt.seconds}:${playerState.at05ProfileCreatedAt.nanoseconds}`,
       specialistBuilt: playerState.specialistBuilt || {},
       researchModelVersion: playerState.researchModelVersion || 0,
@@ -596,7 +598,9 @@
       galaxies: uniData.galaxies || 3,
       systemsPerGalaxy: uniData.systemsPerGalaxy || 100,
       npcMode: uniData.npcMode || 'none',
-      supremaRecoveryStaging: uniData.supremaRecoveryStaging === true,
+      retiredSupremeDataDetected: Boolean(playerState.supremes?.length || playerState.supremaSieges?.length ||
+        myPlanets.some(p=>p.bacinoSpaziale?.supremaConstruction) ||
+        fleetsInFlight.some(f=>f.ships?.naveMadreSuprema || f.fleet?.naveMadreSuprema)),
       botConfig: uniData.botConfig || null,
       creativeMode: false,
       planets: myPlanets,

@@ -99,7 +99,7 @@
     return result;
   }
 
-  function resolveSpyInterception(fleet, tech, defender, attackerHangars = [], defenderHangars = [], random = Math.random) {
+  function resolveSpyInterception(fleet, tech, defender, attackerHangars = [], defenderHangars = [], random = Math.random, options = {}) {
     const H=window.UniversumHangars, Data=window.UniversumData;
     // Un ID sconosciuto legacy non combatte e non può sparire dal manifesto.
     const retainUnknown = (source,catalog) => Object.fromEntries(Object.entries(source || {})
@@ -110,7 +110,7 @@
     const combat=G.resolveCombat(fleet,tech,{
       fleet:defender.fleet,defenses:defender.defenses,tech:defender.tech
     },{
-      random,spyInterception:true,
+      random,spyInterception:true,raiderInterception:options.raiderInterception===true,
       ...(attacking.length ? {attackerTags:{mothership:attacking.map(h=>h.id)}} : {}),
       ...(defending.length ? {defenderTags:{mothership:defending.map(h=>h.id)}} : {})
     });
@@ -287,7 +287,10 @@
             }
           }
 
-          const rf = shooter.rapidFire[target.id];
+          // Nella sola intercettazione Razzia, lo scafo leggero è vulnerabile
+          // al fuoco rapido antisonda senza cambiare classi o detriti.
+          const rapidFireId=options.raiderInterception && target.id==='raider' ? 'espionageProbe' : target.id;
+          const rf = shooter.rapidFire[rapidFireId];
           if (rf && rf > 1) {
             if (random() < (rf - 1) / rf) {
               keepFiring = true;

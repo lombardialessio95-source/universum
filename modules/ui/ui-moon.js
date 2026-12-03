@@ -52,7 +52,7 @@
             <p style="margin-bottom:8px; display:flex; align-items:center; gap:8px;">${artTag('invictus', 'unit-art-sm', 'Invictus')}<span><strong>INVICTUS</strong> · Attive: <strong>${invCounts.active}</strong> · In costruzione: <strong>${invCounts.building}</strong> · Totale: <strong>${invCounts.total} / ${invDef.maxPerBacino}</strong></span></p>
             ${(b.invictusConstructions || []).map((c, i) => `<p class="text-muted" style="margin-bottom:6px;">Costruzione ${i + 1}: ${c.status === 'stopped' ? 'Fermato' : 'In costruzione'} · Giorni ${Number(c.daysPaid) || 0} / ${invDef.totalDays} · Mancanti oggi: ${formatNum(invMissing.metal)} M · ${formatNum(invMissing.crystal)} C · ${formatNum(invMissing.deuterium)} D</p>`).join('')}
             <p class="text-muted" style="margin-bottom:10px;">Costruzione: ${invDef.totalDays} giorni reali, rata ${formatNum(invDef.dailyCost.metal)} M / ${formatNum(invDef.dailyCost.crystal)} C / ${formatNum(invDef.dailyCost.deuterium)} D al giorno.</p>
-            <button type="button" id="btn-start-invictus" class="btn btn-blue" ${invCounts.total >= invDef.maxPerBacino ? 'disabled' : ''}>COSTRUISCI INVICTUS</button>
+            <button type="button" id="btn-start-invictus" class="btn btn-blue" ${invCounts.total >= invDef.maxPerBacino || b.raiderConstruction ? 'disabled' : ''}>COSTRUISCI INVICTUS</button>
           </div>` : '';
 
       const crepDef = Data.CREPUSCOLO;
@@ -88,70 +88,28 @@
             ${galProject ? `<p class="text-muted">Costruzione Galattica: ${galProject.status === 'stopped' ? 'Fermato' : 'In costruzione'} · Giorni ${Number(galProject.daysPaid) || 0} / ${galDef.buildDays} · Mancanti oggi: ${formatNum(galMissing.metal)} M · ${formatNum(galMissing.crystal)} C · ${formatNum(galMissing.deuterium)} D</p>` : `
               ${!galReq.met ? `<p style="color:#ff5252; margin-bottom:8px;">Requisiti mancanti: ${escapeHTML(galReq.missing.join(', '))}</p>` : ''}
               <p class="text-muted" style="margin-bottom:10px;">Costruzione: ${galDef.buildDays} giorni reali, rata ${formatNum(galDef.dailyCost.metal)} M / ${formatNum(galDef.dailyCost.crystal)} C / ${formatNum(galDef.dailyCost.deuterium)} D. Al termine prende il posto del Bacino. Richiede Bacino senza navi legate.</p>
-              <button type="button" id="btn-start-galattica" class="btn btn-creative" ${!galReq.met ? 'disabled' : ''}>COSTRUISCI GALATTICA</button>`}
+              <button type="button" id="btn-start-galattica" class="btn btn-creative" ${!galReq.met || b.raiderConstruction ? 'disabled' : ''}>COSTRUISCI GALATTICA</button>`}
           </div>` : '';
 
-      const suprema = window.UniversumSuprema;
-      const order = b.supremaConstruction;
-      const showSuprema = suprema && !st.isMultiplayerMode && b.status === 'active';
-      const ownedSupreme = (uni.supremes || []).filter(ship=>ship.planetId===planet.id);
-      const missingSupreme = showSuprema && Object.entries(suprema.requirements)
-        .filter(([id,level])=>!(planet.localResearches?.[id]>=level))
-        .map(([id,level])=>`${Data.RESEARCHES[id].name} Lv.${level}`);
-      const ownedDocked = ownedSupreme.filter(ship=>ship.status==='docked');
-      const assault = window.UniversumSupremaSieges;
-      const supremeOptions = suprema && Object.keys(suprema.slotsPerShip).map(
-        id=>`<option value="${id}">${escapeHTML(Data.SHIPS[id].name)}</option>`).join('');
-      const siegeRows = (uni.supremaSieges || []).filter(s=>s.originId===planet.id && !s.endedAt).map(s=>
-        `<p>Assedio [${s.targetCoords.g}:${s.targetCoords.s}:${s.targetCoords.p}]
-          · ${s.started?'Prossima ondata':'Arrivo'} <span class="live-timer" data-end="${s.nextAt}"></span>
-          <input type="number" min="1" max="10" step="1" value="${s.waveHours}" aria-label="Frequenza futura in ore">
-          <button type="button" class="btn btn-ghost" data-supreme-frequency="${escapeHTML(s.id)}">Imposta frequenza futura</button>
-          <button type="button" class="btn btn-ghost" data-supreme-recall="${escapeHTML(s.id)}">Ritira assedio</button></p>`).join('');
-      const supremeFleet = ownedDocked.length ? `
-        <form id="supreme-controls">
-          <label>Suprema <select name="ship" class="form-control">${ownedDocked.map((ship,i)=>
-            `<option value="${escapeHTML(ship.id)}">Suprema ${i+1} · ${formatNum(ship.operatingFuel)} D</option>`).join('')}</select></label>
-          <label>Nave <select name="unit" class="form-control">${supremeOptions}</select></label>
-          <label>Quantità <input name="qty" type="number" min="1" step="1" value="1" class="form-control"></label>
-          <label>Ruolo <select name="role" class="form-control"><option value="invasion">Invasione</option><option value="escort">Scorta</option><option value="reserve">Riserva</option></select></label>
-          <label>Ruolo attuale <select name="source" class="form-control"><option value="reserve">Riserva</option><option value="invasion">Invasione</option><option value="escort">Scorta</option></select></label>
-          <button type="submit" class="btn btn-ghost" value="assign">Cambia ruolo</button>
-          <button type="submit" class="btn btn-ghost" value="load">Carica dal pianeta</button>
-          <button type="submit" class="btn btn-ghost" value="build">Programma nel cantiere</button>
-          <label>Risorsa <select name="resource" class="form-control"><option value="fuel">Serbatoio operativo</option><option value="metal">Metallo</option><option value="crystal">Cristallo</option><option value="deuterium">Deuterio del deposito</option></select></label>
-          <button type="submit" class="btn btn-ghost" value="deposit">Trasferisci alla Suprema</button>
-          <button type="submit" class="btn btn-ghost" value="withdraw">Trasferisci al pianeta</button>
-        </form>
-        <form id="supreme-invasion">
-          ${ownedDocked.map((ship,i)=>`<label><input type="checkbox" name="selected" value="${escapeHTML(ship.id)}"> Suprema ${i+1}</label>
-            <select class="form-control" name="when-full-${escapeHTML(ship.id)}" aria-label="A depositi pieni, Suprema ${i+1}"><option value="return">Rientra a depositi pieni</option><option value="support">Supporto a depositi pieni</option></select>`).join('')}
-          <label>Galassia <input name="g" type="number" min="1" max="${uni.galaxies || 1}" required class="form-control"></label>
-          <label>Sistema <input name="s" type="number" min="1" max="${uni.systemsPerGalaxy || 499}" required class="form-control"></label>
-          <label>Posizione <input name="p" type="number" min="1" max="15" required class="form-control"></label>
-          <label>Modalità <select name="mode" class="form-control"><option value="prudente">Prudente</option><option value="offensiva">Offensiva</option></select></label>
-          <label>Intervallo ondate (ore) <input name="hours" type="number" min="1" max="10" value="1" required class="form-control"></label>
-          <button class="btn btn-blue" type="submit">Lancia invasione</button>
-        </form>`:'';
-      const supremaHtml = showSuprema ? `
-        <div class="glass-panel" style="margin-top:14px; padding:12px;">
-          <strong>Nave Madre Suprema</strong>
-          ${order ? `<p>${order.status==='stopped'?'Rata sospesa':'In costruzione'} · ${order.daysPaid} / ${suprema.installments} rate
-            ${order.status==='building'? `· Prossima rata <span class="live-timer" data-end="${Number(order.nextPaymentAt)}"></span>`:''}</p>
-            <button type="button" id="btn-cancel-suprema" class="btn btn-ghost">Annulla costruzione</button>` : `
-            <p class="text-muted">40 rate giornaliere da 500.000 M, 300.000 C e 200.000 D.</p>
-            ${missingSupreme.length ? `<p class="text-muted">Requisiti mancanti · ${escapeHTML(missingSupreme.join(', '))}</p>` : ''}
-            <button type="button" id="btn-start-suprema" class="btn btn-blue"
-              ${!Galaxy.isBacinoVuoto(planet,uni) || missingSupreme.length?'disabled':''}>Costruisci Suprema</button>`}
-          ${ownedSupreme.map(ship=>`<p class="text-muted">Suprema · ${escapeHTML(ship.status)} · Hangar ${suprema.usedSlots(ship)} / ${suprema.hangarCapacity}
-            · Depositi ${formatNum(ship.resources.metal)} M / ${formatNum(ship.resources.crystal)} C / ${formatNum(ship.resources.deuterium)} D
-            · Riserva di ritorno ${formatNum(ship.returnReserve || 0)} D
-            · Cantiere ${ship.shipyardQueue.length} lotti</p>`).join('')}
-          ${ownedSupreme.flatMap(ship=>ship.shipyardQueue.map(order=>`<p>${escapeHTML(Data.SHIPS[order.ship].name)}
-            · ${order.remaining} da produrre ${order.finishAt ? `<span class="live-timer" data-end="${order.finishAt}"></span>` : ''}
-            <button type="button" class="btn btn-ghost" data-supreme-ship="${escapeHTML(ship.id)}" data-supreme-cancel="${escapeHTML(order.id)}">Annulla unità in attesa</button></p>`)).join('')}
-          ${siegeRows}${supremeFleet}
-        </div>`:'';
+      const raidDock = window.__UniversumGalaxyModules;
+      const raiderUnit = Data.SHIPS.raider;
+      const raiderLot = b.raiderConstruction;
+      const raiderReq = raiderUnit && Data.checkRequirements(raiderUnit.requirements,planet,uni,false);
+      const raiderBusy = raidDock?.isRaiderDockBusy?.(planet);
+      const raiderReady = Boolean(!raiderBusy && (uni.creativeMode || raiderReq?.met));
+      const raidersHtml = b.status === 'active' && raiderUnit ? `
+        <div style="margin-top:14px; padding-top:12px; border-top:1px solid rgba(255,255,255,0.12);">
+          <p><strong>RAZZIATORI</strong> · Operativi in orbita: <strong>${formatNum(planet.fleet?.raider || 0)}</strong></p>
+          ${raiderLot ? `<p class="text-muted">Lotto di ${formatNum(raiderLot.count)} · <span class="live-timer" data-end="${Number(raiderLot.endAt) || 0}">${UI.formatDuration(Math.max(0,Math.ceil((raiderLot.endAt-Date.now())/1000)))}</span></p>` : `
+            ${raiderBusy ? '<p class="text-muted">Il Bacino è già impegnato.</p>' : ''}
+            ${!uni.creativeMode && !raiderReq.met ? `<p class="text-muted">Requisiti mancanti: ${escapeHTML(raiderReq.missing.join(', '))}</p>` : ''}
+            <p class="text-muted">Costo unitario: ${formatNum(raiderUnit.cost.metal)} M · ${formatNum(raiderUnit.cost.crystal)} C.</p>
+            <form id="raider-dock-order">
+              <label for="raider-dock-quantity">Quantità</label>
+              <input id="raider-dock-quantity" name="quantity" type="number" class="form-control" min="1" step="1" value="1" required ${raiderReady ? '' : 'disabled'}>
+              <button type="submit" class="btn btn-blue" ${raiderReady ? '' : 'disabled'}>COSTRUISCI RAZZIATORI</button>
+            </form>`}
+        </div>` : '';
 
       const bacinoArtId = b.status === 'stopped' ? 'bacinoSpazialeStopped' : b.status === 'building' ? 'bacinoSpazialeBuilding' : 'bacinoSpaziale';
       viewport.innerHTML = `
@@ -168,93 +126,37 @@
           ${invictusHtml}
           ${crepuscoloHtml}
           ${galatticaHtml}
-          ${supremaHtml}
+          ${raidersHtml}
         </div>
       `;
-      async function persistSuprema() {
-        await UI.persistUniverseState();
-        UI.updateTopBarNumbers();
-        UI.renderCurrentView();
-      }
-      viewport.querySelector('#supreme-controls')?.addEventListener('submit',async e=>{
-        e.preventDefault();
-        const form=new FormData(e.currentTarget);
-        const ship=ownedDocked.find(s=>s.id===form.get('ship'));
-        if (!ship) return;
-        const count=Number(form.get('qty')), unit=form.get('unit'), role=form.get('role'), now=Date.now();
+      document.getElementById('raider-dock-order')?.addEventListener('submit',async event=>{
+        event.preventDefault();
+        if (UI.blockPendingMutation(uni)) return;
+        const form=event.currentTarget;
+        const button=form.querySelector('button');
+        if (button.disabled) return;
+        button.disabled=true;
         try {
-          assault.advanceOffline(uni,now);
-          switch (e.submitter.value) {
-            case 'load':
-              suprema.load(uni,planet,ship,unit,count);
-              if (role!=='reserve') suprema.assign(ship,unit,count,'reserve',role);
-              break;
-            case 'assign':
-              suprema.assign(ship,unit,count,form.get('source'),role);
-              break;
-            case 'build':
-              suprema.queueShips(ship,uni,Engine,Data.SHIPS,crypto.randomUUID(),unit,count,now);
-              suprema.advanceShipyard(ship,now);
-              break;
-            case 'deposit':
-            case 'withdraw':
-              assault.transfer(planet,ship,form.get('resource'),e.submitter.value==='deposit'?count:-count,now);
-              break;
+          const qty=Number(form.elements.quantity.value);
+          let result;
+          if (st.isMultiplayerMode) {
+            const build=window.__UniversumMPModules?.buildOnlineRaiders;
+            if (typeof build!=='function') throw Error('Costruzione online non disponibile.');
+            result=await build(uni,pIdx,qty);
+          } else {
+            result=raidDock.startRaiderConstruction(uni,pIdx,qty);
+            await UI.persistUniverseState();
           }
-          await persistSuprema();
-        } catch (error) { UI.toast(error.message,'error'); }
-      });
-      viewport.querySelector('#supreme-invasion')?.addEventListener('submit',async e=>{
-        e.preventDefault();
-        const form=new FormData(e.currentTarget);
-        const coords=['g','s','p'].map(k=>Number(form.get(k)));
-        try {
-          const target=window.__UniversumGalaxyModules.generateProceduralSlot(uni,...coords);
-          if (target.ownerType!=='bot') throw Error('Scegli un pianeta nemico occupato.');
-          const selection=form.getAll('selected').map(id=>({id,whenFull:form.get('when-full-'+id)}));
-          assault.start(uni,planet,target,crypto.randomUUID(),selection,form.get('mode'),Number(form.get('hours')),Date.now());
-          await persistSuprema();
-        } catch (error) { UI.toast(error.message,'error'); }
-      });
-      viewport.querySelectorAll('[data-supreme-frequency]').forEach(button=>button.addEventListener('click',async ()=>{
-        const siege=(uni.supremaSieges || []).find(s=>s.id===button.dataset.supremeFrequency);
-        if (!siege) return;
-        try {
-          const now=Date.now();
-          assault.advanceOffline(uni,now);
-          assault.changeFrequency(siege,Number(button.previousElementSibling.value),now);
-          await persistSuprema();
-        } catch (error) { UI.toast(error.message,'error'); }
-      }));
-      viewport.querySelectorAll('[data-supreme-cancel]').forEach(button=>button.addEventListener('click',async ()=>{
-        if (!confirm('Annullare le unità ancora in attesa?')) return;
-        const ship=ownedSupreme.find(s=>s.id===button.dataset.supremeShip);
-        assault.advanceOffline(uni,Date.now());
-        if (ship && suprema.cancelShipOrder(ship,button.dataset.supremeCancel)) await persistSuprema();
-      }));
-      viewport.querySelectorAll('[data-supreme-recall]').forEach(button=>button.addEventListener('click',async ()=>{
-        const siege=(uni.supremaSieges || []).find(s=>s.id===button.dataset.supremeRecall);
-        const now=Date.now();
-        assault.advanceOffline(uni,now);
-        if (siege && !siege.endedAt && siege.nextAt<=now) {
-          UI.toast('Attendere il recupero delle ondate scadute.','error');
-        } else if (siege && assault.recall(uni,siege,now)) await persistSuprema();
-      }));
-      document.getElementById('btn-start-suprema')?.addEventListener('click', async () => {
-        try {
-          suprema.start(uni,planet,crypto.randomUUID(),Date.now(),Galaxy.getInvictusCount(planet,uni).total);
-          await UI.persistUniverseState();
-          UI.renderCurrentView();
-        } catch (error) { UI.toast(error.message,'error'); }
-      });
-      document.getElementById('btn-cancel-suprema')?.addEventListener('click', async () => {
-        if (!confirm('Annullare la costruzione? Sarà rimborsato il 50% delle rate già pagate.')) return;
-        try {
-          if (!suprema.cancel(planet,order.id)) return;
-          await UI.persistUniverseState();
+          if (st.currentUniverse!==uni) return;
           UI.updateTopBarNumbers();
           UI.renderCurrentView();
-        } catch (error) { UI.toast(error.message,'error'); }
+          UI.playSound('complete');
+          UI.toast(result.instant ? 'Razziatori pronti.' : 'Lotto di Razziatori avviato.', 'success');
+        } catch (error) {
+          UI.playSound('error');
+          UI.toast(error.message, 'error');
+          button.disabled=false;
+        }
       });
       document.getElementById('btn-start-galattica')?.addEventListener('click', async () => {
         if (UI.blockPendingMutation(uni)) return;

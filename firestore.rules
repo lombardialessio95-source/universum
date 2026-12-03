@@ -360,13 +360,15 @@ service cloud.firestore {
       let projected=proof.shipsBefore;
       let queued=before.get('shipyardQueue',[]).size()>0;
       return proof.keys().hasOnly(['shipsBefore','resourcesBefore','resourcesDebit'])
-        && ships.size()>0 && ships.keys().hasOnly(['smallCargo','largeCargo','lightFighter','heavyFighter','cruiser','battleship','bomber','battlecruiser','colonyShip','recycler','espionageProbe','mothership','deathStar'])
+        && ships.size()>0 && ships.keys().hasOnly(['smallCargo','largeCargo','lightFighter','heavyFighter','cruiser','battleship','bomber','battlecruiser','colonyShip','recycler','espionageProbe','mothership','deathStar','raider'])
         && proof.shipsBefore.keys()==ships.keys()
         && proof.resourcesDebit.keys().hasOnly(['metal','crystal','deuterium'])
         && proof.resourcesBefore.keys().hasOnly(['metal','crystal','deuterium'])
         && proof.resourcesDebit.metal==f.cargo.metal && proof.resourcesDebit.crystal==f.cargo.crystal
         && proof.resourcesDebit.deuterium>=f.cargo.deuterium+1+(f.mission=='expedition' && f.get('blackHole',false) ? 50000 : 0)
         && resourceDebited(after,proof,'metal') && resourceDebited(after,proof,'crystal') && resourceDebited(after,proof,'deuterium')
+        && (!('raider' in ships) || (f.mission=='raid' && proof.resourcesDebit.deuterium==f.cargo.deuterium+f.raidFuelReserve
+          && raidStockDebited(ships.raider,before,after)))
         && (!('smallCargo' in ships) || shipDebited(ships.smallCargo,final.smallCargo,queued ? projected.smallCargo : stock.get('smallCargo',0)+inbox.get('smallCargo',0)))
         && (!('largeCargo' in ships) || shipDebited(ships.largeCargo,final.largeCargo,queued ? projected.largeCargo : stock.get('largeCargo',0)+inbox.get('largeCargo',0)))
         && (!('lightFighter' in ships) || shipDebited(ships.lightFighter,final.lightFighter,queued ? projected.lightFighter : stock.get('lightFighter',0)+inbox.get('lightFighter',0)))
@@ -567,10 +569,61 @@ service cloud.firestore {
           && d.occupationTargetId is string && d.occupationTargetId!=''
           && get(originPath(uniId,d.targetKey)).data.id==d.occupationTargetId;
     }
+    function raidStockDebited(count,before,after) {
+      let dock=before.get('bacinoSpaziale',null);
+      let finalDock=after.get('bacinoSpaziale',null);
+      let lot=dock is map ? dock.get('raiderConstruction',null) : null;
+      let matured=lot is map && lot.count is int && lot.endAt<=request.time.toMillis()
+        && finalDock is map && finalDock.get('raiderConstruction',null)==null ? lot.count : 0;
+      let available=before.fleet.get('raider',0)+before.get('inbox',{}).get('fleet',{}).get('raider',0)+matured;
+      return after.fleet.raider is int && after.fleet.raider>=0 && after.fleet.raider+count==available;
+    }
+    function validRaidWorld(d,t) {
+      let uid=t.get('ownerUid',null);
+      let embargo=t.get('embargo',null);
+      let occupation=t.get('occupation',null);
+      return t.id==d.raidTargetId && uid==d.defenderUid && uid!=d.attackerUid
+        && (uid!=null || t.get('isNpc',false))
+        && embargo==null && occupation==null;
+    }
+    function validNewPlayerRaid(uniId,fleetId,d) {
+      let origin=originPath(uniId,d.originKey);
+      let target=originPath(uniId,d.targetKey);
+      let owner=pilotPath(uniId,d.attackerUid);
+      return d.mission=='raid' && d.attackerUid==request.auth.uid && d.departureAt==request.time
+        && d.status=='outbound' && d.resolved==false && ordinaryHumanFleet(d)
+        && !d.keys().hasAny(['occupationTermsV2','occupationActivationAt','occupationActivationUid','occupationBattleResult','occupationRulesVersion','occupationTargetId','rewardRulesVersion','spyTargetId','pendingRansom'])
+        && !d.get('blackHole',false) && d.raidTargetId is string && d.raidTargetId!=''
+        && d.raidFuelReserve is int && d.raidFuelReserve>=1
+        && validFleetAlias(d) && d.ships.keys().hasOnly(['raider']) && validFleetAmount(d.ships.raider)
+        && d.ships.raider>0 && validNewFleetCargo(d)
+        && d.cargo.metal+d.cargo.crystal+d.cargo.deuterium+d.raidFuelReserve<=d.ships.raider*100
+        && validNewFleetClock(d,false) && validFleetCoordinatePair(uniId,d,false)
+        && d.originKey!=d.targetKey && get(origin).data.ownerUid==request.auth.uid
+        && get(origin).data.get('embargo',null)==null && get(origin).data.get('occupation',null)==null
+        && validRaidWorld(d,get(target).data)
+        && getAfter(owner).data.raidFleetId==fleetId && getAfter(owner).data.raidLaunchedAt==request.time
+        && validOrdinaryCreate(uniId,fleetId);
+    }
+    function validRaidProfile(uniId,p) {
+      let old=resource.data.get('raidFleetId',null);
+      let clock=resource.data.get('raidLaunchedAt',null);
+      let id=request.resource.data.get('raidFleetId',null);
+      let flight=flightPath(uniId,id);
+      return id is string && id.size()>0 && old!=id
+        && (clock==null || fleetTimestampClock(request.time)>=fleetTimestampClock(clock)+10800000)
+        && (old==null || !exists(flightPath(uniId,old)) || get(flightPath(uniId,old)).data.resolved==true)
+        && !exists(flight) && getAfter(flight).data.mission=='raid'
+        && getAfter(flight).data.attackerUid==p
+        && request.resource.data.raidLaunchedAt==request.time
+        && request.resource.data.ordinaryDispatchReceipt.operationId==id;
+    }
     function validNewFleetCreate(uniId,fleetId) {
       let d=request.resource.data;
       let npc=d.attackerUid!=request.auth.uid;
-      return !d.keys().hasAny(['occupationTermsV2','occupationActivationAt','occupationActivationUid','occupationBattleResult'])
+      return d.mission=='raid' ? validNewPlayerRaid(uniId,fleetId,d)
+        : !d.ships.keys().hasAny(['raider'])
+        && !d.keys().hasAny(['raidTargetId','raidFuelReserve','occupationTermsV2','occupationActivationAt','occupationActivationUid','occupationBattleResult'])
         && validOccupationDispatchFlag(uniId,d,npc)
         && validFleetAlias(d) && validNewFleetCargo(d) && validNewFleetClock(d,npc)
         && validFleetCoordinatePair(uniId,d,npc)
@@ -1479,6 +1532,65 @@ service cloud.firestore {
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(stockFields)
         && request.resource.data.get('inbox',{}).get('dockReturns',{})==resource.data.get('inbox',{}).get('dockReturns',{});
     }
+    function raidStockDelta(before,after,old,next,k) {
+      let a=before.get('inbox',{}).get('resources',{}).get(k,0);
+      let b=after.get('inbox',{}).get('resources',{}).get(k,0);
+      let wanted=next.cargo.get(k,0)-old.cargo.get(k,0);
+      return wanted>=0 && a-b==wanted;
+    }
+    function validRaidPlanet(uniId,planetId,fleetId) {
+      let ref=flightPath(uniId,fleetId);
+      let f=get(ref).data;
+      let n=getAfter(ref).data;
+      let a=resource.data;
+      let b=request.resource.data;
+      let npc=a.get('isNpc',false);
+      return f.mission=='raid' && f.status=='outbound' && f.targetKey==planetId
+        && fleetDue(f,'outbound',request.time.toMillis()) && validRaidWorld(f,a)
+        && request.auth.uid in [f.attackerUid,f.defenderUid]
+        && n.mission=='raid' && n.status in ['returning','completed']
+        && b.diff(a).affectedKeys().hasOnly(npc ? ['fleet','defenses','inbox','debris','lastRaidResolutionId']
+          : ['inbox','debris','lastRaidResolutionId'])
+        && b.get('inbox',{}).diff(a.get('inbox',{})).affectedKeys().hasOnly(npc ? ['resources']
+          : ['resources','fleet','defenses','hangarLosses','serviceEvents'])
+        && (n.status=='returning'
+          ? (raidStockDelta(a,b,f,n,'metal') && raidStockDelta(a,b,f,n,'crystal')
+             && raidStockDelta(a,b,f,n,'deuterium'))
+          : (b.get('resources',null)==a.get('resources',null)
+             && b.get('inbox',{}).get('resources',{})==a.get('inbox',{}).get('resources',{})));
+    }
+    function raidCargoTotal(c) { return c.metal+c.crystal+c.deuterium; }
+    function validRaidOutcome(uniId,fleetId,old,next) {
+      let survivors=next.ships.get('raider',0);
+      return next.mission=='raid' && validNewFleetCargo(next)
+        && next.ships.keys().hasOnly(['raider']) && next.get('carrierHangars',[]).size()==0
+        && next.get('fleet',next.ships)==next.ships && survivors is int && survivors<=old.ships.raider
+        && (next.status=='completed'
+          ? survivors==0 && raidCargoTotal(next.cargo)==0
+          : next.status=='returning' && survivors>0
+            && next.cargo.metal>=old.cargo.metal && next.cargo.crystal>=old.cargo.crystal
+            && next.cargo.deuterium>=old.cargo.deuterium
+            && (next.cargo==old.cargo ||
+              (raidCargoTotal(next.cargo)+old.raidFuelReserve<=survivors*100
+                && getAfter(originPath(uniId,old.targetKey)).data.lastRaidResolutionId==fleetId)));
+    }
+    function validRaidFleetUpdate(uniId,fleetId) {
+      let old=resource.data;
+      let next=request.resource.data;
+      let changed=next.diff(old).affectedKeys();
+      let handlingCargo=changed.hasAny(['ships','fleet','cargo','carrierHangars']);
+      return fleetParty() && changed.hasOnly(['status','phase','resolved','completedAt','arrivalTime','returnTime','departureTime',
+          'ships','fleet','cargo','carrierHangars','schemaVersion','mission'])
+        && validFleetStructuralUpdate(old,next,request.time.toMillis())
+        && (old.status=='returning'
+          ? next.status=='completed' && next.mission==old.mission && old.attackerUid==request.auth.uid && !handlingCargo
+          : old.status=='outbound' && (next.status=='outbound'
+            ? next.mission=='raid' && !handlingCargo
+            : next.mission=='recall'
+              ? next.status=='returning' && !handlingCargo
+              : validRaidOutcome(uniId,fleetId,old,next)));
+    }
+
     // P-R5: validazione schema per un messaggio di rapporto (messages)
     function validReport() {
       return request.resource.data.recipientUid is string
@@ -1522,8 +1634,10 @@ service cloud.firestore {
         allow read: if signedIn();
         allow create: if signedIn() && request.auth.uid == playerId && underServerLimit(uniId)
           && request.resource.data.at05ProfileCreatedAt == request.time && request.resource.data.joinedAt is int
-          && !('ordinaryDispatchReceipt' in request.resource.data);
+          && !request.resource.data.keys().hasAny(['ordinaryDispatchReceipt','raidFleetId','raidLaunchedAt']);
         allow update: if signedIn() && request.auth.uid == playerId
+          && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['raidFleetId','raidLaunchedAt'])
+            || validRaidProfile(uniId,playerId))
           && (validReceiptAck() || ((!('serviceRevision' in resource.data) ||
             request.resource.data.diff(resource.data).affectedKeys().hasOnly(['lastSeen','nickname']) ||
             request.resource.data.serviceRevision == resource.data.serviceRevision + 1)
@@ -1589,7 +1703,7 @@ service cloud.firestore {
         allow read: if signedIn();
         allow create: if signedIn() && !registeredOccupation(request.resource.data)
           && occupationDebits(request.resource.data).size()==0 && occupationEvents(request.resource.data).size()==0
-          && !request.resource.data.keys().hasAny(['ordinaryDispatchId','lastSpyInterceptionId']) && (
+          && !request.resource.data.keys().hasAny(['ordinaryDispatchId','lastSpyInterceptionId','lastRaidResolutionId']) && (
           request.resource.data.ownerUid == request.auth.uid
           || (request.resource.data.isNpc == true && isFounder(uniId))
           || (request.resource.data.isNpc == true
@@ -1597,6 +1711,9 @@ service cloud.firestore {
             && exists(/databases/$(database)/documents/online_universes/$(uniId))
             && 'botConfig' in get(/databases/$(database)/documents/online_universes/$(uniId)).data)
         );
+        allow update: if signedIn() && request.resource.data.diff(resource.data).affectedKeys().hasAny(['lastRaidResolutionId'])
+          && request.resource.data.lastRaidResolutionId is string
+          && validRaidPlanet(uniId,planetId,request.resource.data.lastRaidResolutionId);
         allow update: if signedIn() && registeredOccupation(request.resource.data)
           && validOccupationActivationPlanet(uniId,planetId,resource.data,request.resource.data);
         allow update: if signedIn()
@@ -1606,6 +1723,7 @@ service cloud.firestore {
         allow update: if signedIn() && registeredOccupation(resource.data)
           && !registeredOccupation(request.resource.data) && bookedTerminalPlanet(uniId,planetId,resource.data,request.resource.data);
         allow update: if signedIn()
+          && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['lastRaidResolutionId'])
           && occupationDebitsPreserved(resource.data,request.resource.data)
           && protectedOccupationChange(uniId,planetId,resource.data,request.resource.data)
           && (request.resource.data.diff(resource.data).affectedKeys().hasAny(['lastSpyInterceptionId'])
@@ -1637,17 +1755,6 @@ service cloud.firestore {
           ? occupationForfeitedByAbandonment(resource.data,get(occupationSlotPath(uniId,planetId)).data,
               getAfter(occupationSlotPath(uniId,planetId)).data)
           : (resource.data.ownerUid == request.auth.uid || isFounder(uniId)));
-      }
-
-      // Supremas staging: only the callable may change either document.
-      // Access to the private battle and its receipts is denied to all browsers.
-      match /supremaRecoveryPublic/{siegeId} {
-        allow read: if signedIn() && request.auth.uid in resource.data.participants;
-        allow write: if false;
-      }
-
-      match /supremaRecoveryPrivate/{document=**} {
-        allow read, write: if false;
       }
 
       function validGalStrike(galId) {
@@ -1715,8 +1822,10 @@ service cloud.firestore {
           && request.resource.data.status=='completed'
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status','phase','resolved','completedAt','schemaVersion'])
           && validFleetStructuralUpdate(resource.data,request.resource.data,fleetTimestampClock(request.time));
+        allow update: if signedIn() && ('raidTargetId' in resource.data)
+          && validRaidFleetUpdate(uniId,fleetId);
         allow update: if signedIn() && fleetParty() ? (
-          !resource.data.keys().hasAny(['occupationTermsV2','occupationBattleResult'])
+          !resource.data.keys().hasAny(['occupationTermsV2','occupationBattleResult','raidTargetId'])
           && (resource.data.get('occupationRulesVersion',0)!=2 || (
             request.resource.data.status!='occupy'
             && (resource.data.status!='outbound' ||
@@ -1738,7 +1847,7 @@ service cloud.firestore {
                 && request.resource.data.mission == 'recall'
                 && request.resource.data.status == 'returning')
           ) ? validFleetStructuralUpdate(resource.data, request.resource.data, fleetTimestampClock(request.time)) : false) : false;
-        allow delete: if signedIn()
+        allow delete: if signedIn() && (!('raidTargetId' in resource.data) || resource.data.resolved==true)
           && (resource.data.attackerUid == request.auth.uid || isFounder(uniId));
       }
 

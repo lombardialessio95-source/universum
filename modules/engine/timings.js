@@ -13,7 +13,6 @@
 
 
   // F-MOV-B: separate accessor, intentionally identical policy for existing universes.
-  // militarySpeed is reserved for the Suprema; no settings or migration here.
   function getEffectiveMilitarySpeed(universe, now = Date.now()) {
     return getEffectiveSpeed(universe, now);
   }
@@ -65,19 +64,19 @@
   }
 
 
-  function getSingleUnitTime(universe, planet, unitId, isDefense = false, legacyInternalYard = false) {
+  function getSingleUnitTime(universe, planet, unitId, isDefense = false, legacyInternalYard = false, now = Date.now()) {
     if (universe.creativeMode) return 0;
     const Data = getData();
     const unit = isDefense ? Data.DEFENSES[unitId] : Data.SHIPS[unitId];
     if (!unit) return 1;
 
-    const effectiveSpeed = getEffectiveSpeed(universe);
+    const effectiveSpeed = getEffectiveSpeed(universe, now);
     const shipyardLv = Number(planet.buildings?.shipyard || 0);
     const naniteLv = Number(planet.buildings?.naniteFactory || 0);
     const secretYardLv = Number(planet.moon?.buildings?.secretShipyard || 0);
 
-    // Il cantiere interno della Suprema è fuori dal perimetro F-ECON.
-    const extra = (legacyInternalYard || unit.specialConstruction === 'bacino') ? (unit.attack + unit.shield) * 0.5 + (unit.complexity || 1) * 500 : 0;
+    // I Razziatori adottano il tempo ordinario sul loro costo effettivo.
+    const extra = (legacyInternalYard || (unitId !== 'raider' && unit.specialConstruction === 'bacino')) ? (unit.attack + unit.shield) * 0.5 + (unit.complexity || 1) * 500 : 0;
     let rawSeconds = ((unit.cost.metal + unit.cost.crystal + extra) /
       (2500 * (1 + shipyardLv) * Math.pow(2, naniteLv) * effectiveSpeed)) * 3600;
 

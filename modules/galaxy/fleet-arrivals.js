@@ -98,6 +98,45 @@
     if (!flt.fleet && flt.ships) flt.fleet = Object.assign({}, flt.ships);
     if (!flt.ships && flt.fleet) flt.ships = Object.assign({}, flt.fleet);
 
+    if (flt.mission==='raid') {
+      const R=window.UniversumRaiders;
+      const checked=R?.offlineTarget(universe,flt.targetCoords,now);
+      let result;
+      if (checked && typeof flt.raidTargetId==='string' && checked.id===flt.raidTargetId) {
+        try {
+          result=R.resolve({ships:flt.fleet,attackerTech:flt.spyDepartureTech || {},target:checked.slot,
+            cargo:flt.cargo,fuelReserve:flt.raidFuelReserve,draw:Math.random(),
+            random:G.spyBattleRandom(Math.floor(Math.random()*4294967296))});
+          const {loot,battle}=result, slot=checked.slot;
+          const previous=universe.galaxyDeltas[key] || {};
+          const material=Object.values(loot).some(n=>n>0);
+          const debit=material ? {lootedAt:now,resourcesOverride:Object.fromEntries(lootKeys.map(k=>[k,Number(slot.resources[k] || 0)-loot[k]]))} : {};
+          const damage=battle ? {fleetOverride:battle.defenderFleetSurvivors,defensesOverride:battle.repairedDefenses,
+            debris:G.mergeSpyDebris(slot.debris || {metal:0,crystal:0},battle.debris)} : {};
+          if (material || battle) universe.galaxyDeltas[key]={...previous,...debit,...damage};
+        } catch (error) {
+          result=null;
+        }
+      }
+      flt.status='returning';
+      if (!result) {
+        addMessage(universe,'combat',`Razzia annullata [${key}]`,'Bersaglio o saldi non più verificabili. Rientro senza prelievo.');
+        return;
+      }
+      flt.fleet={...result.ships};
+      flt.ships={...result.ships};
+      flt.cargo=result.cargo;
+      const n=result.ships.raider || 0;
+      const {metal,crystal,deuterium}=result.loot;
+      addMessage(universe,'combat',`Razzia [${key}]`,(result.intercepted ? 'Intercettazione. ' : 'Nessuna intercettazione. ')+
+        `Razziatori superstiti: ${n}. Bottino: ${metal} M, ${crystal} C, ${deuterium} D.`);
+      if (!n) {
+        flt.status='completed';
+        return 'remove';
+      }
+      return;
+    }
+
     if (flt.mission === 'spy') {
       const slot = generateProceduralSlot(universe, flt.targetCoords.g, flt.targetCoords.s, flt.targetCoords.p);
       if (slot.ownerType !== 'bot') {

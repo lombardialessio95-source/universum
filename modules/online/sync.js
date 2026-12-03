@@ -184,11 +184,6 @@
       hangars(siege.ships,siege.carrierHangars);
     }
     if (['travelling','limbo'].includes(universeObj.crepuscoloLimbo?.status)) add(ships,'crepuscolo',1);
-    // La Suprema non è una classe SHIPS: nessuna nuova tariffa per lo scafo.
-    // Le navi ordinarie nel suo inventario invece hanno già un peso definito.
-    for (const s of universeObj.supremes || []) {
-      for (const role of ['escort','invasion','reserve']) units(ships,s.hangar?.[role]);
-    }
     researchPts = 350 * levels(universeObj.researches);
     const score = (counts,catalog) => Object.entries(counts).reduce((pts,[id,n])=>{
       const cost = catalog?.[id]?.cost;
@@ -333,9 +328,12 @@
     const events = planets.flatMap(p=>Object.entries(p.inbox?.serviceEvents || {}).map(([key,event])=>({p,key,event})));
     const timed=planets.flatMap(p=>occupationResourceEvents(p).map(event=>({p,key:event.id,event,timed:true})));
     if (!engine || !services || (!events.some(({event})=>!event.chronologyOnly) && !services.hasServices({planets}))) {
-      u.planets = planets.map(p=>calculateLiveResources(p,u.speed,
-        (serverRecovery || p.inbox?.occupationEvents)
-          ? {now,researches:u.researches || {}} : null));
+      u.planets = planets.map(p=>{
+        const local=calculateLiveResources(p,u.speed,(serverRecovery || p.inbox?.occupationEvents)
+          ? {now,researches:u.researches || {}} : null);
+        window.__UniversumGalaxyModules?.settleRaiderConstruction?.(local,now);
+        return local;
+      });
       return;
     }
     const plans = new Map(planets.map(p=>[p,hangarPlan(p.inbox)]));
@@ -472,7 +470,9 @@
       res[k] = Math.max(0, Math.floor(Number(res[k] || 0) + Number(inbox.resources?.[k] || 0)));
     }
     live.resources = res;
-    live.fleet = _applyUnitDelta(planetDoc.fleet, inbox.fleet);
+    if (!live.isNpc && live.bacinoSpaziale?.raiderConstruction)
+      window.__UniversumGalaxyModules?.settleRaiderConstruction?.(live,recovery?.now ?? Date.now());
+    live.fleet = _applyUnitDelta(live.fleet, inbox.fleet);
     if (window.UniversumHangars && (live.fleet.mothership || planetDoc.mothershipHangars?.length ||
         inbox.hangarReturns || inbox.hangarLosses)) {
       window.UniversumHangars.applyInbox(live,inbox,Number(planetDoc.fleet?.mothership || 0));
@@ -503,7 +503,7 @@
   }
 
 
-  function _writePlanetResult(tx, ref, before, after, resolutionFleetId = null, returningHangars = false, spyInterception = false, occupationBattle = false) {
+  function _writePlanetResult(tx, ref, before, after, resolutionFleetId = null, returningHangars = false, spyInterception = false, occupationBattle = false, raid = false) {
     if (!before || !after) return;
     const FV = firebase.firestore.FieldValue;
     const upd = {};
@@ -535,9 +535,13 @@
       upd.defenseQueue = [];
       upd.lastUpdated = Date.now();
       upd.inbox = FV.delete();
-    } else if (after.isNpc && spyInterception) {
+    } else if (after.isNpc && (spyInterception || raid)) {
       if (!same(before.fleet,after.fleet)) upd.fleet=floorMap(after.fleet);
       if (!same(before.defenses,after.defenses)) upd.defenses=floorMap(after.defenses);
+      if (raid) for (const k of _INBOX_RES_KEYS) {
+        const d=Math.round(Number(after.resources?.[k] || 0)-Number(before.resources?.[k] || 0));
+        if (d) upd[`inbox.resources.${k}`]=FV.increment(d);
+      }
     } else if (after.isNpc && !occupationBattle) {
       upd.resources = floorMap(after.resources);
       upd.fleet = floorMap(after.fleet);
@@ -571,6 +575,7 @@
       recordServiceEvent(upd,before.fleet,delta.fleet,delta.resources,delta.defenses,before.serviceEvents,hangarOp,occupationBattle ? resolutionFleetId : null);
     }
     if (occupationBattle) upd.lastResolutionFleetId=resolutionFleetId;
+    if (raid) upd.lastRaidResolutionId=resolutionFleetId;
     if (Object.keys(upd).length > 0) {
       if (spyInterception) upd.lastSpyInterceptionId=resolutionFleetId;
       tx.update(ref, upd);
@@ -822,7 +827,7 @@
     return merged.concat([...byId.values()]);
   }
 
-  async function saveCheckpoint(universeObj, { force = false, dispatch = null, galLaunch = null, recoveryEpoch } = {}) {
+  async function saveCheckpoint(universeObj, { force = false, dispatch = null, galLaunch = null, recoveryEpoch, raiderOrder = null } = {}) {
     const auth = getAuth();
     const db = getDB();
     const user = auth.currentUser;
@@ -856,7 +861,7 @@
 
     const outcome=dispatch?.ordinary ? dispatch.outcome : null;
     if (dispatch?.ordinary && !outcome) throw Error('Dispatch ordinario non autorizzato.');
-    let terminalReceipt, debitProof;
+    let terminalReceipt, debitProof, stagedRaiderOrder;
     const birthLotsWritten = [];
     const legacyHangarsWritten = [];
     const hangars = window.UniversumHangars;
@@ -870,6 +875,7 @@
       moonUpdates = [];
       birthLotsWritten.length = 0;
       legacyHangarsWritten.length = 0;
+      stagedRaiderOrder=undefined;
       const entries = planets.map((p) => ({ p, ref: planetsCol.doc(coordsToKey(p.coords)) }));
       const snaps = await Promise.all(entries.map((e) => tx.get(e.ref)));
       const identitySnap=await tx.get(playerRef);
@@ -916,6 +922,22 @@
       if (dispatch) {
         const origin = entries.findIndex(e=>e.ref.id===dispatch.doc.originKey);
         if (origin < 0 || snaps[origin].data()?.ownerUid !== user.uid) throw conflict();
+        if (dispatch.doc.mission === 'raid') {
+          const source=snaps[origin].data();
+          if (source.embargo || source.occupation) throw Error('Il pianeta di partenza è protetto da un assedio.');
+          const raid=window.UniversumRaiders;
+          const d=dispatch.doc;
+          const last=identity.raidLaunchedAt;
+          if (!versioned || (last!=null && (!last.toMillis || nowTs<last.toMillis()+raid.cooldownMs)))
+            throw Error('Razzia in ricarica.');
+          if (identity.raidFleetId) {
+            const previous=await tx.get(uniRef.collection('fleets').doc(identity.raidFleetId));
+            if (previous.exists && previous.data().resolved!==true) throw Error('Una Razzia è ancora in corso.');
+          }
+          const dest=(await tx.get(planetsCol.doc(d.targetKey))).data();
+          if (!G.validRaidTarget(dest,user.uid) || dest.id!==d.raidTargetId || (dest.ownerUid || null)!==d.defenderUid)
+            throw Error('Il bersaglio della Razzia è cambiato.');
+        }
         if (dispatch.doc.mission === 'incursion') {
           const dest = await tx.get(planetsCol.doc(dispatch.doc.targetKey));
           if (!dest.exists || (dest.data().ownerUid === user.uid) ||
@@ -951,7 +973,12 @@
         const inbox = pendingInbox(p,data);
         const sending = dispatch && e.ref.id === dispatch.doc.originKey;
         const dockPlanet=dockState?.planets.find(item=>item.id===p.id);
-        const model = sending ? clone(dockPlanet || p) : dockPlanet || p;
+        let model = sending ? clone(dockPlanet || p) : dockPlanet || p;
+        if (raiderOrder?.planetId===p.id) {
+          if (sending || dispatch || galLaunch || stagedRaiderOrder) throw conflict();
+          stagedRaiderOrder=G.stageRaiderDockOrder(universeObj,model,data,raiderOrder,nowTs);
+          model=stagedRaiderOrder.model;
+        }
         const H = window.UniversumHangars;
         let legacyStaged = false;
         // Se H.take normalizzerebbe la copia della partenza, conserva gli
@@ -1032,6 +1059,7 @@
         if (_hasInbox(data)) reconciled.push({ planet: p, inbox });
       });
 
+      if (raiderOrder && !stagedRaiderOrder) throw conflict();
       if (checkCapacity && (totals[services.forge] > 5 || totals[services.oracle] > 3)) throw conflict();
       for (const write of galWrites) {
         tx.set(write.ref,write.data);
@@ -1053,6 +1081,7 @@
       pointsChanged = nextPoints !== undefined && nextPoints !== identity.points;
       const playerPayload = {
         ...(terminalReceipt ? {ordinaryDispatchReceipt:terminalReceipt} : {}),
+        ...(dispatch?.doc.mission==='raid' ? {raidFleetId:dispatch.ref.id,raidLaunchedAt:firebase.firestore.FieldValue.serverTimestamp()} : {}),
         ...(versioned ? {serviceRevision:expected+1,serviceCheckpoint:nowTs,
           checkpointPlanets:entries.filter((e,i)=>snaps[i].data()?.ownerUid===user.uid).map(e=>e.ref.id),
           specialistBuilt:universeObj.specialistBuilt || {}, specialistFlights:activeRefs} : {}),
@@ -1086,6 +1115,7 @@
     });
     for (const {planet,manifest} of legacyUpdates) planet.mothershipHangars = manifest;
     if (versioned) universeObj.serviceRevision = expected+1;
+    if (dispatch?.doc.mission==='raid') universeObj.raidReadyAt=dispatch.doc.departureTime+window.UniversumRaiders.cooldownMs;
     for (const {planet,lots} of birthLotsWritten) hangars.confirmBirth(planet,lots);
     for (const write of galWrites) {
       universeObj.galatticaVersions ||= {};
@@ -1112,6 +1142,10 @@
       if (dockState.messages.length) (universeObj.messages ||= []).unshift(...dockState.messages);
     }
     if (dispatch) debitFleet(universeObj,planets.find(p=>coordsToKey(p.coords)===dispatch.doc.originKey),dispatch,Date.now(),false);
+    if (stagedRaiderOrder) {
+      G.commitRaiderDockOrder(universeObj,stagedRaiderOrder);
+      raiderOrder.result=stagedRaiderOrder.result;
+    }
     for (const p of planets) {
       appliedEvents.delete(p);
       appliedOccupationEvents.delete(p);

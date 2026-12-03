@@ -66,7 +66,7 @@ group='tempi-unita';
 for(const speed of [1,5,10])for(const turbo of [false,true])for(const y of [0,6,12])for(const n of [0,3,20])for(const secret of [0,1,3,5]){
  const {u,p}=fixture(speed);p.buildings.shipyard=y;p.buildings.naniteFactory=n;p.moon={buildings:{secretShipyard:secret}};u.turboUntil=turbo?T+1000:0;
  for(const [def,dict] of [[false,D.SHIPS],[true,D.DEFENSES]])for(const [id,item] of Object.entries(dict)){
-  const extra=item.specialConstruction==='bacino'?(item.attack+item.shield)*.5+(item.complexity||1)*500:0;
+  const extra=id!=='raider'&&item.specialConstruction==='bacino'?(item.attack+item.shield)*.5+(item.complexity||1)*500:0;
   const raw=(item.cost.metal+item.cost.crystal+extra)/(2500*(1+y)*2**n*speed*(turbo?2:1))*3600;
   eq(E.getSingleUnitTime(u,p,id,def),Math.max(1,floor(raw*(def?1:1-Math.min(.6,secret*.2)))),id+' tempo unitario');
   const c=E.getUnitCostAdjusted(p,id,def),mult=!def&&secret>0?1.2:1;

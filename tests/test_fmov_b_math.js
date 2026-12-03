@@ -35,7 +35,7 @@ for(const row of matrix){const {fleet,tech,distance,speed,pct,fuelCost,capacity,
 }
 console.log('54/54 frozen F-MOV-A cases; 162 previews, 108 real offline engine launches PASS');
 const tech={combustionDrive:6,impulseDrive:4,hyperspaceDrive:4,computerTech:10,expeditionTech:4};
-const ids=Object.keys(D.SHIPS).filter(id=>!['solarSatellite','invictus','crepuscolo','hephaestusForge','prometheusOracle'].includes(id));
+const ids=Object.keys(D.SHIPS).filter(id=>!['solarSatellite','invictus','crepuscolo','hephaestusForge','prometheusOracle','raider'].includes(id));
 const fleets=[...ids.map(id=>({[id]:1})),...ids.map(id=>({[id]:1000})),{cruiser:1,battleship:1,recycler:1},{espionageProbe:1000,deathStar:1},{lightFighter:1000,bomber:10},{smallCargo:1,largeCargo:1}];
 let sweep=0,under5=0,under10=0,changed=0,blocked=0,legacyCarriers=0;
 for(const fleet of fleets)for(const d of [5,1005,1075,2795,10000,39374,39375,50010,20000,160000])for(const speed of [1,2,5,10,100,1000])for(const pct of [10,20,30,40,50,60,70,80,90,100]){

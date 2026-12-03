@@ -21,11 +21,11 @@
 
   // Explicit opt-in for new departures. Returns and existing missions use their stored timing.
   const ORDINARY_MIN_TRAVEL_SEC = 10;
-  const ORDINARY_MISSIONS = new Set(['attack','transport','deploy','spy','colonize','recycle','destroyMoon','explore','expedition']);
+  const ORDINARY_MISSIONS = new Set(['attack','transport','deploy','spy','colonize','recycle','destroyMoon','explore','expedition','raid']);
   const EXCLUDED_SHIPS = new Set(['hephaestusForge','prometheusOracle']);
   const GALATTICA_ORDINARY_MISSIONS = new Set(['attack','transport','spy','recycle','destroyMoon']);
   function usesOrdinaryTravel(universe, fleet, mission) {
-    if (universe.creativeMode || !ORDINARY_MISSIONS.has(mission)) return false;
+    if ((universe.creativeMode && mission!=='raid') || !ORDINARY_MISSIONS.has(mission)) return false;
     const carrier = Number(fleet?.mothership)>0;
     const dock = Number(fleet?.invictus)>0 || Number(fleet?.crepuscolo)>0;
     if ((carrier || dock) && (mission==='explore' || mission==='expedition')) return false;
@@ -159,6 +159,13 @@
   function launchFleet(universe, originPlanetIndex, targetCoords, mission, fleetSelection, cargo = { metal: 0, crystal: 0, deuterium: 0 }, options = {}) {
     const isGalatticaOrigin = options.originType === 'galattica';
     const hangars = window.UniversumHangars;
+    const R=window.UniversumRaiders;
+    const raid=mission==='raid';
+    const launchAt=raid ? Date.now() : null;
+    if (raid && !R) throw Error('Razzia non disponibile.');
+    R?.validateComposition(mission,fleetSelection);
+    if (raid && (isGalatticaOrigin || !R.canLaunch(universe,launchAt)))
+      throw Error(isGalatticaOrigin ? 'La Razzia parte soltanto da un pianeta.' : 'Una Razzia è in corso o la ricarica imperiale non è terminata.');
 
     let originP = null;
     let originG = null;
@@ -189,6 +196,10 @@
     if (findEmbargoAt(universe, targetCoords) && mission !== 'attack') {
       throw new Error(`Rotta bloccata dall'Embargo Planetario su [${targetCoords.g}:${targetCoords.s}:${targetCoords.p}].`);
     }
+
+    const raidTarget=raid ? R.offlineTarget(universe,targetCoords,launchAt) : null;
+    if (raid && (!raidTarget || window.UniversumOccupation?.activeAt(universe,originCoords,launchAt)))
+      throw Error('Razzia: pianeta di partenza o bersaglio protetto oppure non disponibile.');
 
     if (mission === 'occupy' && !window.UniversumOccupation.mayStart(universe,targetCoords,Date.now()))
       throw Error('Occupazione attiva o riposo di 24 ore non concluso.');
@@ -232,6 +243,7 @@
       totalCargoCap += (Data.SHIPS[id]?.cargo || 0) * qty;
     }
 
+    if (raid) R.validateComposition(mission,cleanFleet);
     if (totalShips === 0) throw new Error('Seleziona almeno una nave per la missione.');
 
     if (mission === 'incursion' && isGalatticaOrigin) throw new Error('Incursione: partenza solo da un pianeta.');
@@ -296,7 +308,7 @@
 
     const holdDurationSec=exploration?.holdDurationSec || 0;
     validateExpectedFlightQuote(fleetStats,holdDurationSec,holdFuel,options.expectedFlightStats,invictusJumpFuel);
-    const ordinaryDepartureTime=fleetStats.ordinary ? Date.now() : null;
+    const ordinaryDepartureTime=fleetStats.ordinary ? (launchAt ?? Date.now()) : null;
     if (fleetStats.ordinary) validateOrdinaryFlight(fleetStats,{metal:loadM,crystal:loadC,deuterium:loadD},blackHoleFee,holdDurationSec,ordinaryDepartureTime,holdFuel,invictusJumpFuel,
       (isGalatticaOrigin || cleanFleet.invictus || cleanFleet.crepuscolo) ? [originCoords,targetCoords] : null);
 
@@ -337,14 +349,15 @@
       }
     }
 
-    const now = ordinaryDepartureTime ?? Date.now();
+    const now = launchAt ?? ordinaryDepartureTime ?? Date.now();
     const timeline = mission === 'explore' && MCore?.buildExplorationTimeline
       ? MCore.buildExplorationTimeline(now, durationSec,
           fleetStats.ordinary ? holdDurationSec : MCore.getExplorationHoldDurationSec(universe,exploreHours))
       : null;
     if (specialistTransfer) window.UniversumServices.settlePlanet(universe,originP);
     const missionObj = {
-      ...(mission==='spy' ? {spyDepartureTech:Object.fromEntries(
+      ...(raid ? {raidTargetId:raidTarget.id,raidFuelReserve:fleetStats.fuelCost} : {}),
+      ...(mission==='spy' || raid ? {spyDepartureTech:Object.fromEntries(
         ['espionageTech','weaponsTech','shieldingTech','armourTech'].map(id=>[id,Number(universe.researches?.[id] || 0)]))} : {}),
       id: 'flt_' + now + '_' + Math.random().toString(36).substring(2, 6),
       mission,
@@ -375,6 +388,7 @@
 
     if (!Array.isArray(universe.fleetsInFlight)) universe.fleetsInFlight = [];
     universe.fleetsInFlight.push(missionObj);
+    if (raid) universe.raidReadyAt=now+R.cooldownMs;
     return missionObj;
   }
 

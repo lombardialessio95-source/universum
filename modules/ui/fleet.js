@@ -73,7 +73,9 @@
     const maxExpHours = MCore ? MCore.getMaxExploreHours(uni) : 1;
     if (st.fleetExploreHours > maxExpHours) st.fleetExploreHours = maxExpHours;
 
-    const availableShips = Object.values(Data.SHIPS).filter((s) => s.id !== 'solarSatellite');
+    const raiding=st.fleetMission==='raid';
+    const availableShips = Object.values(Data.SHIPS).filter(s=>s.id!=='solarSatellite' &&
+      (raiding ? s.id==='raider' : s.id!=='raider'));
     const getShipAvail = (shipId) => shipId === 'invictus'
       ? Number(planet.bacinoSpaziale?.invictusActive || 0)
       : shipId === 'crepuscolo'
@@ -108,6 +110,16 @@
     const holdFuelCost=flightStats.holdFuelCost || 0;
     const fuelReserved = Math.max(0, Math.ceil(Number(ordinaryFuel) || 0) + invictusJumpFuel + holdFuelCost);
     const cargoUsable = Math.max(0, Math.floor(cargoCapacity - fuelReserved));
+    const raidWait = raiding ? Math.max(0,Math.ceil(((uni.raidReadyAt || 0)-Date.now())/1000)) : 0;
+    const raidActive = raiding && (uni.fleetsInFlight || []).some(f=>(f.mission==='raid' || Boolean(f.raidTargetId)) && !f.resolved && ['outbound','returning'].includes(f.status));
+    st.raidLaunchBlocked=raiding && (Boolean(raidWait) || raidActive);
+    if (raiding) {
+      if (raidActive)
+        flightError='Una Razzia è in corso, anche durante il rientro.';
+      else if (raidWait) flightError='Ricarica imperiale della Razzia non ancora conclusa.';
+      else if (!(Number(st.fleetSelection?.raider)>0)) flightError='Seleziona almeno un Razziatore.';
+      else if (Number(planet.resources?.deuterium || 0)<fuelReserved) flightError='Deuterio insufficiente per il viaggio.';
+    }
     if (flightStats.ordinary && (invictusSelected>0 || Number(st.fleetSelection.crepuscolo)>0)) {
       try {
         if (invictusSelected>0 && Number(planet.coords.g)!==Number(st.fleetTarget.g)) throw Error('Invictus: salto tra galassie vietato.');
@@ -230,6 +242,7 @@
               <option value="attack" ${st.fleetMission === 'attack' ? 'selected' : ''}>Attacca Bersaglio</option>
               <option value="incursion" ${st.fleetMission === 'incursion' ? 'selected' : ''}>Incursione Planetaria (Navi Madre e Caccia imbarcati)</option>
               <option value="spy" ${st.fleetMission === 'spy' ? 'selected' : ''}>Spionaggio</option>
+              <option value="raid" ${raiding ? 'selected' : ''}>Razzia (solo Razziatori)</option>
               <option value="embargo" ${st.fleetMission === 'embargo' ? 'selected' : ''}>Embargo Planetario (Blocca Rotte)</option>
               <option value="occupy" ${st.fleetMission === 'occupy' ? 'selected' : ''}>Occupazione Planetaria (Prelievo 5%/g + Riscatto)</option>
               <option value="colonize" ${st.fleetMission === 'colonize' ? 'selected' : ''}>Colonizza Pianeta Vuoto</option>
@@ -242,6 +255,7 @@
             </select>
           </div>
 
+          ${raiding ? `<p class="text-muted">Razzia: spazio massimo per il bottino: <strong>${formatNum(Math.max(0,cargoUsable-cargoLoaded))}</strong>, ridotto se si perdono unità. Ricarica imperiale: 3 ore reali dalla partenza.${raidWait ? ` Restano <strong class="live-timer" data-end="${Number(uni.raidReadyAt)}">${formatDuration(raidWait)}</strong>.` : ''}</p>` : ''}
           ${st.isMultiplayerMode && st.fleetMission === 'destroyGalattica' ? '<label>Galattica bersaglio <select id="gal-target" class="form-control"><option value="">Seleziona nome e proprietario</option></select></label><button type="button" id="gal-target-load" class="btn btn-blue">Cerca alle coordinate</button>' : ''}
           <div id="explore-options-box" class="${st.fleetMission === 'explore' ? '' : 'hidden'}" style="background:rgba(0,210,255,0.08); border:1px solid rgba(0,210,255,0.25); padding:10px; border-radius:8px; margin-bottom:12px;">
             <div class="form-group" style="margin-bottom:8px;">
@@ -485,6 +499,10 @@
 
     document.getElementById('flt-mission-select')?.addEventListener('change', (e) => {
       syncTarget();
+      if (e.target.value==='raid' || raiding) {
+        st.fleetSelection={};
+        st.fleetCargo={metal:0,crystal:0,deuterium:0};
+      }
       if (e.target.value === 'explore') st.fleetTarget.p = 16;
       UI.renderCurrentView();
     });

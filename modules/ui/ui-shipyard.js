@@ -22,7 +22,7 @@
     const dict = isDef ? Data.DEFENSES : Data.SHIPS;
     const ownedMap = isDef ? planet.defenses : planet.fleet;
 
-    const cards = Object.values(dict).filter((u) => isDef || (u.id !== 'invictus' && u.id !== 'crepuscolo')).map((u) => {
+    const cards = Object.values(dict).filter((u) => isDef || u.specialConstruction !== 'bacino').map((u) => {
       const owned = Number(ownedMap[u.id] || 0);
       const specialist = window.UniversumServices?.ids.includes(u.id);
       const cost = specialist ? window.UniversumServices.quote(uni,u.id,1).cost : Engine.getUnitCostAdjusted(planet, u.id, isDef);

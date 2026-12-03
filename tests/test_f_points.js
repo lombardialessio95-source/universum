@@ -35,7 +35,7 @@ a.bacinoSpaziale.invictusActive=1;a.bacinoSpaziale.crepuscolo.status='inMission'
 u.fleetsInFlight=[];a.bacinoSpaziale.invictusActive=2;a.bacinoSpaziale.crepuscolo={status:'repairing',projectKind:'battle'};eq(expected,'battle repair');
 a.bacinoSpaziale.crepuscolo={status:'stopped',projectKind:'battle'};eq(expected,'battle repair paused');
 a.bacinoSpaziale.crepuscolo=null;u.crepuscoloLimbo={status:'travelling'};eq(expected,'limbo transit');u.crepuscoloLimbo.status='limbo';eq(expected,'limbo');
-u.crepuscoloLimbo=null;a.bacinoSpaziale=null;u.supremes=[{id:'s',hangar:{escort:{lightFighter:3},reserve:{cruiser:2},invasion:{bomber:1}}}];eq(rate(D.SHIPS,'lightFighter',3)+rate(D.SHIPS,'cruiser',2)+rate(D.SHIPS,'bomber',1),'supreme internal');
+u.crepuscoloLimbo=null;a.bacinoSpaziale=null;u.supremes=[{id:'s',hangar:{escort:{lightFighter:3},reserve:{cruiser:2},invasion:{bomber:1}}}];eq(0,'inventario prova Suprema escluso');
 u.supremes=[];a.buildings={metalMine:3};a.moon={buildings:{lunarBase:2}};u.researches={energyTech:4};eq(5*150+4*350,'building research rates');
 a.buildQueue=[{id:'metalMine',level:4}];a.shipyardQueue=[{id:'lightFighter',remaining:100}];a.defenseQueue=[{id:'rocketLauncher',remaining:100}];eq(5*150+4*350,'unmatured queues');
 const before=plain(u);P(u);assert.deepEqual(plain(u),before,'pure projection');

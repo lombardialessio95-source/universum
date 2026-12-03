@@ -315,7 +315,7 @@
       .map((d) => ({ doc: d, fleet: normalizeOnlineFleet(d.data(), d.id) }))
       .filter(({ fleet }) => !fleet.resolved && (fleet.status === 'outbound' || fleet.status === 'returning') && _fleetDueTime(fleet) <= now
         && !(fleet.mission==='expedition' && fleet.attackerUid!==resolverUid)
-        && !(fleet.status==='returning' && (fleet.originGalatticaKey || fleet.originPlanetId || fleet.occupationRulesVersion===2) && fleet.attackerUid!==resolverUid))
+        && !(fleet.status==='returning' && (fleet.originGalatticaKey || fleet.originPlanetId || fleet.occupationRulesVersion===2 || fleet.raidTargetId) && fleet.attackerUid!==resolverUid))
       .sort((a, b) => _fleetDueTime(a.fleet) - _fleetDueTime(b.fleet))
       .slice(0, 10);
     if (arrivedDocs.length === 0) return;
@@ -404,7 +404,10 @@
           const cancelledRaid = fleet.status === 'outbound' && fleet.mission === 'attack' &&
             String(fleet.attackerUid || '').startsWith('npc_raid_') &&
             (!targetSnap.exists || targetSnap.data().ownerUid !== fleet.defenderUid);
-          const targetPlanet = !cancelledRaid && (!v2Requested || activation) && !targeted && targetSnap.exists ? (fleet.status === 'outbound'
+          const raidRouteValid=fleet.mission!=='raid' || fleet.status!=='outbound' ||
+            (targetSnap.exists && G.validRaidTarget(targetSnap.data(),fleet.attackerUid) &&
+              targetSnap.data().id===fleet.raidTargetId && (targetSnap.data().ownerUid || null)===fleet.defenderUid);
+          const targetPlanet = !cancelledRaid && raidRouteValid && (!v2Requested || activation) && !targeted && targetSnap.exists ? (fleet.status === 'outbound'
             ? await G.combatPlanet(tx,uniRef,targetSnap,speed,Date.now()) : _effectivePlanetView(targetSnap.data(),speed)) : null;
           const targetBefore = _snapshotForDiff(targetPlanet);
           const targetWasNpc = Boolean(targetPlanet && targetPlanet.isNpc);
@@ -463,6 +466,45 @@
                 }
                 reportBody='Galattica selezionata distrutta.';
               } else reportBody='La Galattica selezionata ha resistito.';
+            }
+          } else if (fleet.mission === 'raid') {
+            const raid=window.UniversumRaiders;
+            const currentOwner=targetPlanet?.ownerUid || null;
+            const valid=raid && G.validRaidTarget(targetPlanet,fleet.attackerUid) &&
+              targetPlanet.id===fleet.raidTargetId && currentOwner===fleet.defenderUid;
+            if (!valid) {
+              reportTitle='Razzia annullata';
+              reportBody='Il bersaglio originale non è più disponibile o è protetto. La flotta rientra.';
+            } else {
+              const defTech=currentOwner && !targetWasNpc
+                ? (await tx.get(uniRef.collection('players').doc(currentOwner))).data()?.researches || {}
+                : targetPlanet.tech || {};
+              const logic=window.__UniversumGalaxyModules;
+              if (targetPlanet.fleet?.mothership) window.UniversumHangars.normalizePlanet(targetPlanet);
+              const draw=spyDraw ?? (spyDraw=Math.random());
+              const seed=spySeed ?? (spySeed=Math.floor(Math.random()*4294967296));
+              const result=raid.resolve({ships:returnShips,attackerTech:fleet.attackerTech,
+                target:{...targetPlanet,tech:defTech},cargo:returnCargo,fuelReserve:fleet.raidFuelReserve,
+                draw,random:logic.spyBattleRandom(seed),defenderHangars:targetPlanet.mothershipHangars});
+              returnShips=result.ships;
+              returnCargo=result.cargo;
+              const battle=result.battle;
+              if (battle) {
+                targetPlanet.fleet=battle.defenderFleetSurvivors;
+                targetPlanet.defenses=battle.repairedDefenses;
+                targetPlanet.mothershipHangars=battle.defenderHangars;
+                targetPlanet.debris=logic.mergeSpyDebris(targetPlanet.debris,battle.debris);
+              }
+              for(const k of ['metal','crystal','deuterium']) targetPlanet.resources[k]-=result.loot[k];
+              completeNow=!(returnShips.raider>0);
+              if (battle || Object.values(result.loot).some(n=>n>0))
+                _writePlanetResult(tx,targetPlanetRef,targetBefore,targetPlanet,fDoc.id,false,false,false,true);
+              reportTitle=`Razzia su ${targetPlanet.name} [${fleet.targetKey}]`;
+              const {metal,crystal,deuterium}=result.loot;
+              reportBody=completeNow ? 'La flotta è stata distrutta durante l’intercettazione. Nessun bottino.'
+                : `${result.intercepted?'Flotta intercettata.':'Flotta non intercettata.'} Superstiti: ${returnShips.raider}. Bottino: ${metal} M, ${crystal} C, ${deuterium} D.`;
+              defenderTitle=`Razzia subita [${fleet.targetKey}]`;
+              defenderBody=`Prelevati: ${metal} M, ${crystal} C, ${deuterium} D.`;
             }
           } else if (fleet.mission === 'spy') {
             const raw=freshFleetSnap.data();
@@ -951,6 +993,7 @@
           } else if (completeNow) {
             tx.update(fleetRef, {
               status: 'completed', phase: 'COMPLETATA', resolved: true, completedAt: now,
+              ...(fleet.mission==='raid' && fleet.status==='outbound' ? {ships:returnShips,fleet:returnShips,cargo:returnCargo} : {}),
               schemaVersion: FLEET_SCHEMA_VERSION
             });
           } else {
@@ -990,7 +1033,7 @@
             timestamp: now
           });
 
-          if (fleet.status === 'outbound' && fleet.mission!=='expedition' && fleet.defenderUid && fleet.defenderUid !== fleet.attackerUid && !targetWasNpc && (fleet.mission !== 'spy' || defenderBody)) {
+          if (fleet.status === 'outbound' && fleet.mission!=='expedition' && fleet.defenderUid && fleet.defenderUid !== fleet.attackerUid && !targetWasNpc && (!['spy','raid'].includes(fleet.mission) || defenderBody)) {
             const msgDefRef = fleet.mission==='spy' ? reports.doc('spy_'+fDoc.id+'_defender') : reports.doc();
             tx.set(msgDefRef, {
               recipientUid: fleet.defenderUid,

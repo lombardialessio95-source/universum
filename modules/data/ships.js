@@ -203,6 +203,15 @@
       requirements: { buildings: { shipyard: 3 }, researches: { combustionDrive: 3, espionageTech: 2 } },
       rapidFire: {}
     },
+    raider: {
+      id: 'raider', name: 'Razziatore', icon: '🛰️',
+      description: 'Unità veloce del Bacino Spaziale, utilizzabile soltanto in Razzia.',
+      cost: { metal: 50, crystal: 2000, deuterium: 0 },
+      hull: 1000, shield: 0, attack: 0, speed: 100000000,
+      driveType: 'combustionDrive', cargo: 100, fuelConsumption: 2, complexity: 1,
+      specialConstruction: 'bacino',
+      requirements: { buildings: {}, researches: { combustionDrive: 3, espionageTech: 2 } }, rapidFire: {}
+    },
     solarSatellite: {
       id: 'solarSatellite',
       name: 'Satellite Solare',

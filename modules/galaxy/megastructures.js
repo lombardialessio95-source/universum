@@ -122,6 +122,62 @@
   }
 
 
+  // Il Bacino produce un solo lotto di Razziatori, senza occupare gli
+  // slot di Invictus o Crepuscolo. Le unità mature entrano nella flotta locale.
+  function isRaiderDockBusy(planet) {
+    const dock = planet?.bacinoSpaziale;
+    return Boolean(dock?.raiderConstruction || dock?.invictusConstructions?.length ||
+      (dock?.crepuscolo && ['building','repairing','stopped'].includes(dock.crepuscolo.status)) ||
+      dock?.galatticaConstruction);
+  }
+
+  function settleRaiderConstruction(planet, now = Date.now()) {
+    const dock = planet?.bacinoSpaziale;
+    const lot = dock?.raiderConstruction;
+    if (dock?.status !== 'active' || !lot || !Number.isSafeInteger(lot.count) || lot.count < 1 ||
+        !Number.isSafeInteger(lot.endAt) || lot.endAt > now ||
+        !Number.isSafeInteger(lot.startedAt) || lot.endAt <= lot.startedAt) return 0;
+    const current = planet.fleet?.raider ?? 0;
+    if (!Number.isSafeInteger(current) || current < 0 || !Number.isSafeInteger(current + lot.count)) return 0;
+    planet.fleet = {...planet.fleet, raider:current + lot.count};
+    // Copia il Bacino: i modelli di lettura online possono condividere il
+    // documento originale e non devono modificare il suo snapshot.
+    const {raiderConstruction, ...remainingDock} = dock;
+    planet.bacinoSpaziale = remainingDock;
+    return lot.count;
+  }
+
+  function startRaiderConstruction(universe, planetIndex, count, now = Date.now()) {
+    const Data = window.UniversumData;
+    const unit = Data.SHIPS.raider;
+    const planet = universe.planets?.[planetIndex];
+    if (!planet || planet.bacinoSpaziale?.status !== 'active') throw Error('Serve un Bacino Spaziale attivo.');
+    const qty = Number(count);
+    if (!Number.isSafeInteger(qty) || qty < 1 || !Number.isSafeInteger(now) || now < 0) throw Error('Quantità non valida.');
+    settleRaiderConstruction(planet, now);
+    if (isRaiderDockBusy(planet)) throw Error('Il Bacino è già impegnato.');
+    const current = planet.fleet?.raider ?? 0;
+    if (!Number.isSafeInteger(current) || current < 0 || !Number.isSafeInteger(current + qty)) throw Error('Quantità non valida.');
+    if (universe.creativeMode) {
+      planet.fleet = {...planet.fleet, raider:current + qty};
+      planet.bacinoSpaziale.everUsed = true;
+      return {instant:true,count:qty,durationSec:0};
+    }
+    const req = Data.checkRequirements(unit.requirements,planet,universe,false);
+    if (!req.met) throw Error(`Requisiti mancanti: ${req.missing.join(', ')}`);
+    const cost = Object.fromEntries(Object.entries(unit.cost).map(([id,value])=>[id,value*qty]));
+    const durationSec = window.UniversumEngine.getSingleUnitTime(universe,planet,'raider',false,false,now)*qty;
+    const endAt = now + durationSec*1000;
+    if (!Number.isSafeInteger(durationSec) || durationSec < 1 || !Number.isSafeInteger(endAt) ||
+        !Object.values(cost).every(Number.isSafeInteger)) throw Error('Quantità non valida.');
+    if (!Object.entries(cost).every(([k,n])=>Number.isFinite(planet.resources?.[k]) && planet.resources[k]>=n)) throw Error('Risorse insufficienti per avviare la produzione.');
+    for (const [k,n] of Object.entries(cost)) planet.resources[k]-=n;
+    const construction = {count:qty,startedAt:now,endAt};
+    planet.bacinoSpaziale.everUsed=true;
+    planet.bacinoSpaziale.raiderConstruction=construction;
+    return {instant:false,count:qty,durationSec,construction};
+  }
+
   function getInvictusCount(planet, universe) {
     const b = planet && planet.bacinoSpaziale;
     if (!b) return { active: 0, building: 0, inFlight: 0, total: 0 };
@@ -166,9 +222,10 @@
     const def = Data.INVICTUS;
     const planet = universe.planets[planetIndex];
     if (!planet) throw new Error('Pianeta non trovato.');
+    settleRaiderConstruction(planet);
     const bacino = planet.bacinoSpaziale;
     if (!bacino || bacino.status !== 'active') throw new Error('Serve un Bacino Spaziale attivo per costruire un Invictus.');
-    if (bacino.supremaConstruction) throw Error('Il Bacino è impegnato nella costruzione della Suprema.');
+    if (bacino.raiderConstruction) throw Error('Il Bacino è impegnato nella costruzione dei Razziatori.');
     if (!Array.isArray(bacino.invictusConstructions)) bacino.invictusConstructions = [];
     const counts = getInvictusCount(planet, universe);
     if (counts.total >= def.maxPerBacino) throw new Error(`Massimo ${def.maxPerBacino} Invictus per Bacino (attive + in costruzione + in missione).`);
@@ -191,7 +248,7 @@
     const b = planet && planet.bacinoSpaziale;
     if (!b || b.status !== 'active') return false;
     const counts = getInvictusCount(planet, universe);
-    return counts.total === 0 && !b.crepuscolo && !b.galatticaConstruction && !b.supremaConstruction;
+    return counts.total === 0 && !b.crepuscolo && !b.galatticaConstruction && !b.raiderConstruction;
   }
 
 
@@ -246,6 +303,7 @@
     const def = window.UniversumData.CREPUSCOLO;
     const planet = universe.planets[planetIndex];
     if (!planet) throw new Error('Pianeta non trovato.');
+    settleRaiderConstruction(planet);
     if (getCrepuscoloState(universe).has) throw new Error('Hai già una Crepuscolo degli Dei nel tuo impero (max 1).');
     if (!isBacinoVuoto(planet, universe)) throw new Error('La Crepuscolo richiede un Bacino Spaziale attualmente libero, senza navi legate.');
     const now = Date.now();
@@ -301,9 +359,10 @@
     if (!planet) throw new Error('Pianeta non trovato.');
     const req = Data.checkRequirements(def.requirements, planet, universe, false);
     if (!universe.creativeMode && !req.met) throw new Error(`Requisiti mancanti: ${req.missing.join(', ')}`);
+    settleRaiderConstruction(planet);
     const bacino = planet.bacinoSpaziale;
     if (!bacino || bacino.status !== 'active') throw new Error('Serve un Bacino Spaziale attivo per costruire una Galattica.');
-    if (bacino.supremaConstruction) throw Error('Il Bacino è impegnato nella costruzione della Suprema.');
+    if (bacino.raiderConstruction) throw Error('Il Bacino è impegnato nella costruzione dei Razziatori.');
     if (bacino.galatticaConstruction) throw new Error('Costruzione Galattica già in corso in questo Bacino.');
     const invictus = getInvictusCount(planet, universe);
     if (invictus.total > 0 || bacino.crepuscolo) throw new Error('Il Bacino ha navi legate: la Galattica richiede un Bacino senza navi.');
@@ -516,7 +575,7 @@
 
 
   const jumpGateFuel = 10000;
-  const gateExcludedShips = new Set(['solarSatellite','invictus','crepuscolo','suprema']);
+  const gateExcludedShips = new Set(['solarSatellite','invictus','crepuscolo','raider']);
 
   function getJumpGateCooldownSeconds(universe) {
     // Velocità base delle flotte. Il turbo di produzione non cambia il Portale.
@@ -648,6 +707,6 @@
     return scan;
   }
 
-  Object.assign(G, { getMoonCreationCost, makeMoon, createMoon, startBacinoSpaziale, getInvictusCount, getInvictusJumpCost, addInvictusDebris, startInvictusConstruction, isBacinoVuoto, getCrepuscoloState, makeCrepuscoloProject, beginCrepuscoloBattleRepair, startCrepuscoloConstruction, assignCrepuscoloWreck, findGalatticaAt, getGalatticaCount, findGalattica, startGalatticaConstruction, getGalatticaJumpCost, jumpGalattica, upgradeGalatticaStructure, buildGalatticaDefense, buildGalatticaShip, cancelBacinoConstruction, destroyBacinoAndFormMoon, useJumpGate, getJumpGateCooldownSeconds, planJumpGate, applyJumpGatePlanet, planPhalanxScan, scanWithPhalanx });
+  Object.assign(G, { getMoonCreationCost, makeMoon, createMoon, startBacinoSpaziale, startRaiderConstruction, settleRaiderConstruction, isRaiderDockBusy, getInvictusCount, getInvictusJumpCost, addInvictusDebris, startInvictusConstruction, isBacinoVuoto, getCrepuscoloState, makeCrepuscoloProject, beginCrepuscoloBattleRepair, startCrepuscoloConstruction, assignCrepuscoloWreck, findGalatticaAt, getGalatticaCount, findGalattica, startGalatticaConstruction, getGalatticaJumpCost, jumpGalattica, upgradeGalatticaStructure, buildGalatticaDefense, buildGalatticaShip, cancelBacinoConstruction, destroyBacinoAndFormMoon, useJumpGate, getJumpGateCooldownSeconds, planJumpGate, applyJumpGatePlanet, planPhalanxScan, scanWithPhalanx });
 
 })();

@@ -476,6 +476,11 @@
     try { return await launchOnlineFleetImpl(universeObj,originPlanetIndex,targetCoords,mission,shipsSelected,cargo,options,admission); }
     finally { if (likelyOrdinary) {ordinaryAdmissions.delete(key);notifyOrdinaryDepartureChanged(universeObj);} }
   }
+  function validRaidTarget(target,uid) {
+    return Boolean(typeof target?.id==='string' && target.id && target.ownerUid!==uid &&
+      (target.ownerUid || target.isNpc===true) && !target.embargo && !target.occupation);
+  }
+
   async function launchOnlineFleetImpl(universeObj, originPlanetIndex, targetCoords, mission, shipsSelected, cargo, options,admission) {
     const auth = getAuth();
     const db = getDB();
@@ -491,6 +496,13 @@
 
     const targeted = mission === 'destroyGalattica';
     const normalizedMission = targeted ? 'destroyMoon' : mission === 'explore' ? 'expedition' : mission;
+    const isRaid=normalizedMission==='raid';
+    if (isRaid || Object.hasOwn(shipsSelected || {},'raider')) {
+      const raid=window.UniversumRaiders;
+      if (!raid) throw Error('Razzia non disponibile.');
+      raid.validateComposition(normalizedMission,shipsSelected);
+      if (isRaid && !raid.canLaunch(universeObj,Date.now())) throw Error('Una Razzia è in corso o in ricarica.');
+    }
 
     const originKey = coordsToKey(planet.coords);
     const uniRef = db.collection('online_universes').doc(universeObj.id);
@@ -505,10 +517,10 @@
     const freshOriginSnap = await uniRef.collection('planets').doc(originKey).get();
     if (freshOriginSnap.exists) {
       const freshOrigin = freshOriginSnap.data();
-      if (freshOrigin.embargo && freshOrigin.embargo.attackerUid !== user.uid) {
+      if (freshOrigin.embargo && (isRaid || freshOrigin.embargo.attackerUid !== user.uid)) {
         throw new Error(`Impossibile lanciare flotte: pianeta sotto embargo da ${freshOrigin.embargo.attackerName}!`);
       }
-      if (freshOrigin.occupation && freshOrigin.occupation.occupierUid !== user.uid) {
+      if (freshOrigin.occupation && (isRaid || freshOrigin.occupation.occupierUid !== user.uid)) {
         throw new Error(`Impossibile lanciare flotte: pianeta occupato da ${freshOrigin.occupation.occupierName}!`);
       }
     }
@@ -593,7 +605,10 @@
     if (specialist && originKey === targetKey) throw Error('Scegli una colonia di destinazione diversa.');
     const occupationV2=normalizedMission==='occupy' && await occupationLaunchMode(uniRef);
     const targetRef=uniRef.collection('planets').doc(targetKey);
-    const targetSnap=occupationV2 ? await targetRef.get({source:'server'}) : await targetRef.get();
+    const targetSnap=(occupationV2 || isRaid) ? await targetRef.get({source:'server'}) : await targetRef.get();
+    if (isRaid && !validRaidTarget(targetSnap.data(),user.uid))
+      throw Error('Razzia consentita solo contro un pianeta nemico non protetto.');
+    if (isRaid && options.blackHole) throw Error('Razzia incompatibile con il Buco Nero.');
     const occupationTargetId=occupationV2 ? occupationLaunchTarget(
       targetSnap,user.uid,originKey,targetKey,cleanShips,cargoD,Date.now()+flightStats.durationSec*1000) : null;
     if (specialist && (!targetSnap.exists || targetSnap.data().ownerUid!==user.uid || targetSnap.data().isNpc))
@@ -646,6 +661,7 @@
       },
       defenderUid,
       ...(normalizedMission==='spy' ? {spyTargetId:targetSnap.data()?.id || null} : {}),
+      ...(isRaid ? {raidTargetId:targetSnap.data().id,raidFuelReserve:totalFuel} : {}),
       ...(occupationV2 ? {occupationRulesVersion:2,occupationTargetId} : {}),
       ...(targeted ? {targetGalatticaId:selected.id} : {}),
       ...(dockDispatch ? {originPlanetId:planet.id,birthBacinoAt:planet.bacinoSpaziale.startedAt ?? null} : {}),
@@ -705,6 +721,8 @@
       try {
         const savedSnap = await ref.get();
         const serverDepartureMs = _tsToMs(savedSnap.exists ? savedSnap.data()?.departureAt : null);
+        if (isRaid && serverDepartureMs>0 && isCurrent())
+          universeObj.raidReadyAt=Math.ceil(serverDepartureMs)+window.UniversumRaiders.cooldownMs;
         if (serverDepartureMs > 0 && isCurrent() && ordinaryRecoveryEpoch(universeObj,user.uid)===epoch) {
           const durationMs = arrivalTime - now;
           const returnDurationMs = returnTime - arrivalTime;
@@ -843,7 +861,7 @@
   }
 
 
-  const radarMissions = new Set(['attack','spy','destroyMoon','blockade','embargo','occupy']);
+  const radarMissions = new Set(['attack','spy','raid','destroyMoon','blockade','embargo','occupy']);
   function isVisibleRadarFlight(f, uid) {
     return f.defenderUid===uid && f.attackerUid!==uid && f.status==='outbound' &&
       radarMissions.has(f.mission);
@@ -1007,6 +1025,6 @@
     }
   }
 
-  Object.assign(G, { launchOnlineFleet, readOccupationV2LaunchMode, ordinaryDepartureStatus, ordinaryDepartureBusy, ordinaryDepartureInitialBusy, beginOrdinaryMutation, ordinaryMutationGuard, ordinaryCheckpointBlocked, ordinaryRecoveryEpoch, assertOrdinaryMutationAllowed, prepareOrdinaryDispatch, bindOrdinaryReceipt, ordinaryReceiptAcknowledgement, acknowledgeSettledDeparture, adoptOrdinaryReceipt, verifyOrdinaryDeparture, recallOnlineFleet, _mpNotifyError, listenOwnFleets, listenIncomingFleets, isVisibleRadarFlight, getLiveFleetDocs, clearLiveFleetDocs, _cleanupReasonText, forceCleanupOnlineFleet, processEmbargoFleets });
+  Object.assign(G, { launchOnlineFleet, validRaidTarget, readOccupationV2LaunchMode, ordinaryDepartureStatus, ordinaryDepartureBusy, ordinaryDepartureInitialBusy, beginOrdinaryMutation, ordinaryMutationGuard, ordinaryCheckpointBlocked, ordinaryRecoveryEpoch, assertOrdinaryMutationAllowed, prepareOrdinaryDispatch, bindOrdinaryReceipt, ordinaryReceiptAcknowledgement, acknowledgeSettledDeparture, adoptOrdinaryReceipt, verifyOrdinaryDeparture, recallOnlineFleet, _mpNotifyError, listenOwnFleets, listenIncomingFleets, isVisibleRadarFlight, getLiveFleetDocs, clearLiveFleetDocs, _cleanupReasonText, forceCleanupOnlineFleet, processEmbargoFleets });
 
 })();

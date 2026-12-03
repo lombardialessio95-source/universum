@@ -95,6 +95,7 @@
     if (!uid || !Number.isSafeInteger(u.serviceRevision)) throw Error('Riapri la partita multiplayer.');
     const source=u.galattiche?.find(g=>g.id===id);
     if (!source) throw Error('Galattica di origine non disponibile.');
+    if (Number(selection?.raider)>0) throw Error('I Razziatori partono solo da un pianeta, in missione Razzia.');
     if (!['attack','spy','transport','recycle','explore','destroyMoon','embargo','blockade','occupy'].includes(mission))
       throw Error('Missione non disponibile dalla Galattica.');
     const before=JSON.stringify(source);
