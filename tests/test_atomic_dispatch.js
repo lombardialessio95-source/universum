@@ -87,6 +87,64 @@ async function runTests(fleetSource,syncSource,universesSource,galatticheSource)
   }
   async function rejected(f,label){let error;try{await f()}catch(e){error=e}ok(error,label+" expected rejection");return error}
   async function test(name,fn){try{await fn();results.push({name,pass:true})}catch(e){results.push({name,pass:false,error:String(e)})}}
+  // The disabled-by-default Occupation pilot uses the genuine AT05 launch path.
+  function occupationPilot({enabled=true}={}) {
+    const f=fixture();
+    const shared=require('./helpers/game').win;
+    f.G.occupationGarrisonKnownEmpty=shared.__UniversumMPModules.occupationGarrisonKnownEmpty;
+    f.W.UniversumOccupation=shared.UniversumOccupation;
+    const target=f.planets+enemy, gate=f.root+'/occupationConfig/v2';
+    f.store.set(target,{id:'world-3',ownerUid:'enemy',fleet:{},defenses:{}});
+    if (enabled!==null) f.store.set(gate,{enabled});
+    return {...f,target,gate};
+  }
+  for(const enabled of [null,false,true]) await test(`I19 pilot gate ${enabled}: keeps AT05 debit, only enabled gets mode and identity`,async()=>{
+    const f=occupationPilot({enabled}), visited=[];
+    f.mode.beforeGet=key=>visited.push(key);
+    const flight=await f.launch(enemy,'occupy');
+    const remote=f.store.get(f.fleets+flight.id);
+    eq(remote.occupationRulesVersion,enabled===true?2:undefined,'computed mode');
+    eq(remote.occupationTargetId,enabled===true?'world-3':undefined,'frozen target identity');
+    eq(remote.cargo,{metal:100,crystal:50,deuterium:20},'orbital reserve remains separate');
+    eq(f.state().remote.resources,{metal:900,crystal:950,deuterium:99940},'travel plus cargo debit');
+    eq(f.mode.commits,1,'one AT05 commit');
+    eq(visited.filter(x=>x===f.gate).length,1,'gate read once');
+  });
+  await test('I19 attack never reads gate or trusts caller opt-in',async()=>{
+    const f=occupationPilot(),hits=[];
+    f.mode.beforeGet=key=>hits.push(key);
+    const flight=await f.launch(enemy,'attack',undefined,undefined,{occupationRulesVersion:2,occupationTargetId:'ignored'});
+    eq(hits.includes(f.gate),false,'no lookup');
+    eq(flight.occupationRulesVersion,undefined,'no opt-in');
+    eq(f.mode.commits,1,'unchanged dispatch');
+  });
+  for (const unsafe of ['cached-gate','offline-gate','cached-target','defended-target']) {
+    await test(`I19 ${unsafe}: reject before beginning debit or writing the local receipt`,async()=>{
+      const f=occupationPilot(),before=f.state();
+      if (unsafe==='cached-gate') f.mode.cache=f.gate;
+      if (unsafe==='offline-gate') f.mode.readFail=true;
+      if (unsafe==='cached-target') f.mode.cache=f.target;
+      if (unsafe==='defended-target') f.store.get(f.target).fleet={lightFighter:1};
+      const e=await rejected(()=>f.launch(enemy,'occupy'),'unsafe admission');
+      ok(/Occupazione|server unavailable/.test(e.message),'useful message');
+      eq(f.state(),before,'state intact');
+      eq(f.mode.commits,0,'no writes');
+      eq(f.storageMap.size,0,'no receipt');
+    });
+  }
+  await test('I19 recovery of existing legacy pending occupation does not read pilot gate or debit again',async()=>{
+    const f=occupationPilot({enabled:false});
+    f.mode.fail='lostAck';
+    await rejected(()=>f.launch(enemy,'occupy'),'lost acknowledgement');
+    const before=f.state(),hits=[];
+    f.mode.beforeGet=key=>hits.push(key);
+    f.store.set(f.gate,{enabled:true});
+    await rejected(()=>f.launch(enemy,'occupy'),'still pending');
+    eq(hits.includes(f.gate),false,'still no gate read');
+    eq(f.state(),before,'no duplicate or reclassification');
+    eq(f.mode.commits,1,'only original commit');
+  });
+
   // R10: real catalog and travel formulas; only storage/transaction and service adapters are mocked.
   const r10=(f,cargo,ships={lightFighter:3},opts={},target={g:1,s:1,p:3},mission='attack')=>f.G.launchOnlineFleet(f.u,0,target,mission,ships,cargo,opts);
   const r10Fuel=(f,ships,target,pct=100)=>f.W.UniversumGalaxy.getFleetSpeedAndFuel(f.u,ships,f.W.UniversumGalaxy.calculateDistance(f.p.coords,target),pct,{planetaryMission:'attack'}).fuelCost;

@@ -406,6 +406,30 @@
       return {status:receipt.status,operationId:record.operationId};
     } finally { ordinaryRecoveries.delete(key); notifyOrdinaryDepartureChanged(ui?.state?.currentUniverse); }
   }
+  async function occupationLaunchMode(uniRef) {
+    // Solo una nuova partenza Occupazione consulta il gate. Non usare il
+    // valore dalla UI, dalla cache o da un'operazione AT05 già in corso.
+    const gate=await uniRef.collection('occupationConfig').doc('v2').get({source:'server'});
+    if (gate.metadata?.fromCache!==false || gate.metadata.hasPendingWrites!==false)
+      throw Error('Modalità Occupazione non verificata dal server. Riprova.');
+    return gate.exists && gate.data().enabled===true;
+  }
+
+  function occupationLaunchTarget(snapshot,uid,originKey,targetKey,ships,reserve) {
+    if (snapshot.metadata?.fromCache!==false || snapshot.metadata.hasPendingWrites!==false)
+      throw Error('Bersaglio Occupazione non verificato dal server.');
+    const planet=snapshot.data(), owner=planet?.ownerUid ?? null;
+    if (!snapshot.exists || typeof planet?.id!=='string' || !planet.id || originKey===targetKey ||
+        owner===uid || (owner===null ? planet.isNpc!==true : planet.isNpc===true))
+      throw Error('Scegli un pianeta nemico identificato per l’Occupazione V2.');
+    if (planet.occupation || (planet.embargo && planet.embargo.attackerUid!==uid) ||
+        G.occupationGarrisonKnownEmpty?.(planet)!==true)
+      throw Error('Bersaglio non idoneo al collaudo Occupazione V2: orbita o guarnigione non verificabile.');
+    if (window.UniversumOccupation.fleetStats(ships).hourlyBurn>10000000000 || reserve>2500000000000)
+      throw Error('Composizione o riserva oltre il limite numerico del collaudo Occupazione V2.');
+    return planet.id;
+  }
+
   async function launchOnlineFleet(universeObj, originPlanetIndex, targetCoords, mission, shipsSelected, cargo = {}, options = {}) {
     const uid=getAuth().currentUser?.uid;
     if (!uid || !universeObj?.id) throw Error('Utente non autenticato.');
@@ -537,7 +561,10 @@
     }
     const targetKey = coordsToKey(targetCoords);
     if (specialist && originKey === targetKey) throw Error('Scegli una colonia di destinazione diversa.');
-    const targetSnap = await uniRef.collection('planets').doc(targetKey).get();
+    const occupationV2=normalizedMission==='occupy' && await occupationLaunchMode(uniRef);
+    const targetRef=uniRef.collection('planets').doc(targetKey);
+    const targetSnap=occupationV2 ? await targetRef.get({source:'server'}) : await targetRef.get();
+    const occupationTargetId=occupationV2 ? occupationLaunchTarget(targetSnap,user.uid,originKey,targetKey,cleanShips,cargoD) : null;
     if (specialist && (!targetSnap.exists || targetSnap.data().ownerUid!==user.uid || targetSnap.data().isNpc))
       throw Error('Le specialiste possono viaggiare soltanto tra colonie proprie.');
     if (normalizedMission === 'incursion' && (!targetSnap.exists ||
@@ -588,6 +615,7 @@
       },
       defenderUid,
       ...(normalizedMission==='spy' ? {spyTargetId:targetSnap.data()?.id || null} : {}),
+      ...(occupationV2 ? {occupationRulesVersion:2,occupationTargetId} : {}),
       ...(targeted ? {targetGalatticaId:selected.id} : {}),
       ...(dockDispatch ? {originPlanetId:planet.id,birthBacinoAt:planet.bacinoSpaziale.startedAt ?? null} : {}),
       originCoords: Object.assign({}, planet.coords),
