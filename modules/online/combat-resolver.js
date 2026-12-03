@@ -53,12 +53,54 @@
       && ['serviceEvents','hangarReturns','hangarLosses','dockReturns'].every(k=>!Object.keys(inbox[k] || {}).length);
   }
 
+  const proofAttackerIds=['battleship','bomber','battlecruiser','mothership','invictus'];
+  const proofDefenderIds=['smallCargo','largeCargo','lightFighter','heavyFighter','espionageProbe'];
+  const proofTechKeys=['weaponsTech','shieldingTech','armourTech'];
+  const positiveUnits=units=>Object.entries(units || {}).filter(([,n])=>n!==0);
+  const proofTechValid=tech=>tech && proofTechKeys.every(k=>{
+    const v=Object.hasOwn(tech,k) ? tech[k] : 0;
+    return Number.isSafeInteger(v) && v>=0 && v<=100;
+  });
+
+  // Presence is not authority: the arrival transaction additionally checks
+  // fresh profile bounds, the actual combat result, and the Rules receipt.
+  function occupationDefenseShape(p,ships) {
+    if (occupationGarrisonKnownEmpty(p)) return {kind:'empty'};
+    const attacker=Object.entries(ships || {});
+    if (p.isNpc || !p.ownerUid || attacker.length!==1 || attacker[0][1]!==1 ||
+        !proofAttackerIds.includes(attacker[0][0]) ||
+        !occupationGarrisonKnownEmpty({...p,fleet:{},defenses:{}}) ||
+        p.bacinoSpaziale || Object.hasOwn(p.inbox || {},'occupationEvents')) return null;
+    const orbit=positiveUnits(p.fleet), defense=positiveUnits(p.defenses);
+    if (!defense.length && Object.keys(p.fleet || {}).length===1 && orbit.length===1 && orbit[0][1]===1 && proofDefenderIds.includes(orbit[0][0]))
+      return {kind:'orbital-single',id:orbit[0][0],count:1};
+    const traps=defense[0]?.[1];
+    if (!orbit.length && Object.keys(p.defenses || {}).length===1 && defense.length===1 && defense[0][0]==='spaceTrap' &&
+        Number.isSafeInteger(traps) && traps>=1 && traps<=16)
+      return {kind:'trap-only',id:'spaceTrap',count:traps};
+    return null;
+  }
+
+  function occupationDefenseProof(shape,ships,attackerTech,defenderTech) {
+    if (shape.kind==='empty') return {metal:0,crystal:0};
+    if (!proofTechValid(attackerTech) || !proofTechValid(defenderTech)) return null;
+    const data=window.UniversumData, a=data?.SHIPS?.[Object.keys(ships)[0]];
+    const upper=(base,k)=>Math.ceil(base*(10+(defenderTech[k] ?? 0))/10);
+    if (!a) return null;
+    if (shape.kind==='trap-only')
+      return upper(2500*shape.count,'weaponsTech')<a.hull ? {metal:0,crystal:0} : null;
+    const d=data.SHIPS[shape.id];
+    if (!d || a.attack<upper(d.hull,'armourTech')+upper(d.shield,'shieldingTech') ||
+        40*upper(d.attack,'weaponsTech')>Math.floor(a.hull*3/10)-1) return null;
+    return {metal:Math.floor(d.cost.metal*0.3),crystal:Math.floor(d.cost.crystal*0.3)};
+  }
+
   function occupationAttemptTargetMatches(raw,target) {
     const owner=target?.ownerUid ?? null;
     return typeof target?.id==='string' && target.id && target.id===raw.occupationTargetId &&
       owner===(raw.defenderUid ?? null) && owner!==raw.attackerUid &&
       (owner===null ? target.isNpc===true : target.isNpc!==true) &&
-      (!target.embargo || target.embargo.attackerUid===raw.attackerUid) && occupationGarrisonKnownEmpty(target);
+      (!target.embargo || target.embargo.attackerUid===raw.attackerUid) && Boolean(occupationDefenseShape(target,raw.ships));
   }
 
   async function stageOccupationActivationAttempt(uniRef,fleetRef,raw,preSnap,uid) {
@@ -85,10 +127,11 @@
         fleet.originKey===fleet.targetKey || !Number.isSafeInteger(raw.arrivalTime) ||
         raw.arrivalTime<=0 || !Number.isSafeInteger(raw.returnTime) || raw.returnTime<=raw.arrivalTime) return null;
     const target=targetSnap.data(), owner=target.ownerUid ?? null;
+    const shape=occupationDefenseShape(target,raw.ships);
     if (typeof target.id!=='string' || !target.id || target.id!==raw.occupationTargetId ||
         owner!==(fleet.defenderUid ?? null) || owner===fleet.attackerUid ||
         (owner===null ? target.isNpc!==true : target.isNpc===true) ||
-        (target.embargo && target.embargo.attackerUid!==fleet.attackerUid) || !occupationGarrisonKnownEmpty(target)) return null;
+        (target.embargo && target.embargo.attackerUid!==fleet.attackerUid) || !shape) return null;
     const gate=await tx.get(uniRef.collection('occupationConfig').doc('v2'));
     if (!gate.exists || gate.data().enabled!==true) return null;
     const slotRef=uniRef.collection('occupationSlots').doc(fleet.targetKey);
@@ -117,7 +160,7 @@
       const terms={...clock,capacity,targetId:target.id,epoch:fleet.id};
       const nextSlot={fleetId:fleet.id,epoch:fleet.id,targetId:target.id,ownerUid:owner,endAt:terms.endAt,forfeitedAt:null};
       const oldProof=former ? G.occupationForfeitureRecord(fleet.targetKey,target,former) : null;
-      return {terms,slotRef,nextSlot,oldProof};
+      return {terms,slotRef,nextSlot,oldProof,shape};
     } catch (_) { return null; }
   }
 
@@ -688,11 +731,12 @@
           ) {
             const defenderUidForTech = fleet.defenderUid || targetPlanet.ownerUid || null;
             let defenderTech = { weaponsTech: 0, shieldingTech: 0, armourTech: 0 };
-            let defenderPlanetCount = 0;
+            let defenderPlanetCount = 0, freshDefenderResearches=null;
             if (defenderUidForTech && !targetPlanet.isNpc) {
               const defenderSnap = await tx.get(uniRef.collection('players').doc(defenderUidForTech));
               if (defenderSnap.exists) {
                 const defResearches = defenderSnap.data().researches || {};
+                freshDefenderResearches=defResearches;
                 defenderPlanetCount = Number(defenderSnap.data().planetCount || 0);
                 defenderTech = {
                   weaponsTech: Number(defResearches.weaponsTech || 0),
@@ -704,6 +748,13 @@
 
             if (targetPlanet.fleet?.mothership) window.UniversumHangars?.normalizePlanet(targetPlanet);
             const defendingHangars = targetPlanet.mothershipHangars || [];
+            const certifiedDebris=v2Requested ? occupationDefenseProof(activation.shape,fleet.ships,
+              freshFleetSnap.data().attackerTech,freshDefenderResearches) : null;
+            if (v2Requested && !certifiedDebris) {
+              // No authoritative victory: don't apply a speculative combat loss.
+              reportTitle=`Occupazione V2 non avviata [${fleet.targetKey}]`;
+              reportBody='Guarnigione o tecnologie fuori dal perimetro verificabile. La flotta rientra integra.';
+            } else {
             const combat = window.UniversumGalaxy.resolveCombat(
               fleet.ships,
               fleet.attackerTech,
@@ -857,7 +908,13 @@
             } else if (fleet.mission === 'occupy') {
               if (v2Requested) {
                 const survivors=combat.attackerSurvivors || {};
-                if (combat.result==='attacker_win' && Object.keys(survivors).length===Object.keys(fleet.ships).length &&
+                const shape=activation.shape;
+                const casualties=Object.entries(combat.defenderLosses || {});
+                const exactDefenderLoss=shape.kind==='empty' ? casualties.length===0
+                  : casualties.length===1 && casualties[0][0]===shape.id && casualties[0][1]===shape.count;
+                if (exactDefenderLoss && combat.debris.metal===certifiedDebris.metal &&
+                    combat.debris.crystal===certifiedDebris.crystal && !combat.moonDestroyed &&
+                    !combat.bacinoDestroyed && !combat.planetDestroyed && combat.result==='attacker_win' && Object.keys(survivors).length===Object.keys(fleet.ships).length &&
                     Object.entries(fleet.ships).every(([id,n])=>survivors[id]===n) &&
                     Object.values(targetPlanet.fleet).every(n=>n===0) &&
                     Object.values(targetPlanet.defenses).every(n=>n===0) &&
@@ -867,7 +924,20 @@
                   tx.set(activation.slotRef,activation.nextSlot);
                   if (activation.oldProof) tx.set(
                     uniRef.collection('occupationForfeitures').doc(activation.oldProof.fleetId),activation.oldProof);
+                  const losses={};
+                  if (shape.kind!=='empty') {
+                    tx.set(uniRef.collection('occupationCombatProofs').doc(fleet.id),{
+                      fleetId:fleet.id,targetKey:fleet.targetKey,epoch,cause:shape.kind
+                    });
+                    losses[shape.kind==='orbital-single' ? `inbox.fleet.${shape.id}` : 'inbox.defenses.spaceTrap']=-shape.count;
+                    if (shape.kind==='orbital-single') {
+                      const original=targetSnap.data().debris || {};
+                      losses.debris={metal:(original.metal || 0)+combat.debris.metal,
+                        crystal:(original.crystal || 0)+combat.debris.crystal};
+                    }
+                  }
                   tx.update(targetPlanetRef,{
+                    ...losses,
                     occupation:{version:2,fleetId:fleet.id,epoch,startedAt,endAt,occupierUid:fleet.attackerUid,
                       originCoords:fleet.originCoords,garrisonShips:survivors,ransom:fleet.ransom},
                     lastResolutionFleetId:fleet.id
@@ -921,6 +991,7 @@
             reportBody += ` Dettagli battaglia — Round: ${combat.roundsPlayed}. Perdite attaccante: ${fmtUnits(combat.attackerLosses)}. Perdite difensore: ${fmtUnits(combat.defenderLosses)}. Superstiti attaccante: ${fmtUnits(combat.attackerSurvivors)}. Superstiti difensore: ${fmtUnits(combat.defenderFleetSurvivors)} (flotta), ${fmtUnits(combat.repairedDefenses)} (difese). Detriti: ${combat.debris.metal.toLocaleString('it-IT')} M, ${combat.debris.crystal.toLocaleString('it-IT')} C.`;
 
             if (!v2Requested) _writePlanetResult(tx, targetPlanetRef, targetBefore, targetPlanet, fDoc.id);
+            }
           }
 
           // Riduzione di Nave Madre per eventi non bellici: nessun hangar
@@ -1082,6 +1153,6 @@
     }
   }
 
-  Object.assign(G, { resolveArrivedOnlineFleets, clearOccupationReturnChecks, occupationGarrisonKnownEmpty });
+  Object.assign(G, { resolveArrivedOnlineFleets, clearOccupationReturnChecks, occupationGarrisonKnownEmpty, occupationDefenseShape });
 
 })();
