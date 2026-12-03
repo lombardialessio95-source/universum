@@ -74,6 +74,10 @@
     return { fraction, fusionEnergy, energyProduced, efficiency, fuelPerHour };
   }
 
+  function nominalPlanetFusionFuelPerHour(level, effectiveSpeed) {
+    return level > 0 ? Math.ceil(10 * level * Math.pow(1.1, level) * effectiveSpeed) : 0;
+  }
+
   function getPlanetProduction(planet, universe) {
     normalizePlanet(planet);
     const Data = getData();
@@ -109,7 +113,7 @@
     const deutGross = Data.getBaseHourlyProduction('deuteriumSynth', b.deuteriumSynth || 0, maxTemp) *
       (1 + plasmaLv * 0.0033) * effectiveSpeed;
     // Formula nominale del consumo INVARIATA; la disponibilita' modifica solo la frazione attiva.
-    const nominalUpkeep = fusionLv > 0 ? Math.ceil(10 * fusionLv * Math.pow(1.1, fusionLv) * effectiveSpeed) : 0;
+    const nominalUpkeep = nominalPlanetFusionFuelPerHour(fusionLv, effectiveSpeed);
     const fusion = getFusionStats(energyOther, fusionFull, energyConsumed, deutGross, nominalUpkeep,
       Math.max(0, Number(planet.resources?.deuterium) || 0));
     const { energyProduced, efficiency } = fusion;
@@ -140,6 +144,6 @@
     };
   }
 
-  Object.assign(G, { getPlanetProduction, getMineEfficiency, getFusionStats });
+  Object.assign(G, { nominalPlanetFusionFuelPerHour, getPlanetProduction, getMineEfficiency, getFusionStats });
 
 })();

@@ -857,20 +857,257 @@ service cloud.firestore {
         && next.cargo.diff(old.cargo).affectedKeys().hasOnly(['deuterium'])
         && next.cargo.deuterium==occupationReserveAfterExpiry(t);
     }
-    function validRegisteredOccupationFleetChange(uniId,fleetId,old,next) {
-      return request.auth.uid==old.attackerUid && (
-        (old.status=='occupy' && validForfeitedOccupationReturn(uniId,fleetId,old,next))
-        || (old.status=='returning' && next.status=='completed'
-          && next.diff(old).affectedKeys().hasOnly(['status','phase','resolved','completedAt','schemaVersion'])
-          && validFleetStructuralUpdate(old,next,fleetTimestampClock(request.time)))
-      );
+    function occupationMin(a,b) { return a<b ? a : b; }
+    function occupationMax(a,b) { return a>b ? a : b; }
+    function occupationQuot(a,b) { return int((a - a % b) / b); }
+    // Base-10,000 long division prevents overflow on safe-integer stocks.
+    // The numerator/denominator are the exact capped or fuel-limited rate.
+    function occupationRateStep(pair,digit,n,d) {
+      let x=pair[1]*10000+digit*n;
+      return [pair[0]*10000+occupationQuot(x,d),x%d];
     }
-    function matchesExpiredOccupation(planet,slot) {
+    function occupationPercent(stock,n,d) {
+      return n==0 ? 0 : stock<=occupationQuot(9000000000000000000,n)
+        ? occupationQuot(stock*n,d) : occupationPercentLarge(stock,n,d);
+    }
+    function occupationPercentLarge(stock,n,d) {
+      let a=occupationRateStep([0,0],occupationQuot(stock,1000000000000),n,d);
+      let b=occupationRateStep(a,occupationQuot(stock,100000000)%10000,n,d);
+      let c=occupationRateStep(b,occupationQuot(stock,10000)%10000,n,d);
+      return occupationRateStep(c,stock%10000,n,d)[0];
+    }
+    function occupationTerminalRate(t,proof) {
+      return proof.kind!='expiry' ? [proof.endedAt-t.startedAt,1728000000] :
+        t.endAt-t.startedAt==604800000 ? [7,20] : [t.reserveD,480*t.hourlyBurn];
+    }
+    function occupationReturnedReserve(t,proof) {
+      return proof.kind=='expiry' ? occupationReserveAfterExpiry(t) :
+        t.reserveD-occupationQuot((proof.endedAt-t.startedAt)*t.hourlyBurn+3599999,3600000);
+    }
+    function occupationTerminalIntentPath(uniId,fleetId,uid) {
+      return /databases/$(database)/documents/online_universes/$(uniId)/occupationTerminalIntents/$(fleetId + '~' + uid);
+    }
+    function validOccupationIntent(uniId,id,d) {
+      let f=get(flightPath(uniId,d.fleetId)).data;
+      return d.keys().hasOnly(['fleetId','epoch','uid','kind','at'])
+        && d.uid==request.auth.uid && id==d.fleetId+'~'+d.uid && f.status=='occupy'
+        && d.epoch==f.occupationTermsV2.epoch && request.time.toMillis()<f.occupationTermsV2.endAt
+        && request.time.toMillis()>=f.occupationTermsV2.startedAt && d.at==request.time
+        && (d.kind=='withdraw' && d.uid==f.attackerUid || d.kind=='ransom' && d.uid==f.defenderUid);
+    }
+    function occupationTerminalActor(uniId,fleetId,f,proof) {
+      let ms=request.time.toMillis();
+      let t=f.occupationTermsV2;
+      return proof.kind=='expiry' ? (request.auth.uid==f.attackerUid && proof.endedAt==t.endAt && t.endAt<=ms)
+        : ((proof.kind=='withdraw' && request.auth.uid==f.attackerUid ||
+          proof.kind=='ransom' && request.auth.uid==f.defenderUid)
+          && proof.endedAt>=t.startedAt && proof.endedAt<t.endAt
+          && proof.endedAt<=ms && ms<t.endAt && ms-proof.endedAt<=20000
+          && occupationIntentMatches(uniId,fleetId,t,proof));
+    }
+    function occupationIntentMatches(uniId,fleetId,t,proof) {
+      let intent=get(occupationTerminalIntentPath(uniId,fleetId,request.auth.uid)).data;
+      return intent.epoch==t.epoch && intent.kind==proof.kind && intent.at.toMillis()==proof.endedAt;
+    }
+    function occupationDebits(p) { return p.get('inbox',{}).get('occupationDebits',{}); }
+    function occupationInboxResources(p) { return p.get('inbox',{}).get('resources',{}); }
+    function occupationNetStock(p,k) {
+      return occupationMax(0,p.get('resources',{}).get(k,0)-
+        occupationMax(occupationDebits(p).get(k,0),-occupationInboxResources(p).get(k,0)));
+    }
+    function occupationStockNumbers(p,k) {
+      let net=occupationInboxResources(p).get(k,0);
+      return validFleetAmount(p.get('resources',{}).get(k,0))
+        && validFleetAmount(occupationDebits(p).get(k,0))
+        && net is int && net>=-9007199254740991 && net<=9007199254740991;
+    }
+    function occupationNominalFuel(level) {
+      // Exact ceil(10*level*1.1^level) at speed 1, matched to engine/production.js.
+      return [0,11,25,40,59,81,107,137,172,213,260,314,377,449,532,627,736,860,1001,1163,1346,1555,1791,2060,2364,2709,3099,3540,4038,4601,5235,5951,6757,7665,8687,9836,11129,12582,14214,16047,18104,20412,23001,25904,29157,32801,36883,41453,46569,52293,58696,65857,73863,82812,92811,103983,116461,130395,145950,163313,182689][level];
+    }
+    function occupationReservedAt(rate,elapsed,booked) {
+      let h=occupationQuot(elapsed,3600000);
+      let rest=elapsed%3600000;
+      let fraction=(rate%3600000)*rest;
+      return h>occupationQuot(booked,rate) ? booked :
+        occupationMin(booked,h*rate+occupationQuot(rate,3600000)*rest+
+          occupationQuot(fraction+3599999,3600000));
+    }
+    function occupationReservedFuel(p,speed,at,booked) {
+      let level=p.get('buildings',{}).get('fusionReactor',0);
+      let updated=p.get('lastUpdated',0);
+      return ((p.get('isNpc',false) && !p.get('growthEnabled',true)) || level==0 || booked==0) ? 0 :
+        (!(level is int) || level<0 || level>60 || !(updated is int) || updated<=0 || updated>at
+          || !(speed is number) || speed<=0 || speed>9007199254740991) ? booked :
+        occupationReserveForSpeed(level,speed,at-updated,booked);
+    }
+    function occupationReserveForSpeed(level,speed,elapsed,booked) {
+      let nominal=occupationNominalFuel(level);
+      let width=occupationMax(1,int(speed)+(int(speed)<speed?1:0));
+      return width>occupationQuot(9007199254740991,nominal) ? booked :
+        occupationReservedAt(nominal*width,elapsed,booked);
+    }
+    function occupationSettlementLootNumbers(loot) {
+      return loot is map && loot.keys().hasOnly(['metal','crystal','deuterium'])
+        && validFleetAmount(loot.metal) && validFleetAmount(loot.crystal) && validFleetAmount(loot.deuterium);
+    }
+    function occupationTerminalCargoFree(f,t,proof) {
+      return occupationMax(0,t.capacity-f.cargo.metal-f.cargo.crystal-occupationReturnedReserve(t,proof));
+    }
+    function occupationTerminalRansom(f,proof) {
+      return proof.kind=='ransom' ? f.ransom : {'metal':0,'crystal':0,'deuterium':0};
+    }
+    function occupationLootMatches(stock,limit,rate,loot,ransom) {
+      return limit>=0 && loot==(limit==0 ? 0 : occupationMin(limit,occupationPercent(stock,rate[0],rate[1])))
+        && (ransom==0 || validFleetAmount(ransom) && ransom<=stock-loot);
+    }
+    function occupationTerminalLootMetal(before,f,proof) {
+      let rate=occupationTerminalRate(f.occupationTermsV2,proof);
+      let free=occupationTerminalCargoFree(f,f.occupationTermsV2,proof);
+      let ransom=occupationTerminalRansom(f,proof).metal;
+      return occupationStockNumbers(before,'metal') &&
+        occupationLootMatches(occupationNetStock(before,'metal'),free,rate,proof.loot.metal,ransom);
+    }
+    function occupationTerminalLootCrystal(before,f,proof) {
+      let rate=occupationTerminalRate(f.occupationTermsV2,proof);
+      let free=occupationTerminalCargoFree(f,f.occupationTermsV2,proof)-proof.loot.metal;
+      let ransom=occupationTerminalRansom(f,proof).crystal;
+      return occupationStockNumbers(before,'crystal') &&
+        occupationLootMatches(occupationNetStock(before,'crystal'),free,rate,proof.loot.crystal,ransom);
+    }
+    function occupationTerminalLootDeuterium(before,f,room,proof) {
+      let rate=occupationTerminalRate(f.occupationTermsV2,proof);
+      let free=occupationTerminalCargoFree(f,f.occupationTermsV2,proof)-proof.loot.metal-proof.loot.crystal;
+      let ransom=occupationTerminalRansom(f,proof).deuterium;
+      let net=occupationNetStock(before,'deuterium');
+      let take=net-occupationReservedFuel(before,room.get('speed',10),proof.quoteAt,net);
+      return occupationStockNumbers(before,'deuterium') &&
+        occupationLootMatches(take,free,rate,proof.loot.deuterium,ransom);
+    }
+    function occupationBookingPath(uniId,fleetId,k) {
+      return /databases/$(database)/documents/online_universes/$(uniId)/occupationBookings/$(fleetId + '~' + k);
+    }
+    function validOccupationBooking(uniId,id,d) {
+      let ref=flightPath(uniId,d.fleetId);
+      let f=get(ref).data;
+      let next=getAfter(ref).data;
+      let world=originPath(uniId,f.targetKey);
+      let target=get(world).data;
+      let after=getAfter(world).data;
+      let p=next.occupationSettlement;
+      let k=d.resource;
+      return d.keys().hasOnly(['fleetId','epoch','targetKey','resource'])
+        && k in ['metal','crystal','deuterium'] && id==d.fleetId+'~'+k
+        && d.epoch==f.occupationTermsV2.epoch && d.targetKey==f.targetKey
+        && f.status=='occupy' && next.status=='returning' && 'occupationSettlement' in next
+        && occupationDebitResourceMatches(target,after,p.loot,occupationTerminalRansom(f,p),k)
+        && (k=='metal' ? occupationTerminalLootMetal(target,f,p) :
+          k=='crystal' ? occupationTerminalLootCrystal(target,f,p) :
+            occupationTerminalLootDeuterium(target,f,
+              get(/databases/$(database)/documents/online_universes/$(uniId)).data,p));
+    }
+    function matchingNewBooking(uniId,fleetId,f,k) {
+      let ref=occupationBookingPath(uniId,fleetId,k);
+      let booking=getAfter(ref).data;
+      return !exists(ref) && booking.fleetId==fleetId &&
+        booking.epoch==f.occupationTermsV2.epoch && booking.targetKey==f.targetKey && booking.resource==k;
+    }
+    function occupationDebitResourceMatches(before,after,loot,ransom,k) {
+      let quantity=loot[k]+ransom[k];
+      return occupationInboxResources(after).get(k,0)==occupationInboxResources(before).get(k,0)-quantity
+        && occupationDebits(after).get(k,0)==occupationDebits(before).get(k,0)+quantity
+        && validFleetAmount(occupationDebits(after).get(k,0));
+    }
+    function occupationDebitsPreserved(before,after) {
+      return occupationDebits(before)==occupationDebits(after)
+        || (occupationDebits(after).size()==0 && !after.get('inbox',{}).keys().hasAny(['resources'])
+          && (before.get('ownerUid',null)==request.auth.uid || before.get('isNpc',false)
+            || after.get('ownerUid',null)==request.auth.uid)
+          && after.diff(before).affectedKeys().hasAny(['lastUpdated','resources'])
+          && after.get('lastUpdated',0)>=before.get('lastUpdated',0));
+    }
+    function bookedTerminalPlanet(uniId,planetId,before,after) {
+      let mark=before.occupation;
+      let ref=flightPath(uniId,mark.fleetId);
+      let f=get(ref).data;
+      let next=getAfter(ref).data;
+      let slotRef=occupationSlotPath(uniId,planetId);
+      let slot=get(slotRef).data;
+      let proof=next.occupationSettlement;
+      return f.status=='occupy' && next.status=='returning'
+        && f.targetKey==planetId && f.occupationTermsV2.targetId==before.id
+        && matchesRegisteredOccupation(before,slot)
+        && (proof.kind=='expiry' || getAfter(slotRef).data.closedAt==proof.endedAt)
+        && next.occupationTermsV2.epoch==mark.epoch && next.occupationTermsV2.endAt==mark.endAt
+        && after.get('occupation',null)==null && after.diff(before).affectedKeys().hasOnly(['occupation','inbox'])
+        && after.get('inbox',{}).diff(before.get('inbox',{})).affectedKeys().hasOnly(['resources','occupationDebits'])
+        && occupationInboxResources(after).diff(occupationInboxResources(before)).affectedKeys().hasOnly(['metal','crystal','deuterium'])
+        && occupationDebits(after).diff(occupationDebits(before)).affectedKeys().hasOnly(['metal','crystal','deuterium']);
+    }
+    function bookedTerminalFleet(uniId,fleetId,old,next) {
+      let t=old.occupationTermsV2;
+      let ref=originPath(uniId,old.targetKey);
+      let before=get(ref).data;
+      let after=getAfter(ref).data;
+      let proof=next.occupationSettlement;
+      let eta=proof.endedAt+(old.returnTime-old.arrivalTime);
+      let l=proof.loot;
+      return old.mission=='occupy' && old.status=='occupy' && old.resolved==false
+        && old.arrivalTime is int && old.returnTime is int && old.arrivalTime>0 && old.returnTime>old.arrivalTime
+        && validFleetAmount(t.capacity)
+        && before.occupation.fleetId==fleetId && before.occupation.occupierUid==old.attackerUid
+        && before.occupation.epoch==t.epoch && before.occupation.endAt==t.endAt
+        && before.occupation.startedAt==t.startedAt && before.occupation.version==2
+        && before.get('ownerUid',null)==old.get('defenderUid',null) && after.get('occupation',null)==null
+        && after.id==t.targetId && before.id==t.targetId
+        && proof.keys().hasOnly(['kind','quoteAt','endedAt','loot']) && proof.endedAt is int
+        && (proof.kind=='expiry' ? request.auth.uid==old.attackerUid && proof.endedAt==t.endAt
+          && t.endAt<=request.time.toMillis() : proof.kind in ['withdraw','ransom'])
+        && proof.quoteAt is int && proof.quoteAt>=request.time.toMillis() && proof.quoteAt<=request.time.toMillis()+15000
+        && occupationSettlementLootNumbers(l)
+        && next.status=='returning' && next.phase=='IN RITORNO' && next.arrivalTime==eta && next.returnTime==eta
+        && next.diff(old).affectedKeys().hasOnly(['status','phase','arrivalTime','returnTime','cargo','occupationSettlement','pendingRansom'])
+        && (proof.kind=='ransom' || next.get('pendingRansom',null)==old.get('pendingRansom',null))
+        && next.cargo.diff(old.cargo).affectedKeys().hasOnly(['metal','crystal','deuterium'])
+        && next.cargo.metal==old.cargo.metal+l.metal
+        && next.cargo.crystal==old.cargo.crystal+l.crystal
+        && next.cargo.deuterium==occupationReturnedReserve(t,proof)+l.deuterium
+        && validFleetAmount(next.cargo.metal) && validFleetAmount(next.cargo.crystal) && validFleetAmount(next.cargo.deuterium)
+        && matchingNewBooking(uniId,fleetId,old,'metal') && matchingNewBooking(uniId,fleetId,old,'crystal')
+        && matchingNewBooking(uniId,fleetId,old,'deuterium');
+    }
+    function occupationSlotClosed(uniId,planetId,before,after) {
+      let ref=flightPath(uniId,before.fleetId);
+      let old=get(ref).data;
+      let done=getAfter(ref).data;
+      return before.forfeitedAt==null && before.get('closedAt',null)==null
+        && after.diff(before).affectedKeys().hasOnly(['closedAt']) && after.closedAt is int
+        && after.closedAt>=old.occupationTermsV2.startedAt && after.closedAt<before.endAt
+        && old.targetKey==planetId && old.status=='occupy' && done.status=='returning'
+        && done.occupationSettlement.kind in ['withdraw','ransom'] && done.occupationSettlement.endedAt==after.closedAt
+        && occupationTerminalActor(uniId,before.fleetId,old,done.occupationSettlement)
+        && (done.occupationSettlement.kind!='ransom' ||
+          done.pendingRansom==old.ransom && occupationSettlementLootNumbers(old.ransom));
+    }
+    function validRegisteredOccupationFleetChange(uniId,fleetId,old,next) {
+      return old.status=='occupy' && 'occupationSettlement' in next
+        ? bookedTerminalFleet(uniId,fleetId,old,next)
+        : request.auth.uid==old.attackerUid && (
+          (old.status=='occupy' && validForfeitedOccupationReturn(uniId,fleetId,old,next))
+          || (old.status=='returning' && next.status=='completed'
+            && next.diff(old).affectedKeys().hasOnly(['status','phase','resolved','completedAt','schemaVersion'])
+            && validFleetStructuralUpdate(old,next,fleetTimestampClock(request.time)))
+        );
+    }
+    function matchesRegisteredOccupation(planet,slot) {
       let marker=planet.occupation;
       return slot.fleetId is string && slot.fleetId==marker.fleetId && slot.epoch is string && slot.epoch==marker.epoch
         && slot.targetId==planet.id && slot.ownerUid==planet.get('ownerUid',null)
         && slot.endAt is int && slot.endAt>0 && slot.endAt==marker.endAt
-        && slot.endAt<=request.time.toMillis() && slot.forfeitedAt==null;
+        && slot.get('closedAt',null)==null && slot.forfeitedAt==null;
+    }
+    function matchesExpiredOccupation(planet,slot) {
+      return matchesRegisteredOccupation(planet,slot) && slot.endAt<=request.time.toMillis();
     }
     function conquestResolution(uniId,planetId,before,after,occupationFleetId) {
       let ref=flightPath(uniId,after.lastResolutionFleetId);
@@ -1062,13 +1299,23 @@ service cloud.firestore {
         allow get: if signedIn() && flagId=='v2';
         allow list, create, update, delete: if false;
       }
+      match /occupationBookings/{bookingId} {
+        allow create: if signedIn() && validOccupationBooking(uniId,bookingId,request.resource.data);
+        allow read, update, delete: if false;
+      }
+      match /occupationTerminalIntents/{intentId} {
+        allow get: if signedIn() && resource.data.uid==request.auth.uid;
+        allow create, update: if signedIn() && validOccupationIntent(uniId,intentId,request.resource.data);
+        allow list, delete: if false;
+      }
       match /occupationSlots/{planetId} {
         allow get: if signedIn();
         allow list, delete: if false;
+        allow update: if signedIn() && occupationSlotClosed(uniId,planetId,resource.data,request.resource.data);
         allow create: if signedIn() && validOccupationActivationSlot(uniId,planetId,request.resource.data);
         allow update: if signedIn()
           && request.resource.data.fleetId!=resource.data.fleetId
-          && getAfter(flightPath(uniId,request.resource.data.fleetId)).data.occupationTermsV2.startedAt-resource.data.endAt>=86400000
+          && getAfter(flightPath(uniId,request.resource.data.fleetId)).data.occupationTermsV2.startedAt-resource.data.get('closedAt',resource.data.endAt)>=86400000
           && validOccupationActivationSlot(uniId,planetId,request.resource.data);
         allow update: if signedIn()
           && matchesOccupationForfeiture(planetId,request.resource.data,
@@ -1082,6 +1329,7 @@ service cloud.firestore {
       match /planets/{planetId} {
         allow read: if signedIn();
         allow create: if signedIn() && !registeredOccupation(request.resource.data)
+          && occupationDebits(request.resource.data).size()==0
           && !request.resource.data.keys().hasAny(['ordinaryDispatchId','lastSpyInterceptionId']) && (
           request.resource.data.ownerUid == request.auth.uid
           || (request.resource.data.isNpc == true && isFounder(uniId))
@@ -1092,7 +1340,10 @@ service cloud.firestore {
         );
         allow update: if signedIn() && registeredOccupation(request.resource.data)
           && validOccupationActivationPlanet(uniId,planetId,resource.data,request.resource.data);
+        allow update: if signedIn() && registeredOccupation(resource.data)
+          && !registeredOccupation(request.resource.data) && bookedTerminalPlanet(uniId,planetId,resource.data,request.resource.data);
         allow update: if signedIn()
+          && occupationDebitsPreserved(resource.data,request.resource.data)
           && protectedOccupationChange(uniId,planetId,resource.data,request.resource.data)
           && (request.resource.data.diff(resource.data).affectedKeys().hasAny(['lastSpyInterceptionId'])
           ? (request.resource.data.lastSpyInterceptionId is string

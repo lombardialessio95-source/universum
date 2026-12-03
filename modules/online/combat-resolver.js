@@ -67,7 +67,8 @@
     const slotRef=uniRef.collection('occupationSlots').doc(fleet.targetKey);
     const slot=(await tx.get(slotRef)).data();
     const O=window.UniversumOccupation;
-    if (slot && (!Number.isSafeInteger(slot.endAt) || raw.arrivalTime-slot.endAt<O.DAY)) return null;
+    const previousEnd=slot?.closedAt ?? slot?.endAt;
+    if (slot && (!Number.isSafeInteger(previousEnd) || raw.arrivalTime-previousEnd<O.DAY)) return null;
     try {
       const {capacity}=O.fleetStats(fleet.ships);
       const clock=O.start(fleet.ships,fleet.cargo,raw.arrivalTime);
@@ -112,8 +113,12 @@
             : (await tx.get(uniRef.collection('occupationSlots').doc(f.targetKey))).data();
           if (proof.exists && slot.targetKey!==f.targetKey) return;
           if (!slot || slot.fleetId!==doc.id || slot.epoch!==t.epoch || slot.targetId!==t.targetId ||
-              slot.ownerUid!==(f.defenderUid ?? null) || slot.endAt!==t.endAt ||
-              typeof slot.forfeitedAt?.toMillis!=='function' || slot.forfeitedAt.toMillis()<t.endAt) return;
+              slot.ownerUid!==(f.defenderUid ?? null) || slot.endAt!==t.endAt) return;
+          if (!proof.exists && slot.forfeitedAt===null) {
+            await G.settleBookedOccupation(tx,uniRef,doc.ref,slot,f,now);
+            return;
+          }
+          if (typeof slot.forfeitedAt?.toMillis!=='function' || slot.forfeitedAt.toMillis()<t.endAt) return;
           if (!Number.isSafeInteger(f.arrivalTime) || !Number.isSafeInteger(f.returnTime) ||
               f.arrivalTime<=0 || f.returnTime<=f.arrivalTime || f.cargo?.deuterium!==t.reserveD) return;
           const {remainingD}=window.UniversumOccupation.clock(t,t.endAt);
@@ -1030,6 +1035,6 @@
     }
   }
 
-  Object.assign(G, { resolveArrivedOnlineFleets, clearOccupationReturnChecks });
+  Object.assign(G, { resolveArrivedOnlineFleets, clearOccupationReturnChecks, occupationGarrisonKnownEmpty });
 
 })();

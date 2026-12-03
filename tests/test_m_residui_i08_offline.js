@@ -216,4 +216,35 @@ test('I17 riapertura di un salvataggio: il recupero produzione ordinario precede
   assert.equal(fromDisk.lastSeen,end);
  }finally{for(const name of names) if(name in savedFns) UI[name]=savedFns[name];f.close();}
 });
+test('I19 riserva fusione: il limite per ora copre il consumo nominale reale senza riscrivere il motore',()=>{
+ const u=uni(1),p=u.planets[0];
+ p.resources.deuterium=1000000;
+ u.researches.energyTech=10;
+ for(const speed of [1,1.5,5,10,20]) for(let fusionLevel=0;fusionLevel<=32;fusionLevel++){
+  u.speed=speed;p.buildings.fusionReactor=fusionLevel;
+  const engine=win.UniversumEngine.getPlanetProduction(p,u);
+  const observed=O.fusionReservedD({bookedD:1000000,fusionLevel,speed,elapsedMs:H});
+  const nominal1x=win.__UniversumEngineModules.nominalPlanetFusionFuelPerHour(fusionLevel,1);
+  assert.equal(observed,nominal1x*Math.ceil(speed));
+  assert.ok(observed>=engine.fusionFuelPerHour,`livello ${fusionLevel}; velocità ${speed}`);
+  assert.ok(engine.deuteriumPerHour>=-observed);
+ }
+});
+test('I19 riserva fusione: conserva il carburante impegnato, arrotonda e limita alla scorta',()=>{
+ const args={bookedD:1000,fusionLevel:1,speed:1};
+ assert.equal(O.fusionReservedD({...args,elapsedMs:MAX}),1000);
+ assert.equal(O.fusionReservedD({...args,elapsedMs:0}),0);
+ assert.equal(O.fusionReservedD({...args,elapsedMs:1}),1);
+ assert.equal(O.fusionReservedD({...args,elapsedMs:H-1}),11);
+ assert.equal(O.fusionReservedD({...args,elapsedMs:H}),11);
+ assert.equal(O.fusionReservedD({...args,elapsedMs:H+1}),12);
+ assert.equal(O.fusionReservedD({...args,elapsedMs:H+1,speed:5}),56);
+ assert.equal(O.fusionReservedD({...args,elapsedMs:H,bookedD:0.25}),0.25);
+ assert.equal(O.fusionReservedD({...args,elapsedMs:MAX,fixedNpc:true}),0);
+ assert.equal(O.fusionReservedD({...args,elapsedMs:MAX,fusionLevel:0}),0);
+ assert.equal(O.fusionReservedD({...args,elapsedMs:-1}),1000);
+ assert.equal(O.fusionReservedD({...args,elapsedMs:H,speed:Infinity}),1000);
+ assert.equal(O.fusionReservedD({...args,elapsedMs:H,fusionLevel:61}),1000);
+ assert.equal(O.fusionReservedD({...args,elapsedMs:H,speed:1.5}),22);
+});
 let failed=0;for(const [name,fn] of cases){try{fn();console.log('PASS',name);}catch(e){failed++;console.error('FAIL',name,e.stack);}}console.log('I08 offline/oracle',cases.length-failed+'/'+cases.length);if(failed)process.exitCode=1;

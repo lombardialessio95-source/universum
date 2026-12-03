@@ -415,6 +415,10 @@
     return gate.exists && gate.data().enabled===true;
   }
 
+  function readOccupationV2LaunchMode(uniId) {
+    return occupationLaunchMode(getDB().collection('online_universes').doc(uniId));
+  }
+
   function occupationLaunchTarget(snapshot,uid,originKey,targetKey,ships,reserve) {
     if (snapshot.metadata?.fromCache!==false || snapshot.metadata.hasPendingWrites!==false)
       throw Error('Bersaglio Occupazione non verificato dal server.');
@@ -971,6 +975,6 @@
     }
   }
 
-  Object.assign(G, { launchOnlineFleet, ordinaryDepartureStatus, ordinaryDepartureBusy, ordinaryDepartureInitialBusy, beginOrdinaryMutation, ordinaryMutationGuard, ordinaryCheckpointBlocked, ordinaryRecoveryEpoch, assertOrdinaryMutationAllowed, prepareOrdinaryDispatch, bindOrdinaryReceipt, ordinaryReceiptAcknowledgement, acknowledgeSettledDeparture, adoptOrdinaryReceipt, verifyOrdinaryDeparture, recallOnlineFleet, _mpNotifyError, listenOwnFleets, listenIncomingFleets, isVisibleRadarFlight, getLiveFleetDocs, clearLiveFleetDocs, _cleanupReasonText, forceCleanupOnlineFleet, processEmbargoFleets });
+  Object.assign(G, { launchOnlineFleet, readOccupationV2LaunchMode, ordinaryDepartureStatus, ordinaryDepartureBusy, ordinaryDepartureInitialBusy, beginOrdinaryMutation, ordinaryMutationGuard, ordinaryCheckpointBlocked, ordinaryRecoveryEpoch, assertOrdinaryMutationAllowed, prepareOrdinaryDispatch, bindOrdinaryReceipt, ordinaryReceiptAcknowledgement, acknowledgeSettledDeparture, adoptOrdinaryReceipt, verifyOrdinaryDeparture, recallOnlineFleet, _mpNotifyError, listenOwnFleets, listenIncomingFleets, isVisibleRadarFlight, getLiveFleetDocs, clearLiveFleetDocs, _cleanupReasonText, forceCleanupOnlineFleet, processEmbargoFleets });
 
 })();

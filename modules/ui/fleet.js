@@ -3,6 +3,36 @@
   'use strict';
   const UI = window.UniversumUI;
 
+  let occupationPreview=null;
+  function previewIsCurrent(entry) {
+    const st=UI.state;
+    return occupationPreview===entry && st.isMultiplayerMode && st.currentUniverse===entry.universe &&
+      st.currentUniverse.id===entry.uniId && UI._ordinaryEntryGeneration===entry.generation &&
+      window.fbAuth?.currentUser?.uid===entry.uid &&
+      window.__UniversumMPModules?.isOnlineSessionCurrent?.(entry.universe)!==false;
+  }
+  function previewOccupationMode(universe) {
+    if (occupationPreview && previewIsCurrent(occupationPreview)) return occupationPreview;
+    const uid=window.fbAuth?.currentUser?.uid;
+    const online=window.__UniversumMPModules;
+    const load=online?.readOccupationV2LaunchMode;
+    if (!uid || !universe?.id || typeof load!=='function' || online?.isOnlineSessionCurrent?.(universe)===false) return null;
+    const entry={universe,uniId:universe.id,uid,generation:UI._ordinaryEntryGeneration,mode:'pending'};
+    occupationPreview=entry;
+    // Un'unica lettura per sessione e universo: nessun listener o timer. Il
+    // preventivo è informativo; la partenza rilegge comunque dal server.
+    entry.promise=Promise.resolve().then(()=>{
+      if (!previewIsCurrent(entry)) return null;
+      return load.call(online,entry.uniId);
+    }).then(v=>{
+      if (previewIsCurrent(entry)) entry.mode=v===true ? 'v2' : v===false ? 'legacy' : 'unknown';
+    },()=>{
+      if (previewIsCurrent(entry)) entry.mode='unknown';
+    });
+    return entry;
+  }
+
+
 
   // =========================================================
   // FLOTTA & MISSIONI (SPINTA 10-100%, ESPLORAZIONE, EMBARGO, OCCUPAZIONE)
@@ -97,8 +127,8 @@
       ? MCore.calculateEmbargoHours(st.fleetSelection, st.fleetCargo.deuterium)
       : 0;
 
-    // Il preventivo online mostra V2 solo quando il resolver può attivarlo.
-    const occupationV2=!st.isMultiplayerMode || window.__UniversumMPModules?.occupationV2Enabled === true;
+    const occupationQuote=st.isMultiplayerMode && st.fleetMission==='occupy' ? previewOccupationMode(uni) : null;
+    const occupationV2=()=>!st.isMultiplayerMode || Boolean(occupationQuote?.mode==='v2' && previewIsCurrent(occupationQuote));
     const occupationHours = values => {
       try {
         const ships=Object.fromEntries(Object.entries(st.fleetSelection || {}).filter(([,n])=>Number(n)>0)
@@ -106,6 +136,14 @@
         const O=window.UniversumOccupation;
         return Math.min(O.MAX/O.HOUR, Math.max(0,Math.floor(Number(values.deuterium)||0))/O.fleetStats(ships).hourlyBurn).toFixed(2);
       } catch (_) { return '0.00'; }
+    };
+    const occupationPreviewText = () => {
+      if (occupationV2()) {
+        return `<strong>Prelievo unico del 5% per giorno reale</strong>, proporzionale alla durata, sul saldo già contabilizzato al momento della liquidazione e nei limiti della stiva dei superstiti. La produzione non ancora contabilizzata non fa parte del bottino. ${st.isMultiplayerMode ? "Prima della contabilizzazione, una quota di deuterio calcolata in modo prudenziale resta riservata alla fusione." : "Il deuterio già consumato dalla fusione è già fuori dal saldo."} Il deuterio caricato mantiene l’orbita ed è distinto dal carburante di viaggio. Autonomia stimata prima della battaglia: <strong id="flt-occupation-hours" class="text-deuterium">${occupationHours(st.fleetCargo)} ore</strong>, massimo 168 ore reali.`;
+      }
+      if (occupationQuote?.mode==='legacy' && previewIsCurrent(occupationQuote)) return `<strong>Prelievo periodico del 5% per giorno maturato.</strong>`;
+      return occupationQuote?.mode==='pending' ? 'Verifica della modalità Occupazione in corso…' :
+        'Modalità Occupazione non ancora verificata. La partenza ricontrollerà la modalità sul server.';
     };
     viewport.innerHTML = `
       <div style="display:flex; flex-direction:column; gap:14px;">
@@ -228,7 +266,7 @@
 
           <div class="${st.fleetMission === 'occupy' ? '' : 'hidden'}" style="background:rgba(255,215,0,0.08); border:1px solid rgba(255,215,0,0.35); padding:10px; border-radius:8px; margin-bottom:12px;">
             <div style="font-size:0.88rem; margin-bottom:8px;">
-              ${occupationV2 ? `<strong>Prelievo unico del 5% per giorno reale</strong>, proporzionale alla durata, sul saldo già contabilizzato al momento della liquidazione e nei limiti della stiva dei superstiti. La produzione non ancora contabilizzata non fa parte del bottino. Il deuterio caricato mantiene l’orbita ed è distinto dal carburante di viaggio. Autonomia stimata prima della battaglia: <strong id="flt-occupation-hours" class="text-deuterium">${occupationHours(st.fleetCargo)} ore</strong>, massimo 168 ore reali.` : `<strong>Prelievo periodico del 5% per giorno maturato.</strong>`} Imposta il <strong>Riscatto</strong> che il nemico può pagare per liberare il pianeta:
+              <span id="flt-occupation-preview">${occupationPreviewText()}</span> Imposta il <strong>Riscatto</strong> che il nemico può pagare per liberare il pianeta:
             </div>
             <div class="form-grid-3">
               <div class="form-group" style="margin-bottom:0;">
@@ -321,6 +359,12 @@
     viewport.querySelectorAll('.mother-hangar-load').forEach(b=>b.addEventListener('click',()=>operateHangar(b,1)));
     viewport.querySelectorAll('.mother-hangar-unload').forEach(b=>b.addEventListener('click',()=>operateHangar(b,-1)));
 
+    const occupationPreviewEl=occupationQuote?.mode==='pending' && viewport.querySelector('#flt-occupation-preview');
+    if (occupationPreviewEl) occupationQuote.promise.then(()=>{
+      if (UI.state!==st || st.currentView!=='fleet' || st.fleetMission!=='occupy' || !previewIsCurrent(occupationQuote) ||
+          viewport.querySelector('#flt-occupation-preview')!==occupationPreviewEl) return;
+      occupationPreviewEl.innerHTML=occupationPreviewText();
+    });
     const cargoFields = { metal: 'flt-cargo-m', crystal: 'flt-cargo-c', deuterium: 'flt-cargo-d' };
     const cargoKeys = Object.keys(cargoFields);
     const cargoInt = (value) => Math.max(0, Math.floor(Number(value) || 0));
@@ -344,7 +388,7 @@
         const hours = document.getElementById('flt-embargo-hours');
         if (hours) hours.textContent = `${MCore.calculateEmbargoHours(st.fleetSelection, current.deuterium)} ore`;
       }
-      if (st.fleetMission==='occupy' && occupationV2) {
+      if (st.fleetMission==='occupy' && occupationV2()) {
         const hours=document.getElementById('flt-occupation-hours');
         if (hours) hours.textContent=`${occupationHours(current)} ore`;
       }

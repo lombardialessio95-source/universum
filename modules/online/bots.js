@@ -320,6 +320,7 @@
           [giveRes]:botEff.resources[giveRes]+amount,
           [getRes]:botEff.resources[getRes]-received},
         ...(botData.inbox?.resources ? {'inbox.resources':FV.delete()} : {}),
+        ...(botData.inbox?.occupationDebits ? {'inbox.occupationDebits':FV.delete()} : {}),
         lastUpdated: botData.growthEnabled === false ? Date.now() : botEff.lastUpdated
       });
       return {given:amount, received};

@@ -19,6 +19,101 @@
 
 
 
+  // The pending debit is included in the existing post-production inbox delta.
+  // Its separate unsigned subtotal excludes already-booked V2 loot from the
+  // next calculation even when positive, unbooked delivery offsets the net.
+  function availableOccupationStock(planet,speed,quoteAt) {
+    const O=window.UniversumOccupation, stock={};
+    for (const k of ['metal','crystal','deuterium']) {
+      const raw=planet.resources?.[k] ?? 0;
+      const net=planet.inbox?.resources?.[k] ?? 0;
+      const taken=planet.inbox?.occupationDebits?.[k] ?? 0;
+      if (!Number.isSafeInteger(raw) || raw<0 || !Number.isSafeInteger(net) ||
+          !Number.isSafeInteger(taken) || taken<0) throw Error('Saldo contabilizzato non verificabile.');
+      stock[k]=Math.max(0,raw-Math.max(taken,-net));
+    }
+    const last=planet.lastUpdated;
+    const valid=Number.isSafeInteger(last) && last>0 && last<=quoteAt;
+    const fixedNpc=planet.isNpc===true && planet.growthEnabled===false;
+    stock.deuterium-=O.fusionReservedD({bookedD:stock.deuterium,
+      fusionLevel:planet.buildings?.fusionReactor ?? 0,speed,elapsedMs:valid?quoteAt-last:null,fixedNpc});
+    return stock;
+  }
+
+  const occupiedKeys=['metal','crystal','deuterium'];
+  async function settleBookedOccupation(tx,uniRef,fleetRef,slot,fleet,now,early=null) {
+    const t=fleet.occupationTermsV2;
+    const decidedAt=early?.endedAt ?? t?.endAt;
+    if (!Number.isSafeInteger(t?.capacity) || !Number.isSafeInteger(decidedAt) ||
+        decidedAt<t.startedAt || decidedAt>t.endAt || (!early && decidedAt>now) ||
+        (early && decidedAt>=t.endAt) || !slot || slot.forfeitedAt!==null || slot.closedAt!=null ||
+        slot.fleetId!==fleetRef.id || slot.epoch!==t.epoch || slot.targetId!==t.targetId ||
+        slot.endAt!==t.endAt || slot.ownerUid!==(fleet.defenderUid ?? null)) return false;
+    const targetRef=uniRef.collection('planets').doc(fleet.targetKey);
+    const [targetSnap,universe]=await Promise.all([tx.get(targetRef),tx.get(uniRef)]);
+    if (!targetSnap.exists || !universe.exists) return false;
+    const planet=targetSnap.data(), mark=planet.occupation;
+    if (planet.id!==t.targetId || (planet.ownerUid ?? null)!==slot.ownerUid ||
+        (planet.isNpc===true)!==(slot.ownerUid===null) || mark?.version!==2 ||
+        mark.fleetId!==fleetRef.id || mark.epoch!==t.epoch || mark.endAt!==t.endAt ||
+        mark.occupierUid!==fleet.attackerUid || mark.startedAt!==t.startedAt) return false;
+    const quoteAt=Date.now()+6000;
+    const stock=availableOccupationStock(planet,universe.data().speed ?? 10,quoteAt);
+    const result=window.UniversumOccupation.settle({terms:t,ships:fleet.ships,cargo:fleet.cargo,
+      resources:stock,now:decidedAt});
+    if (result.capacity!==t.capacity) return false;
+    const eta=decidedAt+(fleet.returnTime-fleet.arrivalTime);
+    const paying=early?.kind==='ransom';
+    const actor=paying ? slot.ownerUid : fleet.attackerUid;
+    if (!Number.isSafeInteger(eta) || fleet.returnTime<=fleet.arrivalTime || !actor ||
+        getAuth().currentUser?.uid!==actor) return false;
+    const ransom=paying ? window.UniversumOccupation.normalizeCargo(fleet.ransom) : null;
+    if (paying && occupiedKeys.some(k=>ransom[k]>stock[k]-result.loot[k]))
+      throw Error('Saldo contabilizzato libero insufficiente per pagare il riscatto.');
+    const update={occupation:null};
+    const FV=firebase.firestore.FieldValue;
+    for (const k of occupiedKeys) {
+      const debit=result.loot[k]+(ransom?.[k]||0);
+      if (!debit) continue;
+      update['inbox.resources.'+k]=FV.increment(-debit);
+      update['inbox.occupationDebits.'+k]=FV.increment(debit);
+    }
+    tx.update(targetRef,update);
+    for(const resource of occupiedKeys) tx.set(uniRef.collection('occupationBookings').doc(fleetRef.id+'~'+resource),
+      {fleetId:fleetRef.id,epoch:t.epoch,targetKey:fleet.targetKey,resource});
+    if(early) tx.update(uniRef.collection('occupationSlots').doc(fleet.targetKey),{closedAt:decidedAt});
+    tx.update(fleetRef,{status:'returning',phase:'IN RITORNO',arrivalTime:eta,returnTime:eta,cargo:result.cargo,
+      occupationSettlement:{kind:early?.kind || 'expiry',quoteAt,endedAt:decidedAt,loot:result.loot},
+      ...(ransom?{pendingRansom:ransom}:{})});
+    return true;
+  }
+
+  async function settleEarlyRegisteredOccupation(uniRef,key,marked,guard,kind) {
+    const uid=getAuth().currentUser?.uid, marker=marked.occupation;
+    if (!uid || marker?.version!==2 || !marker.fleetId || !marker.epoch ||
+        (kind==='ransom' ? marked.ownerUid!==uid : marker.occupierUid!==uid))
+      throw Error('Occupazione V2 non associata a questo comandante.');
+    const fleetRef=uniRef.collection('fleets').doc(marker.fleetId);
+    const snap=await fleetRef.get({source:'server'});
+    if (!snap.exists || !Number.isSafeInteger(snap.data().occupationTermsV2?.capacity))
+      throw Error('Occupazione V2: termini economici non verificabili.');
+    const slotRef=uniRef.collection('occupationSlots').doc(key);
+    const intentRef=uniRef.collection('occupationTerminalIntents').doc(marker.fleetId+'~'+uid);
+    guard.check();
+    await intentRef.set({fleetId:marker.fleetId,epoch:marker.epoch,uid,kind,
+      at:firebase.firestore.FieldValue.serverTimestamp()});
+    const ok=await getDB().runTransaction(async tx=>{
+      guard.check();
+      const [fleetSnap,slotSnap,intentSnap]=await Promise.all([tx.get(fleetRef),tx.get(slotRef),tx.get(intentRef)]);
+      const f=fleetSnap.data(), intent=intentSnap.data();
+      if (!f || f.status!=='occupy' || f.resolved || f.targetKey!==key ||
+          f.occupationTermsV2?.epoch!==marker.epoch || intent?.kind!==kind || intent.uid!==uid ||
+          typeof intent.at?.toMillis!=='function') return false;
+      return settleBookedOccupation(tx,uniRef,fleetRef,slotSnap.data(),f,Date.now(),{kind,endedAt:intent.at.toMillis()});
+    });
+    if(!ok) throw Error('Occupazione cambiata o scaduta: nessun addebito.');
+  }
+
   async function repairStuckMissions(uniId) {
     const guard=G.ordinaryMutationGuard({id:uniId});
     try {
@@ -291,7 +386,10 @@
     let siegeShipsForReturn = null;
     const prePlSnap = await planetRef.get().catch(() => null);
     const prePl = prePlSnap && prePlSnap.exists ? prePlSnap.data() : null;
-    requireLegacyOccupation(prePl,user.uid,true);
+    if (prePl?.occupation?.version===2) {
+      await settleEarlyRegisteredOccupation(uniRef,key,prePl,guard,'ransom');
+      return;
+    }
     const uniSnapPay = await uniRef.get().catch(() => null);
     const paySpeed = uniSnapPay && uniSnapPay.exists ? (uniSnapPay.data().speed || 10) : 10;
     if (siegeMarkers(prePl,user.uid,true).some(([,m])=>m.fleetId)) {
@@ -383,7 +481,10 @@
     const planetRef = uniRef.collection('planets').doc(key);
     const prePlSnapL = await planetRef.get().catch(() => null);
     const prePlL = prePlSnapL && prePlSnapL.exists ? prePlSnapL.data() : null;
-    requireLegacyOccupation(prePlL,user.uid,false);
+    if (prePlL?.occupation?.version===2 && prePlL.occupation.occupierUid===user.uid) {
+      await settleEarlyRegisteredOccupation(uniRef,key,prePlL,guard,'withdraw');
+      return;
+    }
     if (siegeMarkers(prePlL,user.uid,false).some(([,m])=>m.fleetId)) {
       const uniSnap=await uniRef.get().catch(()=>null);
       const speed=uniSnap?.exists ? (uniSnap.data().speed || 10) : 10;
@@ -432,6 +533,6 @@
     } finally { guard.release(); }
   }
 
-  Object.assign(G, { repairStuckMissions, processAllOccupations, sweepOccupationsThrottled, processOnlineOccupations, _transitionSiegeFleetToReturning, payOnlineSiegeRansom, liftOnlineSiege });
+  Object.assign(G, { availableOccupationStock, settleBookedOccupation, repairStuckMissions, processAllOccupations, sweepOccupationsThrottled, processOnlineOccupations, _transitionSiegeFleetToReturning, payOnlineSiegeRansom, liftOnlineSiege });
 
 })();

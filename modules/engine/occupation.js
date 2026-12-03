@@ -74,6 +74,24 @@
     const digits=BigInt(a+b), scale=b.length-Number(exp);
     return scale>=0 ? [digits,10n**BigInt(scale)] : [digits*10n**BigInt(-scale),1n];
   }
+  // La proiezione economica online riutilizza il saldo del checkpoint per
+  // alimentare la fusione prima di contabilizzare la produzione. Proteggi
+  // al massimo il consumo nominale: l'energia disponibile e il sintetizzatore
+  // possono ridurre il consumo netto, mai aumentarlo. Non è un addebito.
+  function fusionReservedD({bookedD,fusionLevel,speed,elapsedMs,fixedNpc=false}) {
+    stockFraction(bookedD);
+    if (fixedNpc===true || bookedD===0 || fusionLevel===0 || elapsedMs===0) return 0;
+    if (!Number.isSafeInteger(fusionLevel) || fusionLevel<0 || fusionLevel>60 ||
+        !Number.isSafeInteger(elapsedMs) || elapsedMs<0 ||
+        !Number.isFinite(speed) || speed<=0) return bookedD;
+    const nominal=window.__UniversumEngineModules.nominalPlanetFusionFuelPerHour(fusionLevel,1);
+    // L'arrotondamento per eccesso delle due componenti rende il limite
+    // riproducibile con interi nelle Rules, senza cambiare la produzione.
+    const hourly=nominal*Math.ceil(Math.max(1,speed));
+    if (!Number.isSafeInteger(hourly)) return bookedD;
+    const upper=(BigInt(hourly)*BigInt(elapsedMs)+BigInt(HOUR)-1n)/BigInt(HOUR);
+    return upper>=BigInt(Math.ceil(bookedD)) ? bookedD : Number(upper);
+  }
   function settle({terms,ships,cargo,resources,now}) {
     const c=normalizeCargo(cargo), {capacity,hourlyBurn}=fleetStats(ships);
     const time=clock(terms,now);
@@ -168,5 +186,5 @@
   function invalidateTarget(universe,coords) {
     for (const s of atCoordinate(universe,coords)) if (s.occupationTerms) s.occupationTargetInvalidated=true;
   }
-  window.UniversumOccupation = Object.freeze({HOUR,DAY,MAX,key,fleetStats,normalizeCargo,start,activation,clock,settle,isActive,mayEngage,activeAt,logicalEnd,mayStart,preflightActivation,recordStart,recordEnd,lootEligible,invalidateTarget});
+  window.UniversumOccupation = Object.freeze({HOUR,DAY,MAX,key,fleetStats,normalizeCargo,start,activation,clock,settle,fusionReservedD,isActive,mayEngage,activeAt,logicalEnd,mayStart,preflightActivation,recordStart,recordEnd,lootEligible,invalidateTarget});
 })();
