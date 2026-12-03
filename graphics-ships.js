@@ -15,7 +15,7 @@
     drawPanelLines: _drawPanelLines
   } = G.helpers;
 
-  const preRenderedOffscreens = {};
+  let renderScratch;
 
   function _createOffscreen() {
     const canvas = document.createElement('canvas');
@@ -24,15 +24,16 @@
     return { canvas, c: canvas.getContext('2d') };
   }
 
-  function _wrapPreRendered(key, drawFn) {
+  function _wrapRenderer(drawFn) {
     return function (targetCtx, mode) {
-      const cacheKey = mode ? `${key}:${mode}` : key;
-      if (!preRenderedOffscreens[cacheKey]) {
-        const { canvas, c } = _createOffscreen();
-        drawFn(c, mode);
-        preRenderedOffscreens[cacheKey] = canvas;
-      }
-      targetCtx.drawImage(preRenderedOffscreens[cacheKey], 0, 0);
+      // Il core conserva già PNG e canvas richiesti esplicitamente. Qui basta
+      // una superficie temporanea, con lo stesso stato vergine per ogni icona.
+      if (!renderScratch) renderScratch = _createOffscreen();
+      else if (typeof renderScratch.c.reset === 'function') renderScratch.c.reset();
+      else renderScratch.canvas.width = SIZE;
+      const { canvas, c } = renderScratch;
+      drawFn(c, mode);
+      targetCtx.drawImage(canvas, 0, 0);
     };
   }
 
@@ -938,12 +939,12 @@
 
   const SHIP_RENDERERS = {};
   for (const [key, fn] of Object.entries(RAW_SHIP_RENDERERS)) {
-    SHIP_RENDERERS[key] = _wrapPreRendered(key, fn);
+    SHIP_RENDERERS[key] = _wrapRenderer(fn);
   }
 
   const DEFENSE_RENDERERS = {};
   for (const [key, fn] of Object.entries(RAW_DEFENSE_RENDERERS)) {
-    DEFENSE_RENDERERS[key] = _wrapPreRendered(key, fn);
+    DEFENSE_RENDERERS[key] = _wrapRenderer(fn);
   }
 
   G.registerRenderers(

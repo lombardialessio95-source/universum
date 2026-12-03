@@ -21,6 +21,10 @@
   function _esc(str) { return UI.escapeHTML(String(str ?? '')); }
   function _num(n) { return UI.formatNum(Number(n) || 0); }
 
+  // L'indice cerca il testo delle schede, non genera le immagini.
+  let buildingSearchIndex = false;
+  function _artTag(...args) { return buildingSearchIndex ? ' ' : UI.artTag(...args); }
+
   function _linkTo(view, label) {
     if (!view) return '';
     return `<button type="button" class="btn btn-blue btn-sm guide-go" data-view="${_esc(view)}" style="margin-top:6px;">→ ${_esc(label || 'VAI ALLA SEZIONE')}</button>`;
@@ -34,7 +38,7 @@
   }
 
   function _dataCard(item, kind, opts = {}) {
-    const art = opts.artId ? UI.artTag(opts.artId, 'unit-art-sm', item.name) : '';
+    const art = opts.artId ? _artTag(opts.artId, 'unit-art-sm', item.name) : '';
     const cost = item.cost || item.baseCost || {};
     const hasCost = (cost.metal > 0 || cost.crystal > 0 || cost.deuterium > 0);
     const req = item.requirements || {};
@@ -87,7 +91,7 @@
 
   function _imageHeader(artId, title, subtitle) {
     return `<div style="display:flex; gap:12px; align-items:center; margin-bottom:10px;">
-      ${UI.artTag(artId, 'unit-art', title)}
+      ${_artTag(artId, 'unit-art', title)}
       <div>
         <h3 style="font-size:1.05rem; color:var(--res-crystal); margin-bottom:4px;">${_esc(title)}</h3>
         ${subtitle ? `<p class="text-muted" style="font-size:0.88rem;">${_esc(subtitle)}</p>` : ''}
@@ -471,15 +475,24 @@
   UI.renderGuide = function (viewport) {
     if (!viewport) return;
     const normalizeText = (value) => value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
-    const q = normalizeText(guideState.searchQuery);
+    const sectionById = new Map(GUIDE_SECTIONS.map(s => [s.id, s]));
+    let searchIndex;
+    function sectionsFor(q) {
+      if (!q) return GUIDE_SECTIONS;
+      if (!searchIndex) {
+        buildingSearchIndex = true;
+        try {
+          searchIndex = GUIDE_SECTIONS.map(s => ({
+            section: s,
+            title: normalizeText(s.title),
+            body: normalizeText(s.render().replace(/<[^>]*>/g, ' '))
+          }));
+        } finally { buildingSearchIndex = false; }
+      }
+      return searchIndex.filter(({title, body}) => title.includes(q) || body.includes(q)).map(({section}) => section);
+    }
 
-    const filtered = q
-      ? GUIDE_SECTIONS.filter((s) => {
-          if (normalizeText(s.title).includes(q)) return true;
-          const body = s.render().replace(/<[^>]*>/g, ' ');
-          return normalizeText(body).includes(q);
-        })
-      : GUIDE_SECTIONS;
+    const sectionBody = s => `<div style="padding:0 16px 16px;">${s.render()}</div>`;
 
     viewport.innerHTML = `
       <div style="display:flex; flex-direction:column; gap:12px;">
@@ -494,10 +507,18 @@
           </div>
         </div>
 
-        <div id="guide-accordion" style="display:flex; flex-direction:column; gap:8px;">
-          ${filtered.length === 0 ? `<div class="glass-panel" style="padding:20px; text-align:center;"><p class="text-muted">Nessun risultato per "${_esc(guideState.searchQuery)}".</p></div>` : ''}
-          ${filtered.map((s) => {
-            const isOpen = q ? true : guideState.openSections.has(s.id);
+        <div id="guide-accordion" style="display:flex; flex-direction:column; gap:8px;"></div>
+      </div>
+    `;
+
+    const list = viewport.querySelector('#guide-accordion');
+    function updateResults() {
+      const q = normalizeText(guideState.searchQuery);
+      const filtered = sectionsFor(q);
+      list.innerHTML = filtered.length === 0
+        ? `<div class="glass-panel" style="padding:20px; text-align:center;"><p class="text-muted">Nessun risultato per "${_esc(guideState.searchQuery)}".</p></div>`
+        : filtered.map(s => {
+            const isOpen = Boolean(q) || guideState.openSections.has(s.id);
             return `
               <div class="glass-panel" style="padding:0; overflow:hidden;">
                 <button type="button" class="guide-toggle" data-section="${_esc(s.id)}" aria-expanded="${isOpen}" ${q ? 'disabled' : ''} style="width:100%; padding:14px 16px; display:flex; justify-content:space-between; align-items:center; gap:8px; background:none; border:none; color:inherit; cursor:pointer; text-align:left;">
@@ -506,42 +527,42 @@
                   </span>
                   <span style="color:var(--res-crystal); font-size:0.9rem;">${isOpen ? '▼' : '▶'}</span>
                 </button>
-                ${isOpen ? `<div style="padding:0 16px 16px;">${s.render()}</div>` : ''}
+                ${isOpen ? sectionBody(s) : ''}
               </div>
             `;
-          }).join('')}
-        </div>
-      </div>
-    `;
+          }).join('');
+    }
 
-    // Toggle accordion
-    viewport.querySelectorAll('.guide-toggle').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        const id = btn.dataset.section;
-        if (guideState.openSections.has(id)) guideState.openSections.delete(id);
-        else guideState.openSections.add(id);
-        UI.renderGuide(viewport);
-        viewport.querySelector(`.guide-toggle[data-section="${id}"]`)?.focus();
-        UI.playSound('click');
-      });
-    });
-
-    // Ricerca
-    document.getElementById('guide-search')?.addEventListener('input', (e) => {
-      guideState.searchQuery = e.target.value || '';
-      const pos = e.target.selectionStart;
-      UI.renderGuide(viewport);
-      const newInp = document.getElementById('guide-search');
-      if (newInp) { newInp.focus(); try { newInp.setSelectionRange(pos, pos); } catch (_) {} }
-    });
-
-    // Link "vai alla sezione"
-    viewport.querySelectorAll('.guide-go').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        const view = btn.dataset.view;
+    list.addEventListener('click', event => {
+      const button = event.target.closest('button');
+      if (!button || button.disabled) return;
+      if (button.classList.contains('guide-go')) {
+        const view = button.dataset.view;
         if (view && typeof UI.switchView === 'function') UI.switchView(view);
-      });
+        return;
+      }
+      if (!button.classList.contains('guide-toggle')) return;
+      const section = sectionById.get(button.dataset.section);
+      if (!section) return;
+      const expanded = !guideState.openSections.has(section.id);
+      if (expanded) {
+        guideState.openSections.add(section.id);
+        button.insertAdjacentHTML('afterend', sectionBody(section));
+      } else {
+        guideState.openSections.delete(section.id);
+        button.nextElementSibling?.remove();
+      }
+      button.setAttribute('aria-expanded', expanded);
+      button.lastElementChild.textContent = expanded ? '▼' : '▶';
+      // Il bottone rimane nel DOM: tastiera e touch non perdono la posizione.
+      UI.playSound('click');
     });
+
+    viewport.querySelector('#guide-search').addEventListener('input', ({target}) => {
+      guideState.searchQuery = target.value || '';
+      updateResults();
+    });
+    updateResults();
   };
 
   UI.renderGuideView = function (viewport) {

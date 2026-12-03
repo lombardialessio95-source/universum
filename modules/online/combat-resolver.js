@@ -292,27 +292,36 @@
       _fleetListenerFallback.delete(`${uniId}|${getAuth().currentUser?.uid || ''}`);
     }
     if (activeDocs.length === 0) return;
-    const allSnap = { docs: activeDocs };
-    // Solo l'attaccante o il difensore puo' risolvere una flotta: una sessione
-    // estranea non deve tentare di scrivere sui documenti altrui.
+    // Classifica gli snapshot di parte una volta sola. Quelli di viaggi
+    // con ETA numerica certamente futura non richiedono la ricostruzione
+    // periodica di carico, inventario e tecnologie. Date legacy o mancanti
+    // continuano a usare i fallback della normalizzazione.
     const resolverUid = getAuth().currentUser?.uid;
-    const authorizedDocs = allSnap.docs.filter((d) => {
-      const f = d.data();
-      return resolverUid && (f.attackerUid === resolverUid || f.defenderUid === resolverUid);
-    });
-    if (!authorizedDocs.length) return;
+    if (!resolverUid) return;
+    const embargoDocs = [], occupationDocs = [], candidates = [];
+    for (const doc of activeDocs) {
+      const raw = doc.data();
+      if ((raw.attackerUid !== resolverUid && raw.defenderUid !== resolverUid) ||
+          raw.resolved === true || raw.status === 'completed') continue;
+      if (raw.status === 'embargo') { embargoDocs.push(doc); continue; }
+      if (raw.status === 'occupy') { occupationDocs.push(doc); continue; }
+      const eta = raw.status === 'outbound' ? raw.arrivalTime : raw.status === 'returning' ? raw.returnTime : null;
+      if (Number.isSafeInteger(eta) && eta > now) continue;
+      candidates.push({doc, raw});
+    }
+    if (!embargoDocs.length && !occupationDocs.length && !candidates.length) return;
+
 
     // Speed noto alla sessione: non rileggere online_universes a ogni arrivo.
     const activeUniverse = window.UniversumUI?.state?.currentUniverse;
     const sessionSpeed = Number(knownSpeed) || (activeUniverse?.id === uniId ? Number(activeUniverse.speed) : 0);
     const speed = sessionSpeed > 0 ? sessionSpeed : ((await uniRef.get()).data()?.speed || 10);
 
-    // I tick dell'embargo vengono aggregati (non 2 scritture ogni 3 secondi).
-    await processEmbargoFleets(uniRef, authorizedDocs, now, speed);
-    await returnForfeitedOccupations(uniRef,uniId,resolverUid,authorizedDocs,now);
-
-    const arrivedDocs = authorizedDocs
-      .map((d) => ({ doc: d, fleet: normalizeOnlineFleet(d.data(), d.id) }))
+    // Priorità e limite esistenti: embargo, rientri Occupazione, poi arrivi.
+    if (embargoDocs.length) await processEmbargoFleets(uniRef, embargoDocs, now, speed);
+    if (occupationDocs.length) await returnForfeitedOccupations(uniRef,uniId,resolverUid,occupationDocs,now);
+    const arrivedDocs = candidates
+      .map(({ doc, raw }) => ({ doc, fleet: normalizeOnlineFleet(raw, doc.id) }))
       .filter(({ fleet }) => !fleet.resolved && (fleet.status === 'outbound' || fleet.status === 'returning') && _fleetDueTime(fleet) <= now
         && !(fleet.mission==='expedition' && fleet.attackerUid!==resolverUid)
         && !(fleet.status==='returning' && (fleet.originGalatticaKey || fleet.originPlanetId || fleet.occupationRulesVersion===2 || fleet.raidTargetId) && fleet.attackerUid!==resolverUid))

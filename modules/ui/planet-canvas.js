@@ -14,6 +14,10 @@
       cancelAnimationFrame(st.planetAnimId);
       st.planetAnimId = null;
     }
+    if (st.planetAnimObserver) {
+      st.planetAnimObserver.disconnect();
+      st.planetAnimObserver = null;
+    }
     if (st.planetAnimVisibilityHandler) {
       document.removeEventListener('visibilitychange', st.planetAnimVisibilityHandler);
       st.planetAnimVisibilityHandler = null;
@@ -59,6 +63,7 @@
     hubGrad.addColorStop(1, '#004d40');
 
     let lastPlanetFrame;
+    let inViewport = true; // Conserva l'immagine al primo ingresso, prima della notifica asincrona.
     const gameVisible = () => st.currentView === 'overview' &&
       canvas.isConnected !== false && !document.getElementById('screen-game')?.classList.contains('hidden');
     function drawFrame(timestamp = 0) {
@@ -66,7 +71,7 @@
       if (st.planetAnimVisibilityHandler !== onVisibility) return;
       st.planetAnimId = null;
       if (!gameVisible()) { UI.stopPlanetCanvas(); return; }
-      if (document.hidden) return; // Il listener visibilitychange riattiva il solo ciclo richiesto.
+      if (document.hidden || !inViewport) return; // Visibility/intersection riattivano il solo ciclo richiesto.
       st.planetAnimId = requestAnimationFrame(drawFrame);
       if (lastPlanetFrame !== undefined && timestamp - lastPlanetFrame < 1000 / 24) return;
       lastPlanetFrame = timestamp;
@@ -178,7 +183,7 @@
     }
 
     function onVisibility() {
-      if (document.hidden || !gameVisible()) {
+      if (document.hidden || !inViewport || !gameVisible()) {
         if (st.planetAnimId != null) cancelAnimationFrame(st.planetAnimId);
         st.planetAnimId = null;
       } else if (st.planetAnimId == null) {
@@ -187,6 +192,14 @@
     }
     st.planetAnimVisibilityHandler = onVisibility;
     document.addEventListener('visibilitychange', onVisibility);
+    if (typeof IntersectionObserver === 'function') {
+      st.planetAnimObserver = new IntersectionObserver(entries => {
+        if (st.planetAnimVisibilityHandler !== onVisibility || !entries.length) return;
+        inViewport = entries[entries.length-1].isIntersecting;
+        onVisibility();
+      });
+      st.planetAnimObserver.observe(canvas);
+    }
     onVisibility();
   };
 

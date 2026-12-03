@@ -160,29 +160,37 @@
     const isCreative = uni.creativeMode && !st.isMultiplayerMode;
     const res = planet.resources || {};
 
-    const prodNow = Engine.getPlanetProduction(planet, uni);
-    document.querySelectorAll('.btn-build-structure').forEach((btn) => {
-      const b = Data.BUILDINGS[btn.dataset.bid];
-      if (!b) return;
-      const curLv = Number(planet.buildings?.[b.id] || 0);
-      const cost = Data.getBuildingCost(b.id, curLv + 1, false);
-      const req = Data.checkRequirements(b.requirements, planet, uni, false);
-      const techLv = Number(uni.researches?.energyTech || 0);
-      const energyDelta = Data.getBuildingEnergyDelta(b.id, curLv + 1, planet.maxTemp, techLv) - Data.getBuildingEnergyDelta(b.id, curLv, planet.maxTemp, techLv);
-      const energyOk = isCreative || energyDelta >= 0 || (prodNow.energyBalance + energyDelta) >= 0;
-      const canBuild = isCreative || (req.met && energyOk && res.metal >= cost.metal && res.crystal >= cost.crystal && res.deuterium >= cost.deuterium && (planet.buildQueue || []).length === 0 && (!b.maxLevel || curLv < b.maxLevel));
-      btn.disabled = !canBuild;
-    });
-
-    document.querySelectorAll('.btn-start-research').forEach((btn) => {
-      const r = Data.RESEARCHES[btn.dataset.rid];
-      if (!r) return;
-      const curLv = Data.getResearchLevel(uni, planet, r.id);
-      const cost = Data.getResearchCost(r.id, curLv + 1);
-      const req = Data.checkRequirements(r.requirements, planet, uni, false);
-      const canResearch = isCreative || (req.met && res.metal >= cost.metal && res.crystal >= cost.crystal && res.deuterium >= cost.deuterium && !(r.scope === 'planetary' ? planet.localResearchQueue : uni.researchQueue));
-      btn.disabled = !canResearch || Boolean(r.maxLevel && curLv >= r.maxLevel);
-    });
+    const setDisabled = (btn, disabled) => {
+      if (btn.disabled !== disabled) btn.disabled = disabled;
+    };
+    if (st.currentView === 'buildings') {
+      const prodNow = Engine.getPlanetProduction(planet, uni);
+      document.querySelectorAll('.btn-build-structure').forEach((btn) => {
+        const b = Data.BUILDINGS[btn.dataset.bid];
+        if (!b) return;
+        const curLv = Number(planet.buildings?.[b.id] || 0);
+        const cost = Data.getBuildingCost(b.id, curLv + 1, false);
+        const req = Data.checkRequirements(b.requirements, planet, uni, false);
+        const techLv = Number(uni.researches?.energyTech || 0);
+        const energyDelta = Data.getBuildingEnergyDelta(b.id, curLv + 1, planet.maxTemp, techLv) - Data.getBuildingEnergyDelta(b.id, curLv, planet.maxTemp, techLv);
+        const energyOk = isCreative || energyDelta >= 0 || (prodNow.energyBalance + energyDelta) >= 0;
+        const canBuild = isCreative || (req.met && energyOk && res.metal >= cost.metal && res.crystal >= cost.crystal && res.deuterium >= cost.deuterium && (planet.buildQueue || []).length === 0 && (!b.maxLevel || curLv < b.maxLevel));
+        setDisabled(btn, !canBuild);
+      });
+      return;
+    }
+    if (st.currentView === 'research') {
+      document.querySelectorAll('.btn-start-research').forEach((btn) => {
+        const r = Data.RESEARCHES[btn.dataset.rid];
+        if (!r) return;
+        const curLv = Data.getResearchLevel(uni, planet, r.id);
+        const cost = Data.getResearchCost(r.id, curLv + 1);
+        const req = Data.checkRequirements(r.requirements, planet, uni, false);
+        const canResearch = isCreative || (req.met && res.metal >= cost.metal && res.crystal >= cost.crystal && res.deuterium >= cost.deuterium && !(r.scope === 'planetary' ? planet.localResearchQueue : uni.researchQueue));
+        setDisabled(btn, !canResearch || Boolean(r.maxLevel && curLv >= r.maxLevel));
+      });
+      return;
+    }
 
     const isDef = st.shipyardTab === 'defense';
     const dict = isDef ? Data.DEFENSES : Data.SHIPS;
@@ -190,7 +198,7 @@
       const u = dict[btn.dataset.uid];
       if (!u) return;
       const req = Data.checkRequirements(u.requirements, planet, uni, false);
-      btn.disabled = !isCreative && !req.met;
+      setDisabled(btn, !isCreative && !req.met);
     });
     document.querySelectorAll('.btn-qty-max').forEach((btn) => {
       const u = dict[btn.dataset.uid];
@@ -198,7 +206,8 @@
       if (window.UniversumServices?.ids.includes(u.id)) return;
       const cost = Engine.getUnitCostAdjusted(planet, u.id, isDef);
       const maxBy = (v, c) => (c > 0 ? Math.floor(v / c) : 999999);
-      btn.dataset.max = isCreative ? 100 : Math.max(0, Math.min(maxBy(res.metal, cost.metal), maxBy(res.crystal, cost.crystal), maxBy(res.deuterium, cost.deuterium), u.maxCount ? 1 : 99999));
+      const max = String(isCreative ? 100 : Math.max(0, Math.min(maxBy(res.metal, cost.metal), maxBy(res.crystal, cost.crystal), maxBy(res.deuterium, cost.deuterium), u.maxCount ? 1 : 99999)));
+      if (btn.dataset.max !== max) btn.dataset.max = max;
     });
   };
 })();
