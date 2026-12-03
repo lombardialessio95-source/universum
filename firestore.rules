@@ -570,7 +570,8 @@ service cloud.firestore {
     function validNewFleetCreate(uniId,fleetId) {
       let d=request.resource.data;
       let npc=d.attackerUid!=request.auth.uid;
-      return !('occupationTermsV2' in d) && validOccupationDispatchFlag(uniId,d,npc)
+      return !d.keys().hasAny(['occupationTermsV2','occupationActivationAt','occupationActivationUid'])
+        && validOccupationDispatchFlag(uniId,d,npc)
         && validFleetAlias(d) && validNewFleetCargo(d) && validNewFleetClock(d,npc)
         && validFleetCoordinatePair(uniId,d,npc)
         && validExpeditionVersion(d)
@@ -763,6 +764,30 @@ service cloud.firestore {
         && mark.startedAt==t.startedAt && mark.endAt==t.endAt && mark.occupierUid==old.attackerUid
         && mark.originCoords==old.originCoords && mark.garrisonShips==next.ships && mark.ransom==old.ransom;
     }
+    function validOccupationActivationAttempt(uniId,old,next) {
+      let before=get(originPath(uniId,old.targetKey)).data;
+      let prior=old.get('occupationActivationAt',null);
+      return next.diff(old).affectedKeys().hasOnly(['occupationActivationAt','occupationActivationUid'])
+        && old.get('occupationRulesVersion',0)==2 && old.mission=='occupy'
+        && old.status=='outbound' && old.resolved==false
+        && old.arrivalTime is int && old.arrivalTime>0 && old.arrivalTime<=request.time.toMillis()
+        && old.targetKey!=old.originKey && !old.keys().hasAny(['targetGalatticaId','originGalatticaKey','occupationTermsV2'])
+        && next.occupationActivationAt==request.time && next.occupationActivationUid==request.auth.uid
+        && (prior==null || (prior is timestamp && request.time.toMillis()-prior.toMillis()>20000))
+        && occupationGateEnabled(uniId) && before.id==old.occupationTargetId
+        && before.get('ownerUid',null)==old.get('defenderUid',null)
+        && before.get('ownerUid',null)!=old.attackerUid
+        && (before.get('ownerUid',null)==null ? before.get('isNpc',false)==true : before.get('isNpc',false)==false)
+        && (before.get('embargo',null)==null || before.embargo.get('attackerUid',null)==old.attackerUid)
+        && occupationEmptyGarrison(before);
+    }
+    function occupationActivationAttemptMatches(old,t) {
+      let at=old.get('occupationActivationAt',null);
+      let stampOwner=old.get('occupationActivationUid',null);
+      return at is timestamp && stampOwner is string && stampOwner in [old.attackerUid,old.get('defenderUid',null)]
+        && t.startedAt==at.toMillis() && t.startedAt>=old.arrivalTime
+        && t.startedAt<=request.time.toMillis() && request.time.toMillis()-t.startedAt<=20000;
+    }
     function occupationActivationFleetShape(old,next,fleetId) {
       let t=next.occupationTermsV2;
       let v=next.ships;
@@ -779,7 +804,7 @@ service cloud.firestore {
         && next.carrierHangars==dh && dh.size()==v.get('mothership',0)
         && t.keys().hasOnly(['version','epoch','targetId','startedAt','endAt','reserveD','hourlyBurn','capacity'])
         && t.version==1 && t.epoch==fleetId && t.targetId==old.occupationTargetId
-        && t.startedAt==old.arrivalTime && next.siegeStartedAt==t.startedAt && next.lastSiegeTickAt==t.startedAt
+        && occupationActivationAttemptMatches(old,t) && next.siegeStartedAt==t.startedAt && next.lastSiegeTickAt==t.startedAt
         && t.reserveD is int && t.reserveD==old.cargo.deuterium && t.reserveD>=0 && t.reserveD<=2500000000000
         && t.hourlyBurn is int && t.hourlyBurn>=40 && t.hourlyBurn<=10000000000
         && validFleetAmount(t.capacity)
@@ -1453,6 +1478,9 @@ service cloud.firestore {
         // P-R3: aggiornamento consentito a chiunque autenticato, MA solo sui campi di risoluzione.
         // Questo impedisce a un client malevolo di cambiare attackerUid, targetCoords, originCoords,
         // o di riscrivere ships/cargo con valori inventati durante il volo.
+        allow update: if signedIn() && fleetParty()
+          && request.resource.data.diff(resource.data).affectedKeys().hasAny(['occupationActivationAt','occupationActivationUid'])
+          && validOccupationActivationAttempt(uniId,resource.data,request.resource.data);
         allow update: if signedIn() && fleetParty() && ('occupationTermsV2' in request.resource.data)
           && !('occupationTermsV2' in resource.data)
           && validOccupationActivationFleet(uniId,fleetId,resource.data,request.resource.data);

@@ -53,6 +53,33 @@
       && ['serviceEvents','hangarReturns','hangarLosses','dockReturns'].every(k=>!Object.keys(inbox[k] || {}).length);
   }
 
+  function occupationAttemptTargetMatches(raw,target) {
+    const owner=target?.ownerUid ?? null;
+    return typeof target?.id==='string' && target.id && target.id===raw.occupationTargetId &&
+      owner===(raw.defenderUid ?? null) && owner!==raw.attackerUid &&
+      (owner===null ? target.isNpc===true : target.isNpc!==true) &&
+      (!target.embargo || target.embargo.attackerUid===raw.attackerUid) && occupationGarrisonKnownEmpty(target);
+  }
+
+  async function stageOccupationActivationAttempt(uniRef,fleetRef,raw,preSnap,uid) {
+    if (!preSnap?.exists || !occupationAttemptTargetMatches(raw,preSnap.data()) ||
+        getAuth().currentUser?.uid!==uid) return;
+    const gate=await uniRef.collection('occupationConfig').doc('v2').get({source:'server'});
+    if (gate.metadata?.fromCache!==false || gate.metadata.hasPendingWrites!==false)
+      throw Error('Modalità Occupazione non verificata dal server.');
+    if (!gate.exists || gate.data().enabled!==true || getAuth().currentUser?.uid!==uid) return;
+    try {
+      // Non modifica stato di viaggio, bersaglio o esito: il commit inoltra
+      // soltanto il timestamp convalidato; la transazione leggerà il valore.
+      await fleetRef.update({occupationActivationAt:firebase.firestore.FieldValue.serverTimestamp(),
+        occupationActivationUid:uid});
+    } catch (e) {
+      // Un altro partecipante può aver già aperto la finestra, oppure dati e
+      // gate sono cambiati. Solo la rilettura transazionale decide l'esito.
+      if (e.code!=='permission-denied') throw e;
+    }
+  }
+
   async function occupationActivationPreflight(tx,uniRef,fleet,raw,targetSnap) {
     if (!targetSnap.exists || fleet.originGalatticaKey || fleet.targetGalatticaId ||
         fleet.originKey===fleet.targetKey || !Number.isSafeInteger(raw.arrivalTime) ||
@@ -67,11 +94,17 @@
     const slotRef=uniRef.collection('occupationSlots').doc(fleet.targetKey);
     const slot=(await tx.get(slotRef)).data();
     const O=window.UniversumOccupation;
+    const stamp=raw.occupationActivationAt;
+    const startedAt=typeof stamp?.toMillis==='function' ? Math.floor(stamp.toMillis()) : NaN;
+    // Un tentativo conteso o non ancora convalidato non trasforma in rientro
+    // una missione altrimenti attivabile. L'età è verificata dalle Rules.
+    if (!Number.isSafeInteger(startedAt) || startedAt<raw.arrivalTime ||
+        ![fleet.attackerUid,fleet.defenderUid].includes(raw.occupationActivationUid)) return {retry:true};
     const previousEnd=slot?.closedAt ?? slot?.endAt;
-    if (slot && (!Number.isSafeInteger(previousEnd) || raw.arrivalTime-previousEnd<O.DAY)) return null;
+    if (slot && (!Number.isSafeInteger(previousEnd) || startedAt-previousEnd<O.DAY)) return null;
     try {
       const {capacity}=O.fleetStats(fleet.ships);
-      const clock=O.start(fleet.ships,fleet.cargo,raw.arrivalTime);
+      const clock=O.start(fleet.ships,fleet.cargo,startedAt);
       // The isolated Rules arithmetic uses exact signed 64-bit products.
       if (clock.hourlyBurn>10000000000 || clock.reserveD>2500000000000) return null;
       const terms={...clock,capacity,targetId:target.id,epoch:fleet.id};
@@ -309,8 +342,9 @@
       const targetPlanetRef = uniRef.collection('planets').doc(fleetNorm.targetKey);
       const originPlanetRef = uniRef.collection('planets').doc(coordsToKey(fleetNorm.originCoords));
 
+      let preSnap=null;
       if (fleetNorm.status === 'outbound' && !['attack', 'destroyMoon', 'recall'].includes(fleetNorm.mission)) {
-        const preSnap = await targetPlanetRef.get().catch(() => null);
+        preSnap = await targetPlanetRef.get().catch(() => null);
         const preEmbargo = preSnap && preSnap.exists ? preSnap.data().embargo : null;
         if (preEmbargo && preEmbargo.attackerUid && preEmbargo.attackerUid !== fleetNorm.attackerUid) {
           try {
@@ -347,11 +381,13 @@
       const explorationDraws=[];
       // Stessa estrazione in un retry della transazione, come F-EXP.
       // Non è una ricevuta persistente né un RNG autorevole server.
-      let spyDraw, spySeed, spyResolutionApplied=false;
+      let spyDraw, spySeed, spyResolutionApplied=false, activationDeferred=false;
 
       try {
+        if (fleetNorm.status==='outbound' && fleetNorm.mission==='occupy' && fleetNorm.occupationRulesVersion===2)
+          await stageOccupationActivationAttempt(uniRef,fleetRef,fDoc.data(),preSnap,resolverUid);
         await db.runTransaction(async (tx) => {
-          galCredit=null; localReturning=null; spyResolutionApplied=false;
+          galCredit=null; localReturning=null; spyResolutionApplied=false; activationDeferred=false;
           const freshFleetSnap = await tx.get(fleetRef);
           if (!freshFleetSnap.exists || freshFleetSnap.data().resolved) return;
           const fleet = normalizeOnlineFleet(freshFleetSnap.data(), fDoc.id);
@@ -374,6 +410,7 @@
           const v2Requested=fleet.status==='outbound' && fleet.mission==='occupy' && fleet.occupationRulesVersion===2;
           const activation=v2Requested
             ? await occupationActivationPreflight(tx,uniRef,fleet,freshFleetSnap.data(),targetSnap) : null;
+          if (activation?.retry) { activationDeferred=true; return; }
 
           const cancelledRaid = fleet.status === 'outbound' && fleet.mission === 'attack' &&
             String(fleet.attackerUid || '').startsWith('npc_raid_') &&
@@ -974,7 +1011,7 @@
 
         // Se un altro risolutore ha già concluso l'andata, questo callback
         // non deve rimuovere dalla memoria una flotta ancora in rientro.
-        if (fleetNorm.mission==='spy' && fleetNorm.status==='outbound' && !spyResolutionApplied) continue;
+        if (activationDeferred || (fleetNorm.mission==='spy' && fleetNorm.status==='outbound' && !spyResolutionApplied)) continue;
         const currentLocal = window.UniversumUI?.state?.currentUniverse;
         const localUni = currentLocal && currentLocal===projectionUniverse && currentLocal.id===uniId &&
           getAuth().currentUser?.uid===projectionUid &&
