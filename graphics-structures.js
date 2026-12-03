@@ -655,6 +655,32 @@
   // RENDERERS: 19 RICERCHE (Stile Olografico Blueprint)
   // =========================================================
   const RAW_RESEARCH_TECHS = {
+    megastructureEngineering(c) {
+      // Blueprint di un anello orbitale a segmenti ancora in assemblaggio.
+      _drawBlueprintBg(c, '#5ccfff');
+      c.strokeStyle = '#3288a7';
+      c.lineWidth = 1;
+      c.setLineDash([3,3]);
+      c.beginPath(); c.moveTo(64,18); c.lineTo(64,110);
+      c.moveTo(17,64); c.lineTo(111,64); c.stroke(); c.setLineDash([]);
+      c.beginPath(); c.arc(64,64,39,0,Math.PI*2); c.stroke();
+      for (let n=0; n<8; n++) {
+        const a = n*Math.PI/4+.06;
+        const b = a+.65;
+        if (n===6) {
+          c.strokeStyle = '#f7be76'; c.setLineDash([3,3]);
+          c.beginPath(); c.arc(64,64,39,a,b); c.stroke(); c.setLineDash([]);
+          continue;
+        }
+        _drawMetallicHull(c, p => {
+          p.arc(64,64,44,a,b);
+          p.arc(64,64,33,b,a,true);
+        }, '#276779', '#bdebf4', '#78dcfb');
+      }
+      _drawEngineGlow(c,64,64,16,'#00d2ff');
+      c.strokeStyle = '#bdebf4'; c.lineWidth = 1.5;
+      c.strokeRect(56,56,16,16);
+    },
     energyTech(c) {
       _drawBlueprintBg(c, '#ffea00');
       _drawEngineGlow(c, 64, 64, 14, '#ffea00');

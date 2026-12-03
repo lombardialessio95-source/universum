@@ -49,7 +49,7 @@
       const invMissing = Engine.getInvictusMissingForDay(planet);
       const invictusHtml = b.status === 'active' ? `
           <div style="margin-top:14px; padding-top:12px; border-top:1px solid rgba(255,255,255,0.12);">
-            <p style="margin-bottom:8px; display:flex; align-items:center; gap:8px;">${artTag('invictus', 'unit-art-sm', 'Invictus')}<span><strong>INVICTUS</strong> · Attive: <strong>${invCounts.active}</strong> · In costruzione: <strong>${invCounts.building}</strong> · Totale: <strong>${invCounts.total} / ${invDef.maxPerBacino}</strong></span></p>
+            <p class="bacino-art-line">${artTag('invictus', 'unit-art-sm bacino-art', 'Invictus')}<span><strong>INVICTUS</strong> · Attive: <strong>${invCounts.active}</strong> · In costruzione: <strong>${invCounts.building}</strong> · Totale: <strong>${invCounts.total} / ${invDef.maxPerBacino}</strong></span></p>
             ${(b.invictusConstructions || []).map((c, i) => `<p class="text-muted" style="margin-bottom:6px;">Costruzione ${i + 1}: ${c.status === 'stopped' ? 'Fermato' : 'In costruzione'} · Giorni ${Number(c.daysPaid) || 0} / ${invDef.totalDays} · Mancanti oggi: ${formatNum(invMissing.metal)} M · ${formatNum(invMissing.crystal)} C · ${formatNum(invMissing.deuterium)} D</p>`).join('')}
             <p class="text-muted" style="margin-bottom:10px;">Costruzione: ${invDef.totalDays} giorni reali, rata ${formatNum(invDef.dailyCost.metal)} M / ${formatNum(invDef.dailyCost.crystal)} C / ${formatNum(invDef.dailyCost.deuterium)} D al giorno.</p>
             <button type="button" id="btn-start-invictus" class="btn btn-blue" ${invCounts.total >= invDef.maxPerBacino || b.raiderConstruction ? 'disabled' : ''}>COSTRUISCI INVICTUS</button>
@@ -70,7 +70,7 @@
 
       const crepuscoloHtml = b.status === 'active' ? `
           <div style="margin-top:14px; padding-top:12px; border-top:1px solid rgba(255,255,255,0.12);">
-            <p style="margin-bottom:8px; display:flex; align-items:center; gap:8px;">${artTag(crepuscoloArtId, 'unit-art-sm', 'Crepuscolo degli Dei')}<span><strong>CREPUSCOLO DEGLI DEI</strong> · Bacino: <strong>${isVuoto ? 'VUOTO (attualmente libero)' : 'non vuoto'}</strong>${limboHere ? ' · <strong>LIMBO su questo pianeta madre</strong>' : ''}</span></p>
+            <p class="bacino-art-line">${artTag(crepuscoloArtId, 'unit-art-sm bacino-art', 'Crepuscolo degli Dei')}<span><strong>CREPUSCOLO DEGLI DEI</strong> · Bacino: <strong>${isVuoto ? 'VUOTO (attualmente libero)' : 'non vuoto'}</strong>${limboHere ? ' · <strong>LIMBO su questo pianeta madre</strong>' : ''}</span></p>
             ${crep ? `<p class="text-muted" style="margin-bottom:8px;">Stato: <strong>${escapeHTML(crep.status)}</strong>${crep.status !== 'active' ? ` · Giorni ${Number(crep.daysPaid) || 0} / ${Number(crep.daysTotal) || crepDef.buildDays} · Mancanti oggi: ${formatNum(crepMissing.metal)} M · ${formatNum(crepMissing.crystal)} C · ${formatNum(crepMissing.deuterium)} D` : ' · Operativa'}</p>` : '<p class="text-muted" style="margin-bottom:8px;">Nessuna Crepuscolo legata a questo Bacino.</p>'}
             ${!crep && isVuoto ? `<p class="text-muted" style="margin-bottom:10px;">Costruzione: ${crepDef.buildDays} giorni reali, rata ${formatNum(crepDef.dailyCost.metal)} M / ${formatNum(crepDef.dailyCost.crystal)} C / ${formatNum(crepDef.dailyCost.deuterium)} D al giorno. Max 1 per impero.</p><button type="button" id="btn-start-crepuscolo" class="btn btn-creative">COSTRUISCI CREPUSCOLO DEGLI DEI</button>` : ''}
             ${!crep && !isVuoto ? '<p class="text-muted">Costruzione Crepuscolo disponibile solo in un Bacino attualmente libero.</p>' : ''}
@@ -84,7 +84,7 @@
       // === M3: immagine Galattica nel pannello Bacino ===
       const galatticaHtml = b.status === 'active' ? `
           <div style="margin-top:14px; padding-top:12px; border-top:1px solid rgba(255,255,255,0.12);">
-            <p style="margin-bottom:8px; display:flex; align-items:center; gap:8px;">${artTag('galattica', 'unit-art-sm', 'Galattica')}<span><strong>GALATTICA</strong> · Totali impero: <strong>${Galaxy.getGalatticaCount(uni)} / ${galDef.maxPerEmpire}</strong></span></p>
+            <p class="bacino-art-line">${artTag('galattica', 'unit-art-sm bacino-art', 'Galattica')}<span><strong>GALATTICA</strong> · Totali impero: <strong>${Galaxy.getGalatticaCount(uni)} / ${galDef.maxPerEmpire}</strong></span></p>
             ${galProject ? `<p class="text-muted">Costruzione Galattica: ${galProject.status === 'stopped' ? 'Fermato' : 'In costruzione'} · Giorni ${Number(galProject.daysPaid) || 0} / ${galDef.buildDays} · Mancanti oggi: ${formatNum(galMissing.metal)} M · ${formatNum(galMissing.crystal)} C · ${formatNum(galMissing.deuterium)} D</p>` : `
               ${!galReq.met ? `<p style="color:#ff5252; margin-bottom:8px;">Requisiti mancanti: ${escapeHTML(galReq.missing.join(', '))}</p>` : ''}
               <p class="text-muted" style="margin-bottom:10px;">Costruzione: ${galDef.buildDays} giorni reali, rata ${formatNum(galDef.dailyCost.metal)} M / ${formatNum(galDef.dailyCost.crystal)} C / ${formatNum(galDef.dailyCost.deuterium)} D. Al termine prende il posto del Bacino. Richiede Bacino senza navi legate.</p>
@@ -99,7 +99,7 @@
       const raiderReady = Boolean(!raiderBusy && (uni.creativeMode || raiderReq?.met));
       const raidersHtml = b.status === 'active' && raiderUnit ? `
         <div style="margin-top:14px; padding-top:12px; border-top:1px solid rgba(255,255,255,0.12);">
-          <p><strong>RAZZIATORI</strong> · Operativi in orbita: <strong>${formatNum(planet.fleet?.raider || 0)}</strong></p>
+          <p class="bacino-art-line">${artTag('raider', 'unit-art-sm bacino-art', 'Razziatore')}<span><strong>RAZZIATORI</strong> · Operativi in orbita: <strong>${formatNum(planet.fleet?.raider || 0)}</strong></span></p>
           ${raiderLot ? `<p class="text-muted">Lotto di ${formatNum(raiderLot.count)} · <span class="live-timer" data-end="${Number(raiderLot.endAt) || 0}">${UI.formatDuration(Math.max(0,Math.ceil((raiderLot.endAt-Date.now())/1000)))}</span></p>` : `
             ${raiderBusy ? '<p class="text-muted">Il Bacino è già impegnato.</p>' : ''}
             ${!uni.creativeMode && !raiderReq.met ? `<p class="text-muted">Requisiti mancanti: ${escapeHTML(raiderReq.missing.join(', '))}</p>` : ''}
@@ -114,7 +114,7 @@
       const bacinoArtId = b.status === 'stopped' ? 'bacinoSpazialeStopped' : b.status === 'building' ? 'bacinoSpazialeBuilding' : 'bacinoSpaziale';
       viewport.innerHTML = `
         <div class="glass-panel" style="padding:20px;">
-          <div style="display:flex; gap:12px; align-items:center; margin-bottom:10px;">${artTag(bacinoArtId, 'unit-art', 'Bacino Spaziale')}<h2 style="font-size:1.15rem; color:var(--res-crystal); margin-bottom:8px;">BACINO SPAZIALE SU ${escapeHTML(planet.name)}</h2></div>
+          <div class="bacino-art-line">${artTag(bacinoArtId, 'unit-art bacino-structure-art', 'Bacino Spaziale')}<h2 style="font-size:1.15rem; color:var(--res-crystal); margin-bottom:8px;">BACINO SPAZIALE SU ${escapeHTML(planet.name)}</h2></div>
           <p style="margin-bottom:10px;">Stato: <strong>${statusLabel}</strong> · Giorni: <strong>${Number(b.daysPaid) || 0} / ${def.totalDays}</strong> · Rimasti: <strong>${daysRemaining}</strong></p>
           <div style="height:10px; background:rgba(255,255,255,0.12); border-radius:6px; overflow:hidden; margin-bottom:12px;">
             <div style="height:100%; width:${pct}%; background:var(--res-crystal);"></div>

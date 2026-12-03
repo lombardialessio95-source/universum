@@ -49,11 +49,18 @@
     const planet = UI.getActivePlanet();
     const Hangars = window.UniversumHangars;
     const mothers = Hangars && Number(planet?.fleet?.mothership || 0) ? Hangars.normalizePlanet(planet) : [];
-    if (st.fleetHangarPlanetId !== planet.id) {
+    if (st.fleetHangarPlanetId !== planet.id || st.fleetHangarGeneration !== UI._ordinaryEntryGeneration) {
       st.fleetHangarPlanetId = planet.id;
+      st.fleetHangarGeneration = UI._ordinaryEntryGeneration;
       st.fleetHangarIds = [];
     }
-    const explicitCarriers = (st.fleetHangarIds || []).filter(id => mothers.some(h=>h.id===id));
+    const chosenIds = new Set(st.fleetHangarIds || []);
+    const explicitCarriers = mothers.filter(h => chosenIds.has(h.id)).map(h => h.id);
+    // Inspecting a carrier must never select it for departure.
+    const viewedId = st.fleetHangarContext && st.fleetHangarContext.generation === UI._ordinaryEntryGeneration &&
+      st.fleetHangarContext.planetId === planet.id ? st.fleetHangarContext.id : '';
+    const viewedMother = mothers.find(h => h.id === viewedId);
+    const hangarSelectionDisabled = h => st.fleetMission === 'incursion' && !h.fighters;
     const raidSelected = Math.max(0,Math.floor(Number(st.fleetSelection?.mothership || 0)));
     let raidManifest = [];
     let raidError = '';
@@ -176,9 +183,9 @@
               const avail = getShipAvail(s.id);
               const sel = Number(st.fleetSelection[s.id] || 0);
               return `
-                <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; background:rgba(0,0,0,0.35); padding:8px 10px; border-radius:8px;">
+                <div class="fleet-ship-row">
                   <div style="min-width:0; flex:1; display:flex; align-items:center; gap:10px;">
-                    ${artTag(s.id, 'unit-art-sm', s.name)}
+                    ${artTag(s.id, 'unit-art-sm fleet-ship-art', s.name)}
                     <div style="min-width:0;">
                       <strong>${escapeHTML(s.name)}</strong>
                       <div class="text-muted" style="font-size:0.85rem;">Disp: ${formatNum(avail)}</div>
@@ -198,16 +205,25 @@
           <h2 style="font-size:1.05rem; color:var(--res-crystal); margin-bottom:10px;">HANGAR NAVI MADRE</h2>
           <p class="text-muted" style="font-size:0.85rem;">Ogni Nave Madre dispone di 50 posti per Caccia Leggeri. Il caricamento è manuale: i caccia imbarcati non sono contati nella flotta libera.</p>
           <p class="text-muted" style="font-size:0.85rem; margin:8px 0;">Caccia liberi: ${formatNum(planet.fleet?.lightFighter || 0)}</p>
-          <div class="mother-hangar-list">
-          ${mothers.map((h,i)=>`<div class="mother-hangar-row">
-            <label class="mother-hangar-choice"><input type="checkbox" class="mother-hangar-select" data-id="${escapeHTML(h.id)}" ${explicitCarriers.includes(h.id)?'checked':''} ${st.fleetMission==='incursion' && !h.fighters ? 'disabled':''}> <strong>Nave Madre #${i+1}</strong></label>
-            <span class="text-muted">${h.fighters}/50 Caccia</span>
-            <input type="number" inputmode="numeric" class="form-control mother-hangar-amount" data-id="${escapeHTML(h.id)}" value="1" min="1" max="50" aria-label="Quantità caccia da spostare" style="width:75px;">
-            <button type="button" class="btn btn-blue btn-sm mother-hangar-load" data-id="${escapeHTML(h.id)}" ${h.fighters===50?'disabled':''}>CARICA</button>
-            <button type="button" class="btn btn-ghost btn-sm mother-hangar-unload" data-id="${escapeHTML(h.id)}" ${h.fighters===0?'disabled':''}>SCARICA</button>
-          </div>`).join('')}
+          <div class="mother-hangar-picker">
+            <label for="mother-hangar-picker">Nave Madre da gestire</label>
+            <select id="mother-hangar-picker" class="form-control" data-native-select>
+              <option value="" ${!viewedMother ? 'selected' : ''}>Scegli una Nave Madre</option>
+              ${mothers.map((h,i) => `<option value="${escapeHTML(h.id)}" ${h === viewedMother ? 'selected' : ''}>Nave Madre #${i+1} · ${h.fighters}/50${chosenIds.has(h.id) ? ' · in flotta' : ''}</option>`).join('')}
+            </select>
+            <p class="text-muted"><strong>${formatNum(explicitCarriers.length)}</strong> hangar selezionati individualmente per la partenza.</p>
+            ${viewedMother ? `<div class="mother-hangar-detail">
+              <p><strong>${viewedMother.fighters}/50</strong> Caccia Leggeri a bordo</p>
+              <label class="mother-hangar-choice"><input type="checkbox" class="mother-hangar-select" ${chosenIds.has(viewedMother.id) ? 'checked' : ''} ${hangarSelectionDisabled(viewedMother) ? 'disabled' : ''}> Includi questa Nave Madre nella flotta</label>
+              <div class="mother-hangar-actions">
+                <label for="mother-hangar-amount">Caccia da spostare</label>
+                <input type="number" inputmode="numeric" id="mother-hangar-amount" class="form-control" value="1" min="1" max="50">
+                <button type="button" class="btn btn-blue btn-sm mother-hangar-load" ${viewedMother.fighters===50?'disabled':''}>CARICA</button>
+                <button type="button" class="btn btn-ghost btn-sm mother-hangar-unload" ${viewedMother.fighters===0?'disabled':''}>SCARICA</button>
+              </div>
+            </div>` : ''}
           </div>
-          <small class="text-muted">Seleziona gli hangar da inviare; ogni gruppo conserva il proprio carico e la propria identità.</small>
+          <small class="text-muted">Per selezionare più Navi Madri, includile una alla volta nel menu. Ogni hangar conserva il proprio carico e la propria identità.</small>
         </div>` : ''}
 
         <div class="glass-panel" style="padding:14px;">
@@ -345,15 +361,24 @@
       </div>
     `;
 
-    viewport.querySelectorAll('.mother-hangar-select').forEach(box => box.addEventListener('change', () => {
-      st.fleetHangarIds = [...viewport.querySelectorAll('.mother-hangar-select:checked')].map(n=>n.dataset.id);
+    viewport.querySelector('#mother-hangar-picker')?.addEventListener('change', event => {
+      st.fleetHangarContext = { generation:UI._ordinaryEntryGeneration, planetId:planet.id, id:event.target.value };
+      UI.renderCurrentView();
+      viewport.querySelector('#mother-hangar-picker')?.focus({ preventScroll:true });
+    });
+    viewport.querySelector('.mother-hangar-select')?.addEventListener('change', event => {
+      if (!viewedMother || hangarSelectionDisabled(viewedMother)) return;
+      if (event.target.checked) chosenIds.add(viewedMother.id);
+      else chosenIds.delete(viewedMother.id);
+      st.fleetHangarIds = mothers.filter(h => chosenIds.has(h.id)).map(h => h.id);
       st.fleetSelection.mothership = st.fleetHangarIds.length;
       UI.renderCurrentView();
-    }));
+      viewport.querySelector('.mother-hangar-select')?.focus({ preventScroll:true });
+    });
     const operateHangar=async (button,direction)=>{
-      if (UI.blockPendingMutation(uni)) return;
-      const id=button.dataset.id;
-      const amountBox=[...viewport.querySelectorAll('.mother-hangar-amount')].find(el=>el.dataset.id===id);
+      if (!viewedMother || UI.blockPendingMutation(uni)) return;
+      const id=viewedMother.id;
+      const amountBox=viewport.querySelector('#mother-hangar-amount');
       const amount=Number(amountBox?.value);
       if (!Number.isSafeInteger(amount) || amount<1 || amount>50) return UI.toast('Inserisci da 1 a 50 Caccia Leggeri.', 'error');
       button.disabled=true;
@@ -464,7 +489,9 @@
 
     viewport.querySelectorAll('.fleet-ship-input').forEach((inp) => {
       inp.addEventListener('change', () => {
-        st.fleetSelection[inp.dataset.sid] = Math.max(0, Math.floor(Number(inp.value) || 0));
+        const amount = Math.max(0, Math.floor(Number(inp.value) || 0));
+        if (inp.dataset.sid === 'mothership' && amount !== Number(st.fleetSelection.mothership || 0)) st.fleetHangarIds = [];
+        st.fleetSelection[inp.dataset.sid] = amount;
         UI.renderCurrentView();
       });
     });
@@ -473,18 +500,22 @@
       btn.addEventListener('click', () => {
         const sid = btn.dataset.sid;
         const avail = getShipAvail(sid);
-        st.fleetSelection[sid] = Math.min(avail, (st.fleetSelection[sid] || 0) + 10);
+        const amount = Math.min(avail, (st.fleetSelection[sid] || 0) + 10);
+        if (sid === 'mothership' && amount !== Number(st.fleetSelection.mothership || 0)) st.fleetHangarIds = [];
+        st.fleetSelection[sid] = amount;
         UI.renderCurrentView();
       });
     });
 
     document.getElementById('btn-fleet-all')?.addEventListener('click', () => {
+      st.fleetHangarIds = [];
       for (const s of availableShips) st.fleetSelection[s.id] = getShipAvail(s.id);
       UI.renderCurrentView();
     });
 
     document.getElementById('btn-fleet-zero')?.addEventListener('click', () => {
       st.fleetSelection = {};
+      st.fleetHangarIds = [];
       UI.renderCurrentView();
     });
 
@@ -501,6 +532,7 @@
       syncTarget();
       if (e.target.value==='raid' || raiding) {
         st.fleetSelection={};
+        st.fleetHangarIds=[];
         st.fleetCargo={metal:0,crystal:0,deuterium:0};
       }
       if (e.target.value === 'explore') st.fleetTarget.p = 16;
@@ -538,7 +570,7 @@
             ...((invictusSelected>0 || Number(st.fleetSelection.crepuscolo)>0) ? {jumpFuel:invictusJumpFuel} : {})}} : {}),
           exploreHours: st.fleetExploreHours,
           ransom: st.fleetRansom,
-          carrierIds: st.fleetHangarIds?.length===Math.floor(Number(st.fleetSelection.mothership)||0) ? st.fleetHangarIds.slice() : null
+          carrierIds: explicitCarriers.length && explicitCarriers.length===Math.floor(Number(st.fleetSelection.mothership)||0) ? explicitCarriers.slice() : null
         };
 
         if (st.isMultiplayerMode && window.UniversumMP?.launchOnlineFleet) {

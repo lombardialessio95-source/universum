@@ -39,6 +39,7 @@
         while (maxAffordable && !isCreative && Object.entries(window.UniversumServices.quote(uni,u.id,maxAffordable).cost)
           .some(([k,v])=>planet.resources[k]<v)) maxAffordable--;
       }
+      const quantityMax = u.maxCount || 99999;
       return `
         <div class="glass-panel" style="padding:14px; display:flex; flex-direction:column; gap:10px;">
           <div style="display:flex; gap:12px; align-items:flex-start;">
@@ -66,11 +67,11 @@
             <span style="display:inline-flex; align-items:center;">${svgIcon('clock')} ${isCreative ? '<strong class="text-metal">ISTANTANEO (0s)</strong>' : formatDuration(unitSec)}</span>
           </div>
 
-          <div style="display:flex; gap:6px; align-items:center; margin-top:auto;">
-            <input type="number" class="form-control unit-qty-input" data-uid="${u.id}" min="1" max="${u.maxCount || 99999}" value="1" style="width:84px; text-align:center;">
-            <button type="button" class="btn btn-ghost btn-sm btn-qty-preset" data-uid="${u.id}" data-add="1">+1</button>
-            <button type="button" class="btn btn-ghost btn-sm btn-qty-preset" data-uid="${u.id}" data-add="10">+10</button>
-            <button type="button" class="btn btn-ghost btn-sm btn-qty-preset" data-uid="${u.id}" data-add="100">+100</button>
+          <div style="display:flex; flex-wrap:wrap; gap:6px; align-items:center; margin-top:auto;">
+            <input type="number" inputmode="numeric" class="form-control unit-qty-input" data-uid="${u.id}" min="1" max="${quantityMax}" value="1" aria-label="Quantità da produrre" style="width:84px; text-align:center;">
+            ${[1, 10, 100].filter(qty => qty <= quantityMax).map(qty =>
+              `<button type="button" class="btn btn-ghost btn-sm btn-qty-preset" data-uid="${u.id}" data-qty="${qty}" aria-label="Imposta quantità: ${qty}">${qty}</button>`
+            ).join('')}
             <button type="button" class="btn btn-blue btn-sm btn-qty-max" data-uid="${u.id}" data-max="${maxAffordable}">MAX</button>
           </div>
           <button type="button" class="btn btn-green btn-produce-unit" data-uid="${u.id}" ${(!req.met && !isCreative) ? 'disabled' : ''}>
@@ -85,7 +86,7 @@
         <button type="button" id="tab-btn-ships" class="btn ${!isDef ? 'btn-blue' : 'btn-ghost'}" style="flex:1;">${svgIcon('rocket')} CANTIERE NAVALE</button>
         <button type="button" id="tab-btn-defense" class="btn ${isDef ? 'btn-blue' : 'btn-ghost'}" style="flex:1;">${svgIcon('shield')} DIFESA PLANETARIA</button>
       </div>
-      <div style="display:grid; grid-template-columns:repeat(auto-fill, minmax(310px, 1fr)); gap:12px;">
+      <div style="display:grid; grid-template-columns:repeat(auto-fill, minmax(min(100%, 310px), 1fr)); gap:12px;">
         ${cards}
       </div>
     `;
@@ -103,7 +104,7 @@
       btn.addEventListener('click', () => {
         const inp = viewport.querySelector(`.unit-qty-input[data-uid="${btn.dataset.uid}"]`);
         if (!inp) return;
-        inp.value = Math.max(1, (Number(inp.value) || 0) + Number(btn.dataset.add));
+        inp.value = btn.dataset.qty;
       });
     });
 

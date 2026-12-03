@@ -227,18 +227,18 @@
 
         <div class="glass-panel" style="padding:14px;">
           <h3 style="font-size:0.95rem; color:var(--res-crystal); margin-bottom:10px;">PRODUZIONE ORARIA PIANETA</h3>
-          <div style="display:grid; grid-template-columns:repeat(3, 1fr); gap:8px; text-align:center;">
-            <div style="background:rgba(0,0,0,0.35); padding:8px; border-radius:8px;">
-              <div class="text-muted" style="font-size:0.8rem; display:inline-flex; align-items:center;">${resIconTag('metal')} METALLO/H</div>
-              <div class="font-display text-metal" style="font-size:0.95rem;">+${formatNum(prod.metalPerHour)}</div>
+          <div class="overview-production">
+            <div class="overview-production-card">
+              <div class="overview-production-label text-muted">${resIconTag('metal')}<span>METALLO/H</span></div>
+              <div class="overview-production-value font-display text-metal">+${formatNum(prod.metalPerHour)}</div>
             </div>
-            <div style="background:rgba(0,0,0,0.35); padding:8px; border-radius:8px;">
-              <div class="text-muted" style="font-size:0.8rem; display:inline-flex; align-items:center;">${resIconTag('crystal')} CRISTALLO/H</div>
-              <div class="font-display text-crystal" style="font-size:0.95rem;">+${formatNum(prod.crystalPerHour)}</div>
+            <div class="overview-production-card">
+              <div class="overview-production-label text-muted">${resIconTag('crystal')}<span>CRISTALLO/H</span></div>
+              <div class="overview-production-value font-display text-crystal">+${formatNum(prod.crystalPerHour)}</div>
             </div>
-            <div style="background:rgba(0,0,0,0.35); padding:8px; border-radius:8px;">
-              <div class="text-muted" style="font-size:0.8rem; display:inline-flex; align-items:center;">${resIconTag('deuterium')} DEUTERIO/H</div>
-              <div class="font-display text-deuterium" style="font-size:0.95rem;">${prod.deuteriumPerHour >= 0 ? '+' : ''}${formatNum(prod.deuteriumPerHour)}</div>
+            <div class="overview-production-card">
+              <div class="overview-production-label text-muted">${resIconTag('deuterium')}<span>DEUTERIO/H</span></div>
+              <div class="overview-production-value font-display text-deuterium">${prod.deuteriumPerHour >= 0 ? '+' : ''}${formatNum(prod.deuteriumPerHour)}</div>
             </div>
           </div>
         </div>

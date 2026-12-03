@@ -58,7 +58,7 @@
     hubGrad.addColorStop(0.6, '#00e676');
     hubGrad.addColorStop(1, '#004d40');
 
-    let lastPlanetFrame = 0;
+    let lastPlanetFrame;
     const gameVisible = () => st.currentView === 'overview' &&
       canvas.isConnected !== false && !document.getElementById('screen-game')?.classList.contains('hidden');
     function drawFrame(timestamp = 0) {
@@ -68,7 +68,7 @@
       if (!gameVisible()) { UI.stopPlanetCanvas(); return; }
       if (document.hidden) return; // Il listener visibilitychange riattiva il solo ciclo richiesto.
       st.planetAnimId = requestAnimationFrame(drawFrame);
-      if (timestamp - lastPlanetFrame < 1000 / 24) return;
+      if (lastPlanetFrame !== undefined && timestamp - lastPlanetFrame < 1000 / 24) return;
       lastPlanetFrame = timestamp;
       st.planetAnimAngle += 0.02;
       ctx.clearRect(0, 0, w, h);
@@ -182,7 +182,7 @@
         if (st.planetAnimId != null) cancelAnimationFrame(st.planetAnimId);
         st.planetAnimId = null;
       } else if (st.planetAnimId == null) {
-        st.planetAnimId = requestAnimationFrame(drawFrame);
+        drawFrame(performance.now());
       }
     }
     st.planetAnimVisibilityHandler = onVisibility;

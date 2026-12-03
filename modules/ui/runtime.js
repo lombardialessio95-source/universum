@@ -252,8 +252,9 @@
     UI.configureGameShellUI();
     UI.refreshPlanetSelector();
     UI.updateTopBarNumbers();
-    UI.switchView('overview');
+    // Il reset del loop annulla anche il canvas precedente: va fatto prima di montare la Panoramica.
     UI.startGameLoop();
+    UI.switchView('overview');
     window.UniversumTutorial?.onStart();
 
     if (!universe.creativeMode && offlineReport.offlineSeconds >= 30) {
@@ -342,8 +343,9 @@
     UI.configureGameShellUI();
     UI.refreshPlanetSelector();
     UI.updateTopBarNumbers();
-    UI.switchView('overview');
+    // Il reset del loop annulla anche il canvas precedente: va fatto prima di montare la Panoramica.
     UI.startGameLoop();
+    UI.switchView('overview');
   };
 
 

@@ -39,7 +39,7 @@
       return `
         <div class="glass-panel" style="padding:14px; display:flex; flex-direction:column; gap:10px;">
           <div style="display:flex; gap:12px; align-items:flex-start;">
-            ${r.id === 'megastructureEngineering' ? `<span class="unit-art" style="display:flex;align-items:center;justify-content:center;min-width:64px">${svgIcon('cpu')}</span>` : artTag(r.id, 'unit-art', r.name)}
+            ${artTag(r.id, r.id === 'megastructureEngineering' ? 'unit-art research-megastructure-art' : 'unit-art', r.name)}
             <div style="flex:1; min-width:0;">
               <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:6px; margin-bottom:4px;">
                 <strong style="font-size:1.05rem;">${escapeHTML(r.name)}</strong>
