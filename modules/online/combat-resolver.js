@@ -910,11 +910,12 @@
                 const survivors=combat.attackerSurvivors || {};
                 const shape=activation.shape;
                 const casualties=Object.entries(combat.defenderLosses || {});
-                const exactDefenderLoss=shape.kind==='empty' ? casualties.length===0
-                  : casualties.length===1 && casualties[0][0]===shape.id && casualties[0][1]===shape.count;
-                if (exactDefenderLoss && combat.debris.metal===certifiedDebris.metal &&
-                    combat.debris.crystal===certifiedDebris.crystal && !combat.moonDestroyed &&
-                    !combat.bacinoDestroyed && !combat.planetDestroyed && combat.result==='attacker_win' && Object.keys(survivors).length===Object.keys(fleet.ships).length &&
+                const certifiedResult=shape.kind==='empty' ||
+                  (casualties.length===1 && casualties[0][0]===shape.id && casualties[0][1]===shape.count &&
+                    combat.debris.metal===certifiedDebris.metal && combat.debris.crystal===certifiedDebris.crystal &&
+                    !combat.moonDestroyed && !combat.bacinoDestroyed && !combat.planetDestroyed);
+                if (certifiedResult && combat.result==='attacker_win' &&
+                    Object.keys(survivors).length===Object.keys(fleet.ships).length &&
                     Object.entries(fleet.ships).every(([id,n])=>survivors[id]===n) &&
                     Object.values(targetPlanet.fleet).every(n=>n===0) &&
                     Object.values(targetPlanet.defenses).every(n=>n===0) &&
