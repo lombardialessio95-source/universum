@@ -907,11 +907,17 @@ service cloud.firestore {
       let e=v.get('serviceEvents',{}).get('occ_'+fleetId,null);
       let economic=e!=null && e.get('chronologyOnly',false)==false;
       let base=p.get('fleet',{});
-      return v.diff(u).affectedKeys().hasOnly(['fleet','defenses','hangarLosses','serviceEvents'])
+      return (e!=null ? v.diff(u).affectedKeys().hasOnly(['fleet','defenses','hangarLosses','serviceEvents'])
+          : (v.diff(u).affectedKeys().hasOnly(['fleet','defenses'])
+            && uf.get('mothership',0)==vf.get('mothership',0)
+            && ((uf==vf && ud==vd) || !occupationEconomicGarrison(base,uf))))
         && occupationShipsLossOnly(base,uf,vf,economic ? e.fleet : null,
           economic && p.get('services',null)!=null && p.get('shipyardQueue',[]).size()>0)
         && occupationDefensesLossOnly(p.get('defenses',{}),ud,vd,economic ? e.defenses : null,
           economic && p.get('services',null)!=null && p.get('defenseQueue',[]).size()>0);
+    }
+    function occupationBattleHasRecord(q,fleetId) {
+      return q.get('inbox',{}).get('serviceEvents',{}).keys().hasAny(['occ_'+fleetId]);
     }
     function occupationBattleRecords(p,q,fleetId) {
       let u=p.get('inbox',{});
@@ -957,7 +963,7 @@ service cloud.firestore {
         && before.get('occupation',null)==after.get('occupation',null)
         && after.lastResolutionFleetId==fleetId && before.get('lastResolutionFleetId',null)!=fleetId
         && occupationBattleReturnShape(old,next) && occupationBattleSurvivors(old,next)
-        && occupationBattleRecords(before,after,fleetId);
+        && (!occupationBattleHasRecord(after,fleetId) || occupationBattleRecords(before,after,fleetId));
     }
     function validOccupationBattleReturnPlanet(uniId,planetId,before,after) {
       let fleetId=after.lastResolutionFleetId;
@@ -1007,7 +1013,8 @@ service cloud.firestore {
       let slot=getAfter(occupationSlotPath(uniId,old.targetKey)).data;
       return occupationGateEnabled(uniId) && occupationActivationFleetShape(old,next,fleetId)
         && target.occupation.fleetId==fleetId && target.lastResolutionFleetId==fleetId
-        && slot.fleetId==fleetId && occupationBattleRecords(get(path).data,target,fleetId);
+        && slot.fleetId==fleetId
+        && (!occupationBattleHasRecord(target,fleetId) || occupationBattleRecords(get(path).data,target,fleetId));
     }
     function validOccupationActivationPlanet(uniId,planetId,before,after) {
       let mark=after.occupation;
