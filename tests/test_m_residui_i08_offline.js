@@ -224,8 +224,8 @@ test('I19 riserva fusione: il limite per ora copre il consumo nominale reale sen
   u.speed=speed;p.buildings.fusionReactor=fusionLevel;
   const engine=win.UniversumEngine.getPlanetProduction(p,u);
   const observed=O.fusionReservedD({bookedD:1000000,fusionLevel,speed,elapsedMs:H});
-  const nominal1x=win.__UniversumEngineModules.nominalPlanetFusionFuelPerHour(fusionLevel,1);
-  assert.equal(observed,nominal1x*Math.ceil(speed));
+  const nominal=win.__UniversumEngineModules.nominalPlanetFusionFuelPerHour(fusionLevel,speed);
+  assert.equal(observed,nominal);
   assert.ok(observed>=engine.fusionFuelPerHour,`livello ${fusionLevel}; velocità ${speed}`);
   assert.ok(engine.deuteriumPerHour>=-observed);
  }
@@ -245,6 +245,18 @@ test('I19 riserva fusione: conserva il carburante impegnato, arrotonda e limita 
  assert.equal(O.fusionReservedD({...args,elapsedMs:-1}),1000);
  assert.equal(O.fusionReservedD({...args,elapsedMs:H,speed:Infinity}),1000);
  assert.equal(O.fusionReservedD({...args,elapsedMs:H,fusionLevel:61}),1000);
- assert.equal(O.fusionReservedD({...args,elapsedMs:H,speed:1.5}),22);
+ assert.equal(O.fusionReservedD({...args,elapsedMs:H,speed:1.5}),17);
+});
+test('I20 fusione senza sintetizzatore: il D protetto coincide con il consumo contabilizzabile',()=>{
+ const u=uni(1),p=u.planets[0];
+ p.resources.deuterium=10000;
+ p.buildings.fusionReactor=12;
+ p.buildings.deuteriumSynth=0;
+ u.speed=1.25;
+ const expected=O.fusionReservedD({bookedD:p.resources.deuterium,fusionLevel:12,speed:1.25,elapsedMs:H});
+ const after=plain(p);
+ win.__UniversumEngineModules.advancePlanetResources(after,u,H/1000);
+ assert.equal(10000-Math.floor(after.resources.deuterium),expected);
+ assert.equal(expected,471);
 });
 let failed=0;for(const [name,fn] of cases){try{fn();console.log('PASS',name);}catch(e){failed++;console.error('FAIL',name,e.stack);}}console.log('I08 offline/oracle',cases.length-failed+'/'+cases.length);if(failed)process.exitCode=1;

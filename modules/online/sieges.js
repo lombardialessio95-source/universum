@@ -72,11 +72,19 @@
       throw Error('Saldo contabilizzato libero insufficiente per pagare il riscatto.');
     const update={occupation:null};
     const FV=firebase.firestore.FieldValue;
+    const eventResources={};
     for (const k of occupiedKeys) {
       const debit=result.loot[k]+(ransom?.[k]||0);
+      eventResources[k]=-debit;
       if (!debit) continue;
       update['inbox.resources.'+k]=FV.increment(-debit);
       update['inbox.occupationDebits.'+k]=FV.increment(debit);
+    }
+    if(Object.values(eventResources).some(Boolean)) {
+      if(!/^[A-Za-z0-9_-]+$/.test(fleetRef.id)) throw Error('Identità del movimento contabile non valida.');
+      // Riproduzione al momento del prelievo, non a fine proiezione:
+      // dopo questo istante il combustibile trasferito non alimenta la fusione.
+      update['inbox.occupationEvents.'+fleetRef.id]={at:quoteAt,resources:eventResources};
     }
     tx.update(targetRef,update);
     for(const resource of occupiedKeys) tx.set(uniRef.collection('occupationBookings').doc(fleetRef.id+'~'+resource),
@@ -221,6 +229,8 @@
           upd['resources.deuterium'] = Math.max(0, eff.resources.deuterium - tribD);
           upd.lastUpdated = eff.lastUpdated;
           if (tData.inbox?.resources) upd['inbox.resources'] = FV.delete();
+          if (tData.inbox?.occupationDebits) upd['inbox.occupationDebits']=FV.delete();
+          if (tData.inbox?.occupationEvents) upd['inbox.occupationEvents']=FV.delete();
         } else {
           if (tribM) upd['inbox.resources.metal'] = FV.increment(-tribM);
           if (tribC) upd['inbox.resources.crystal'] = FV.increment(-tribC);

@@ -921,9 +921,9 @@ service cloud.firestore {
         && validFleetAmount(occupationDebits(p).get(k,0))
         && net is int && net>=-9007199254740991 && net<=9007199254740991;
     }
-    function occupationNominalFuel(level) {
-      // Exact ceil(10*level*1.1^level) at speed 1, matched to engine/production.js.
-      return [0,11,25,40,59,81,107,137,172,213,260,314,377,449,532,627,736,860,1001,1163,1346,1555,1791,2060,2364,2709,3099,3540,4038,4601,5235,5951,6757,7665,8687,9836,11129,12582,14214,16047,18104,20412,23001,25904,29157,32801,36883,41453,46569,52293,58696,65857,73863,82812,92811,103983,116461,130395,145950,163313,182689][level];
+    function occupationNominalFuelCoefficient(level) {
+      // Binary64 coefficients from production.js before multiplying by speed.
+      return [0.0,11.0,24.200000000000003,39.930000000000014,58.564000000000014,80.52550000000002,106.29366000000005,136.4101970000001,171.4871048000001,212.21529219000018,259.3742460100002,313.84283767210025,376.6114052065204,448.7952578711035,531.649767016538,626.5872254123484,735.1956778171555,859.2599484488006,1000.7851164286031,1162.0227185198783,1345.4999898651222,1554.0524882942163,1790.860486510478,2059.48955948705,2363.9358421938314,2708.676485847099,3098.725899809081,3539.698431704989,4037.8782109819876,4600.296961797336,5234.820680665935,5950.24617369028,6756.408558512834,7664.300958562996,8686.207753038065,9835.852896822515,11128.564991833475,12581.460976878401,14213.65050901398,16046.463337807889,18103.70222727044,20411.924261247423,23000.753679747097,25903.229739334234,29156.193474041327,32800.7176582965,36882.58474466228,41452.81807171826,46568.27221673882,52292.289010046305,58695.42643984789,65856.26846550935,73862.3246319046,82811.02934692382,92810.85175862785,103982.52835920341,116460.43176230784,130394.0905624411,145949.87680497795,163312.87939039778,182688.98372485174][level];
     }
     function occupationReservedAt(rate,elapsed,booked) {
       let h=occupationQuot(elapsed,3600000);
@@ -942,10 +942,9 @@ service cloud.firestore {
         occupationReserveForSpeed(level,speed,at-updated,booked);
     }
     function occupationReserveForSpeed(level,speed,elapsed,booked) {
-      let nominal=occupationNominalFuel(level);
-      let width=occupationMax(1,int(speed)+(int(speed)<speed?1:0));
-      return width>occupationQuot(9007199254740991,nominal) ? booked :
-        occupationReservedAt(nominal*width,elapsed,booked);
+      let product=occupationNominalFuelCoefficient(level)*occupationMax(1,speed);
+      return product>9007199254740991 ? booked :
+        occupationReservedAt(int(product)+(int(product)<product?1:0),elapsed,booked);
     }
     function occupationSettlementLootNumbers(loot) {
       return loot is map && loot.keys().hasOnly(['metal','crystal','deuterium'])
@@ -987,6 +986,21 @@ service cloud.firestore {
     function occupationBookingPath(uniId,fleetId,k) {
       return /databases/$(database)/documents/online_universes/$(uniId)/occupationBookings/$(fleetId + '~' + k);
     }
+    function occupationEvents(p) { return p.get('inbox',{}).get('occupationEvents',{}); }
+    function occupationPaymentTotal(k,loot,ransom) { return loot[k]+ransom[k]; }
+    function occupationHasPayment(l,r) {
+      return occupationPaymentTotal('metal',l,r)>0 || occupationPaymentTotal('crystal',l,r)>0
+        || occupationPaymentTotal('deuterium',l,r)>0;
+    }
+    function occupationEventHeader(before,after,fleetId,proof,ransom) {
+      let a=occupationEvents(before);
+      let b=occupationEvents(after);
+      return !occupationHasPayment(proof.loot,ransom) ? a==b :
+        (fleetId.matches('^[A-Za-z0-9_-]+$') && !(fleetId in a)
+          && b.diff(a).affectedKeys().hasOnly([fleetId])
+          && b[fleetId].keys().hasOnly(['at','resources']) && b[fleetId].at==proof.quoteAt
+          && b[fleetId].resources.keys().hasOnly(['metal','crystal','deuterium']));
+    }
     function validOccupationBooking(uniId,id,d) {
       let ref=flightPath(uniId,d.fleetId);
       let f=get(ref).data;
@@ -1000,7 +1014,7 @@ service cloud.firestore {
         && k in ['metal','crystal','deuterium'] && id==d.fleetId+'~'+k
         && d.epoch==f.occupationTermsV2.epoch && d.targetKey==f.targetKey
         && f.status=='occupy' && next.status=='returning' && 'occupationSettlement' in next
-        && occupationDebitResourceMatches(target,after,p.loot,occupationTerminalRansom(f,p),k)
+        && occupationDebitResourceMatches(target,after,p,d.fleetId,occupationTerminalRansom(f,p),k)
         && (k=='metal' ? occupationTerminalLootMetal(target,f,p) :
           k=='crystal' ? occupationTerminalLootCrystal(target,f,p) :
             occupationTerminalLootDeuterium(target,f,
@@ -1012,15 +1026,18 @@ service cloud.firestore {
       return !exists(ref) && booking.fleetId==fleetId &&
         booking.epoch==f.occupationTermsV2.epoch && booking.targetKey==f.targetKey && booking.resource==k;
     }
-    function occupationDebitResourceMatches(before,after,loot,ransom,k) {
-      let quantity=loot[k]+ransom[k];
+    function occupationDebitResourceMatches(before,after,proof,fleetId,ransom,k) {
+      let quantity=occupationPaymentTotal(k,proof.loot,ransom);
       return occupationInboxResources(after).get(k,0)==occupationInboxResources(before).get(k,0)-quantity
         && occupationDebits(after).get(k,0)==occupationDebits(before).get(k,0)+quantity
-        && validFleetAmount(occupationDebits(after).get(k,0));
+        && validFleetAmount(occupationDebits(after).get(k,0))
+        && (!occupationHasPayment(proof.loot,ransom) ||
+          occupationEvents(after)[fleetId].resources[k]==-quantity);
     }
     function occupationDebitsPreserved(before,after) {
-      return occupationDebits(before)==occupationDebits(after)
-        || (occupationDebits(after).size()==0 && !after.get('inbox',{}).keys().hasAny(['resources'])
+      return (occupationDebits(before)==occupationDebits(after) && occupationEvents(before)==occupationEvents(after))
+        || (occupationDebits(after).size()==0 && occupationEvents(after).size()==0
+          && !after.get('inbox',{}).keys().hasAny(['resources'])
           && (before.get('ownerUid',null)==request.auth.uid || before.get('isNpc',false)
             || after.get('ownerUid',null)==request.auth.uid)
           && after.diff(before).affectedKeys().hasAny(['lastUpdated','resources'])
@@ -1040,7 +1057,8 @@ service cloud.firestore {
         && (proof.kind=='expiry' || getAfter(slotRef).data.closedAt==proof.endedAt)
         && next.occupationTermsV2.epoch==mark.epoch && next.occupationTermsV2.endAt==mark.endAt
         && after.get('occupation',null)==null && after.diff(before).affectedKeys().hasOnly(['occupation','inbox'])
-        && after.get('inbox',{}).diff(before.get('inbox',{})).affectedKeys().hasOnly(['resources','occupationDebits'])
+        && after.get('inbox',{}).diff(before.get('inbox',{})).affectedKeys().hasOnly(['resources','occupationDebits','occupationEvents'])
+        && occupationEventHeader(before,after,mark.fleetId,proof,occupationTerminalRansom(f,proof))
         && occupationInboxResources(after).diff(occupationInboxResources(before)).affectedKeys().hasOnly(['metal','crystal','deuterium'])
         && occupationDebits(after).diff(occupationDebits(before)).affectedKeys().hasOnly(['metal','crystal','deuterium']);
     }
@@ -1194,7 +1212,8 @@ service cloud.firestore {
         && b.diff(a).affectedKeys().hasOnly(['lastTributeAt','prelievoAccumulato','lastTributeCreditKey'])
         && after.diff(before).affectedKeys().hasOnly(npc ? ['occupation','resources','lastUpdated','inbox'] : ['occupation','inbox'])
         && (!npc || !after.get('inbox',{}).keys().hasAny(['resources']))
-        && after.get('inbox',{}).diff(before.get('inbox',{})).affectedKeys().hasOnly(['resources'])
+        && after.get('inbox',{}).diff(before.get('inbox',{})).affectedKeys()
+          .hasOnly(npc ? ['resources','occupationDebits','occupationEvents'] : ['resources'])
         && last is int && last>0 && b.lastTributeAt is int
         && b.lastTributeAt>last && b.lastTributeAt<=request.time.toMillis()
         && (b.lastTributeAt-last)%86400000==0
@@ -1329,7 +1348,7 @@ service cloud.firestore {
       match /planets/{planetId} {
         allow read: if signedIn();
         allow create: if signedIn() && !registeredOccupation(request.resource.data)
-          && occupationDebits(request.resource.data).size()==0
+          && occupationDebits(request.resource.data).size()==0 && occupationEvents(request.resource.data).size()==0
           && !request.resource.data.keys().hasAny(['ordinaryDispatchId','lastSpyInterceptionId']) && (
           request.resource.data.ownerUid == request.auth.uid
           || (request.resource.data.isNpc == true && isFounder(uniId))

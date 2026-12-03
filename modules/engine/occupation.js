@@ -84,10 +84,9 @@
     if (!Number.isSafeInteger(fusionLevel) || fusionLevel<0 || fusionLevel>60 ||
         !Number.isSafeInteger(elapsedMs) || elapsedMs<0 ||
         !Number.isFinite(speed) || speed<=0) return bookedD;
-    const nominal=window.__UniversumEngineModules.nominalPlanetFusionFuelPerHour(fusionLevel,1);
-    // L'arrotondamento per eccesso delle due componenti rende il limite
-    // riproducibile con interi nelle Rules, senza cambiare la produzione.
-    const hourly=nominal*Math.ceil(Math.max(1,speed));
+    // Identico coefficiente e ordine di calcolo del motore. Non arrotondare
+    // la velocità prima del calcolo: sovrastimerebbe anche senza sintetizzatore.
+    const hourly=window.__UniversumEngineModules.nominalPlanetFusionFuelPerHour(fusionLevel,Math.max(1,speed));
     if (!Number.isSafeInteger(hourly)) return bookedD;
     const upper=(BigInt(hourly)*BigInt(elapsedMs)+BigInt(HOUR)-1n)/BigInt(HOUR);
     return upper>=BigInt(Math.ceil(bookedD)) ? bookedD : Number(upper);
