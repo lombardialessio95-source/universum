@@ -675,6 +675,27 @@ service cloud.firestore {
     function occupationSlotPath(uniId,planetId) {
       return /databases/$(database)/documents/online_universes/$(uniId)/occupationSlots/$(planetId);
     }
+    function occupationForfeiturePath(uniId,fleetId) {
+      return /databases/$(database)/documents/online_universes/$(uniId)/occupationForfeitures/$(fleetId);
+    }
+    function matchesOccupationForfeiture(planetId,slot,d) {
+      return d.keys().hasOnly(['targetKey','targetId','fleetId','epoch','ownerUid','endAt','forfeitedAt'])
+        && d.targetKey==planetId && d.fleetId==slot.fleetId && d.targetId==slot.targetId
+        && d.epoch==slot.epoch && d.ownerUid==slot.ownerUid && d.endAt==slot.endAt
+        && d.forfeitedAt==slot.forfeitedAt;
+    }
+    function validOccupationForfeitureCreate(uniId,fleetId,d) {
+      let ref=occupationSlotPath(uniId,d.targetKey);
+      let before=get(ref).data;
+      let after=getAfter(ref).data;
+      return d.targetKey is string && before.fleetId==fleetId
+        && forfeitedSlot(before,after) && matchesOccupationForfeiture(d.targetKey,after,d);
+    }
+    function occupationReturnProof(uniId,planetId,fleetId) {
+      let ref=occupationForfeiturePath(uniId,fleetId);
+      return exists(ref) ? get(ref).data : get(occupationSlotPath(uniId,planetId)).data;
+    }
+
     // I14: consegna senza bottino da un'epoca già rinunciata. I termini
     // iniziali saranno scritti soltanto dalla futura attivazione accoppiata.
     function occupationReserveAfterExpiry(t) {
@@ -692,10 +713,11 @@ service cloud.firestore {
     }
     function validForfeitedOccupationReturn(uniId,fleetId,old,next) {
       let t=old.occupationTermsV2;
-      let slot=get(occupationSlotPath(uniId,old.targetKey)).data;
+      let slot=occupationReturnProof(uniId,old.targetKey,fleetId);
       return old.mission=='occupy' && old.status=='occupy' && old.resolved==false
         && old.arrivalTime is int && old.returnTime is int && old.arrivalTime>0 && old.returnTime>old.arrivalTime
         && occupationExpiryTerms(t,old) && slot.fleetId==fleetId && slot.epoch==t.epoch && slot.targetId==t.targetId
+        && slot.get('targetKey',old.targetKey)==old.targetKey
         && slot.ownerUid==old.get('defenderUid',null) && slot.endAt==t.endAt
         && slot.forfeitedAt is timestamp && slot.forfeitedAt.toMillis()>=t.endAt
         && slot.forfeitedAt<=request.time
@@ -900,10 +922,19 @@ service cloud.firestore {
         allow update, delete: if false;
       }
 
+      match /occupationForfeitures/{fleetId} {
+        allow get: if signedIn();
+        allow list, update, delete: if false;
+        allow create: if signedIn() && validOccupationForfeitureCreate(uniId,fleetId,request.resource.data);
+      }
+
       match /occupationSlots/{planetId} {
         allow get: if signedIn();
         allow list, create, delete: if false;
-        allow update: if signedIn() && (existsAfter(originPath(uniId,planetId))
+        allow update: if signedIn()
+          && matchesOccupationForfeiture(planetId,request.resource.data,
+            getAfter(occupationForfeiturePath(uniId,resource.data.fleetId)).data)
+          && (existsAfter(originPath(uniId,planetId))
           ? occupationForfeitedByConquest(uniId,planetId,get(originPath(uniId,planetId)).data,
             getAfter(originPath(uniId,planetId)).data,resource.data,request.resource.data)
           : occupationForfeitedByAbandonment(get(originPath(uniId,planetId)).data,resource.data,request.resource.data));

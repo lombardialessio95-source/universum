@@ -188,6 +188,8 @@
             if (current.resolved || current.status !== 'occupy' || current.occupationTermsV2 || current.targetKey !== targetKey) return false;
             const slot = await tx.get(uniRef.collection('occupationSlots').doc(targetKey));
             if (slot.exists && slot.data().fleetId === d.id) return false;
+            const proof=await tx.get(uniRef.collection('occupationForfeitures').doc(d.id));
+            if (proof.exists && proof.data().targetKey===targetKey) return false;
             tx.update(d.ref, returnUpdate(current));
             return true;
           });

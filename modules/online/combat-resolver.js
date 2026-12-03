@@ -70,8 +70,10 @@
           if (!f || f.attackerUid!==uid || f.mission!=='occupy' || f.status!=='occupy' || f.resolved ||
               terms.epoch!==t?.epoch || t.endAt!==terms.endAt || t.startedAt!==f.siegeStartedAt ||
               typeof t.targetId!=='string' || typeof f.targetKey!=='string' || !f.targetKey) return;
-          const snap=await tx.get(uniRef.collection('occupationSlots').doc(f.targetKey));
-          const slot=snap.data();
+          const proof=await tx.get(uniRef.collection('occupationForfeitures').doc(doc.id));
+          const slot=proof.exists ? proof.data()
+            : (await tx.get(uniRef.collection('occupationSlots').doc(f.targetKey))).data();
+          if (proof.exists && slot.targetKey!==f.targetKey) return;
           if (!slot || slot.fleetId!==doc.id || slot.epoch!==t.epoch || slot.targetId!==t.targetId ||
               slot.ownerUid!==(f.defenderUid ?? null) || slot.endAt!==t.endAt ||
               typeof slot.forfeitedAt?.toMillis!=='function' || slot.forfeitedAt.toMillis()<t.endAt) return;
@@ -691,7 +693,11 @@
                       arrivalTime: now + sDurSec * 1000, returnTime: now + sDurSec * 1000
                     });
                   }
-                  if (occupationSlot) tx.update(occupationSlot,{forfeitedAt:firebase.firestore.FieldValue.serverTimestamp()});
+                  if (occupationSlot) {
+                    const proof=G.occupationForfeitureRecord(fleet.targetKey,targetPlanet,marker);
+                    tx.update(occupationSlot,{forfeitedAt:proof.forfeitedAt});
+                    tx.set(uniRef.collection('occupationForfeitures').doc(proof.fleetId),proof);
+                  }
                   if ((returnShips.colonyShip || 0) >= 1) returnShips.colonyShip -= 1;
                   targetPlanet.ownerUid = fleet.attackerUid;
                   targetPlanet.ownerName = fleet.attackerName;
