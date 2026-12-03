@@ -42,6 +42,43 @@
     return ref;
   }
 
+  // The disabled-by-default pilot only admits a victory that Rules can
+  // independently prove from the persisted absence of a garrison. The general
+  // browser combat resolver is not an authoritative proof for defended worlds.
+  function occupationGarrisonKnownEmpty(p) {
+    const zero = m=>m == null || Object.values(m).every(n=>n===0);
+    const inbox=p.inbox || {};
+    return zero(p.fleet) && zero(p.defenses) && zero(inbox.fleet) && zero(inbox.defenses)
+      && !p.services && ['shipyardQueue','defenseQueue','mothershipHangars'].every(k=>!p[k]?.length)
+      && ['serviceEvents','hangarReturns','hangarLosses','dockReturns'].every(k=>!Object.keys(inbox[k] || {}).length);
+  }
+
+  async function occupationActivationPreflight(tx,uniRef,fleet,raw,targetSnap) {
+    if (!targetSnap.exists || fleet.originGalatticaKey || fleet.targetGalatticaId ||
+        fleet.originKey===fleet.targetKey || !Number.isSafeInteger(raw.arrivalTime) ||
+        raw.arrivalTime<=0 || !Number.isSafeInteger(raw.returnTime) || raw.returnTime<=raw.arrivalTime) return null;
+    const target=targetSnap.data(), owner=target.ownerUid ?? null;
+    if (typeof target.id!=='string' || !target.id || target.id!==raw.occupationTargetId ||
+        owner!==(fleet.defenderUid ?? null) || owner===fleet.attackerUid ||
+        (owner===null ? target.isNpc!==true : target.isNpc===true) || target.occupation ||
+        (target.embargo && target.embargo.attackerUid!==fleet.attackerUid) || !occupationGarrisonKnownEmpty(target)) return null;
+    const gate=await tx.get(uniRef.collection('occupationConfig').doc('v2'));
+    if (!gate.exists || gate.data().enabled!==true) return null;
+    const slotRef=uniRef.collection('occupationSlots').doc(fleet.targetKey);
+    const slot=(await tx.get(slotRef)).data();
+    const O=window.UniversumOccupation;
+    if (slot && (!Number.isSafeInteger(slot.endAt) || raw.arrivalTime-slot.endAt<O.DAY)) return null;
+    try {
+      const {capacity}=O.fleetStats(fleet.ships);
+      const clock=O.start(fleet.ships,fleet.cargo,raw.arrivalTime);
+      // The isolated Rules arithmetic uses exact signed 64-bit products.
+      if (clock.hourlyBurn>10000000000 || clock.reserveD>2500000000000) return null;
+      const terms={...clock,capacity,targetId:target.id,epoch:fleet.id};
+      const nextSlot={fleetId:fleet.id,epoch:fleet.id,targetId:target.id,ownerUid:owner,endAt:terms.endAt,forfeitedAt:null};
+      return {terms,slotRef,nextSlot};
+    } catch (_) { return null; }
+  }
+
   // Un tentativo per epoca alla sessione: nessuna query ai registri ad ogni
   // tick. Al rientro nell'universo o al riavvio del listener si può riprovare.
   const occupationReturnChecks = new Map();
@@ -329,10 +366,14 @@
           const targetSnap = fleet.mission==='expedition' || (targeted && !G.atGalatticaTarget(selected,fleet))
             ? {exists:false} : await tx.get(targetPlanetRef);
 
+          const v2Requested=fleet.status==='outbound' && fleet.mission==='occupy' && fleet.occupationRulesVersion===2;
+          const activation=v2Requested
+            ? await occupationActivationPreflight(tx,uniRef,fleet,freshFleetSnap.data(),targetSnap) : null;
+
           const cancelledRaid = fleet.status === 'outbound' && fleet.mission === 'attack' &&
             String(fleet.attackerUid || '').startsWith('npc_raid_') &&
             (!targetSnap.exists || targetSnap.data().ownerUid !== fleet.defenderUid);
-          const targetPlanet = !cancelledRaid && !targeted && targetSnap.exists ? (fleet.status === 'outbound'
+          const targetPlanet = !cancelledRaid && (!v2Requested || activation) && !targeted && targetSnap.exists ? (fleet.status === 'outbound'
             ? await G.combatPlanet(tx,uniRef,targetSnap,speed,Date.now()) : _effectivePlanetView(targetSnap.data(),speed)) : null;
           const targetBefore = _snapshotForDiff(targetPlanet);
           const targetWasNpc = Boolean(targetPlanet && targetPlanet.isNpc);
@@ -346,11 +387,15 @@
           let completeNow = fleet.status === 'returning';
           let persistentStatus = null;
           let siegeShips = null;
+          let occupationTermsV2=null;
           let defenderBody;
           let defenderTitle;
 
           let creditEvents;
-          if (cancelledRaid) {
+          if (v2Requested && !activation) {
+            reportTitle = `Occupazione V2 non avviata [${fleet.targetKey}]`;
+            reportBody = 'Il bersaglio o il protocollo di attivazione non è verificabile. La flotta rientra integra.';
+          } else if (cancelledRaid) {
             // Il raid NPC non ha una base a cui rientrare; nessun nuovo bersaglio.
             completeNow = true;
             returnShips = {};
@@ -760,7 +805,34 @@
                 reportBody = `Le difese di ${targetPlanet.name} hanno respinto il blocco navale.`;
               }
             } else if (fleet.mission === 'occupy') {
-              if (targetPlanet.occupation?.version === 2) {
+              if (v2Requested) {
+                const survivors=combat.attackerSurvivors || {};
+                if (combat.result==='attacker_win' && Object.keys(survivors).length===Object.keys(fleet.ships).length &&
+                    Object.entries(fleet.ships).every(([id,n])=>survivors[id]===n) &&
+                    Object.values(targetPlanet.fleet).every(n=>n===0) &&
+                    Object.values(targetPlanet.defenses).every(n=>n===0) &&
+                    returnHangars.length===(fleet.carrierHangars || []).length) {
+                  occupationTermsV2=activation.terms;
+                  const {epoch,startedAt,endAt}=occupationTermsV2;
+                  tx.set(activation.slotRef,activation.nextSlot);
+                  tx.update(targetPlanetRef,{
+                    occupation:{version:2,fleetId:fleet.id,epoch,startedAt,endAt,occupierUid:fleet.attackerUid,
+                      originCoords:fleet.originCoords,garrisonShips:survivors,ransom:fleet.ransom},
+                    lastResolutionFleetId:fleet.id
+                  });
+                  persistentStatus='occupy';
+                  siegeShips=survivors;
+                  returnShips={};
+                  reportTitle=`Occupazione V2 avviata [${fleet.targetKey}]`;
+                  reportBody='Guarnigione schierata con riserva separata. Il bottino si liquida una sola volta sul saldo contabilizzato.';
+                } else {
+                  // No unverified mutation of the target or of an intact fleet.
+                  reportTitle=`Occupazione V2 non avviata [${fleet.targetKey}]`;
+                  reportBody='Esito non verificabile in modo indipendente. La flotta rientra.';
+                  returnHangars=fleet.carrierHangars || [];
+                  crepuscoloDamaged=Boolean(fleet.crepuscoloDamaged);
+                }
+              } else if (targetPlanet.occupation?.version === 2) {
                 returnShips = combat.attackerSurvivors;
                 reportBody = "La missione precedente non può sostituire un'Occupazione registrata.";
               } else if (combat.result === 'attacker_win') {
@@ -796,7 +868,7 @@
             };
             reportBody += ` Dettagli battaglia — Round: ${combat.roundsPlayed}. Perdite attaccante: ${fmtUnits(combat.attackerLosses)}. Perdite difensore: ${fmtUnits(combat.defenderLosses)}. Superstiti attaccante: ${fmtUnits(combat.attackerSurvivors)}. Superstiti difensore: ${fmtUnits(combat.defenderFleetSurvivors)} (flotta), ${fmtUnits(combat.repairedDefenses)} (difese). Detriti: ${combat.debris.metal.toLocaleString('it-IT')} M, ${combat.debris.crystal.toLocaleString('it-IT')} C.`;
 
-            _writePlanetResult(tx, targetPlanetRef, targetBefore, targetPlanet, fDoc.id);
+            if (!v2Requested) _writePlanetResult(tx, targetPlanetRef, targetBefore, targetPlanet, fDoc.id);
           }
 
           // Riduzione di Nave Madre per eventi non bellici: nessun hangar
@@ -837,8 +909,9 @@
               ...(crepuscoloDamaged ? {crepuscoloDamaged:true} : {}),
               fleet: siegeShips || {},
               siegeDeuterium: persistentStatus === 'embargo' ? Number(fleet.cargo?.deuterium || 0) : 0,
-              siegeStartedAt: now,
-              lastSiegeTickAt: now,
+              siegeStartedAt: occupationTermsV2?.startedAt ?? now,
+              lastSiegeTickAt: occupationTermsV2?.startedAt ?? now,
+              ...(occupationTermsV2 ? {occupationTermsV2} : {}),
               schemaVersion: FLEET_SCHEMA_VERSION
             });
           } else if (completeNow) {

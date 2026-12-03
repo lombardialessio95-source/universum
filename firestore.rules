@@ -552,10 +552,26 @@ service cloud.firestore {
       return d.expeditionPilotAt==pilot.get('at05ProfileCreatedAt',null)
         && d.expeditionPilotJoinedAt==pilot.get('joinedAt',null);
     }
+    function occupationGatePath(uniId) {
+      return /databases/$(database)/documents/online_universes/$(uniId)/occupationConfig/v2;
+    }
+    function occupationGateEnabled(uniId) {
+      let ref=occupationGatePath(uniId);
+      return exists(ref) && get(ref).data.get('enabled',false)==true;
+    }
+    function validOccupationDispatchFlag(uniId,d,npc) {
+      return !('occupationRulesVersion' in d) ? !('occupationTargetId' in d)
+        : !npc && occupationGateEnabled(uniId) && d.occupationRulesVersion==2
+          && d.mission=='occupy' && d.originKey!=d.targetKey
+          && !d.keys().hasAny(['targetGalatticaId','originGalatticaKey'])
+          && d.occupationTargetId is string && d.occupationTargetId!=''
+          && get(originPath(uniId,d.targetKey)).data.id==d.occupationTargetId;
+    }
     function validNewFleetCreate(uniId,fleetId) {
       let d=request.resource.data;
       let npc=d.attackerUid!=request.auth.uid;
-      return !('occupationTermsV2' in d) && validFleetAlias(d) && validNewFleetCargo(d) && validNewFleetClock(d,npc)
+      return !('occupationTermsV2' in d) && validOccupationDispatchFlag(uniId,d,npc)
+        && validFleetAlias(d) && validNewFleetCargo(d) && validNewFleetClock(d,npc)
         && validFleetCoordinatePair(uniId,d,npc)
         && validExpeditionVersion(d)
         && (!('rewardRulesVersion' in d) || expeditionPilotMatches(uniId,d))
@@ -694,6 +710,120 @@ service cloud.firestore {
     function occupationReturnProof(uniId,planetId,fleetId) {
       let ref=occupationForfeiturePath(uniId,fleetId);
       return exists(ref) ? get(ref).data : get(occupationSlotPath(uniId,planetId)).data;
+    }
+
+    // I17 gated slice: no browser assertion suffices to prove a victory.
+    // For the only currently admitted case, persisted state proves absence
+    // of hostile units, armed traps and unaccounted unit writers.
+    function occupationEmptyGarrison(p) {
+      let i=p.get('inbox',{});
+      return p.get('fleet',{}).values().toSet().hasOnly([0])
+        && p.get('defenses',{}).values().toSet().hasOnly([0])
+        && i.get('fleet',{}).values().toSet().hasOnly([0])
+        && i.get('defenses',{}).values().toSet().hasOnly([0])
+        && p.get('services',null)==null
+        && p.get('shipyardQueue',[]).size()==0 && p.get('defenseQueue',[]).size()==0
+        && p.get('mothershipHangars',[]).size()==0
+        && i.get('serviceEvents',{}).size()==0 && i.get('hangarReturns',{}).size()==0
+        && i.get('hangarLosses',{}).size()==0 && i.get('dockReturns',{}).size()==0;
+    }
+    // Same ship constants as modules/data/ships.js and data.js (missing fuel: 10).
+    function occupationHourlyFuel(v) {
+      let burn=v.get('hephaestusForge',0)*10 + v.get('prometheusOracle',0)*10 + v.get('smallCargo',0)*10
+        + v.get('largeCargo',0)*50 + v.get('lightFighter',0)*20 + v.get('heavyFighter',0)*75
+        + v.get('cruiser',0)*300 + v.get('battleship',0)*500 + v.get('bomber',0)*1000
+        + v.get('battlecruiser',0)*250 + v.get('colonyShip',0)*1000 + v.get('recycler',0)*300
+        + v.get('espionageProbe',0)*1 + v.get('mothership',0)*2500 + v.get('deathStar',0)*1
+        + v.get('invictus',0)*5000 + v.get('crepuscolo',0)*1;
+      return burn<40 ? 40 : burn;
+    }
+    function occupationSurvivorCapacity(v) {
+      return v.get('smallCargo',0)*5000 + v.get('largeCargo',0)*25000 + v.get('lightFighter',0)*50
+        + v.get('heavyFighter',0)*100 + v.get('cruiser',0)*800 + v.get('battleship',0)*1500
+        + v.get('bomber',0)*500 + v.get('battlecruiser',0)*750 + v.get('colonyShip',0)*7500
+        + v.get('recycler',0)*20000 + v.get('espionageProbe',0)*5 + v.get('mothership',0)*50000
+        + v.get('deathStar',0)*1000000 + v.get('invictus',0)*1000000 + v.get('crepuscolo',0)*10000000;
+    }
+    function occupationActivationClock(t) {
+      let elapsed=t.endAt-t.startedAt;
+      let n=t.reserveD*3600000;
+      let h=t.hourlyBurn;
+      return t.endAt is int && elapsed>=0 && elapsed<=604800000
+        && (elapsed==0 ? n==0 : n>(elapsed-1)*h && (elapsed==604800000 || n<=elapsed*h));
+    }
+    function occupationActivationSlot(slot,t,old,fleetId) {
+      return slot.keys().hasOnly(['fleetId','epoch','targetId','ownerUid','endAt','forfeitedAt'])
+        && slot.fleetId==fleetId && slot.epoch==t.epoch && slot.targetId==t.targetId
+        && slot.ownerUid==old.get('defenderUid',null) && slot.endAt==t.endAt && slot.forfeitedAt==null;
+    }
+    function occupationActivationMarker(mark,t,old,next,fleetId) {
+      return mark.keys().hasOnly(['version','fleetId','epoch','startedAt','endAt','occupierUid',
+          'originCoords','garrisonShips','ransom'])
+        && mark.version==2 && mark.fleetId==fleetId && mark.epoch==t.epoch
+        && mark.startedAt==t.startedAt && mark.endAt==t.endAt && mark.occupierUid==old.attackerUid
+        && mark.originCoords==old.originCoords && mark.garrisonShips==next.ships && mark.ransom==old.ransom;
+    }
+    function occupationActivationFleetShape(old,next,fleetId) {
+      let t=next.occupationTermsV2;
+      let v=next.ships;
+      let dh=old.get('carrierHangars',[]);
+      return old.get('occupationRulesVersion',0)==2 && old.mission=='occupy'
+        && old.status=='outbound' && old.resolved==false
+        && old.arrivalTime is int && old.arrivalTime>0 && old.arrivalTime<=request.time.toMillis()
+        && old.returnTime is int && old.returnTime>old.arrivalTime && old.targetKey!=old.originKey
+        && !old.keys().hasAny(['targetGalatticaId','originGalatticaKey','occupationTermsV2'])
+        && next.status=='occupy' && next.phase=='IN OCCUPAZIONE' && next.resolved==false
+        && next.diff(old).affectedKeys().hasOnly(['status','phase','fleet','carrierHangars','siegeDeuterium',
+          'siegeStartedAt','lastSiegeTickAt','schemaVersion','occupationTermsV2'])
+        && v==old.ships && v.size()>0 && next.fleet==v
+        && next.carrierHangars==dh && dh.size()==v.get('mothership',0)
+        && t.keys().hasOnly(['version','epoch','targetId','startedAt','endAt','reserveD','hourlyBurn','capacity'])
+        && t.version==1 && t.epoch==fleetId && t.targetId==old.occupationTargetId
+        && t.startedAt==old.arrivalTime && next.siegeStartedAt==t.startedAt && next.lastSiegeTickAt==t.startedAt
+        && t.reserveD is int && t.reserveD==old.cargo.deuterium && t.reserveD>=0 && t.reserveD<=2500000000000
+        && t.hourlyBurn is int && t.hourlyBurn>=40 && t.hourlyBurn<=10000000000
+        && validFleetAmount(t.capacity)
+        && next.siegeDeuterium==0 && occupationActivationClock(t);
+    }
+    function validOccupationActivationFleet(uniId,fleetId,old,next) {
+      let ref=originPath(uniId,old.targetKey);
+      let before=get(ref).data;
+      let after=getAfter(ref).data;
+      let slot=getAfter(occupationSlotPath(uniId,old.targetKey)).data;
+      let t=next.occupationTermsV2;
+      return occupationGateEnabled(uniId) && occupationActivationFleetShape(old,next,fleetId)
+        && before.id==t.targetId && before.get('occupation',null)==null
+        && before.get('ownerUid',null)==old.get('defenderUid',null)
+        && before.get('ownerUid',null)!=old.attackerUid
+        && (before.get('ownerUid',null)==null ? before.get('isNpc',false)==true : before.get('isNpc',false)==false)
+        && (before.get('embargo',null)==null || before.embargo.get('attackerUid',null)==old.attackerUid)
+        && occupationActivationMarker(after.occupation,t,old,next,fleetId)
+        && occupationActivationSlot(slot,t,old,fleetId);
+    }
+    function validOccupationActivationPlanet(uniId,planetId,before,after) {
+      let mark=after.occupation;
+      let ref=flightPath(uniId,mark.fleetId);
+      let old=get(ref).data;
+      let next=getAfter(ref).data;
+      return before.get('occupation',null)==null && registeredOccupation(after)
+        && after.diff(before).affectedKeys().hasOnly(['occupation','lastResolutionFleetId'])
+        && after.lastResolutionFleetId==mark.fleetId && old.targetKey==planetId
+        && old.status=='outbound' && next.status=='occupy' && next.occupationTermsV2.targetId==before.id
+        && request.auth.uid in [old.attackerUid,old.get('defenderUid',null)]
+        && occupationActivationMarker(mark,next.occupationTermsV2,old,next,mark.fleetId)
+        && occupationEmptyGarrison(before)
+        && next.occupationTermsV2.hourlyBurn==occupationHourlyFuel(next.ships);
+    }
+    function validOccupationActivationSlot(uniId,planetId,slot) {
+      let ref=flightPath(uniId,slot.fleetId);
+      let old=get(ref).data;
+      let next=getAfter(ref).data;
+      let planet=getAfter(originPath(uniId,planetId)).data;
+      return old.targetKey==planetId && old.status=='outbound' && next.status=='occupy'
+        && request.auth.uid in [old.attackerUid,old.get('defenderUid',null)]
+        && planet.get('occupation',{}).get('fleetId',null)==slot.fleetId
+        && occupationActivationSlot(slot,next.occupationTermsV2,old,slot.fleetId)
+        && validSpecialShipQuantities(next.ships) && next.occupationTermsV2.capacity==occupationSurvivorCapacity(next.ships);
     }
 
     // I14: consegna senza bottino da un'epoca già rinunciata. I termini
@@ -928,9 +1058,18 @@ service cloud.firestore {
         allow create: if signedIn() && validOccupationForfeitureCreate(uniId,fleetId,request.resource.data);
       }
 
+      match /occupationConfig/{flagId} {
+        allow get: if signedIn() && flagId=='v2';
+        allow list, create, update, delete: if false;
+      }
       match /occupationSlots/{planetId} {
         allow get: if signedIn();
-        allow list, create, delete: if false;
+        allow list, delete: if false;
+        allow create: if signedIn() && validOccupationActivationSlot(uniId,planetId,request.resource.data);
+        allow update: if signedIn()
+          && request.resource.data.fleetId!=resource.data.fleetId
+          && getAfter(flightPath(uniId,request.resource.data.fleetId)).data.occupationTermsV2.startedAt-resource.data.endAt>=86400000
+          && validOccupationActivationSlot(uniId,planetId,request.resource.data);
         allow update: if signedIn()
           && matchesOccupationForfeiture(planetId,request.resource.data,
             getAfter(occupationForfeiturePath(uniId,resource.data.fleetId)).data)
@@ -951,6 +1090,8 @@ service cloud.firestore {
             && exists(/databases/$(database)/documents/online_universes/$(uniId))
             && 'botConfig' in get(/databases/$(database)/documents/online_universes/$(uniId)).data)
         );
+        allow update: if signedIn() && registeredOccupation(request.resource.data)
+          && validOccupationActivationPlanet(uniId,planetId,resource.data,request.resource.data);
         allow update: if signedIn()
           && protectedOccupationChange(uniId,planetId,resource.data,request.resource.data)
           && (request.resource.data.diff(resource.data).affectedKeys().hasAny(['lastSpyInterceptionId'])
@@ -1042,10 +1183,17 @@ service cloud.firestore {
         // P-R3: aggiornamento consentito a chiunque autenticato, MA solo sui campi di risoluzione.
         // Questo impedisce a un client malevolo di cambiare attackerUid, targetCoords, originCoords,
         // o di riscrivere ships/cargo con valori inventati durante il volo.
+        allow update: if signedIn() && fleetParty() && ('occupationTermsV2' in request.resource.data)
+          && !('occupationTermsV2' in resource.data)
+          && validOccupationActivationFleet(uniId,fleetId,resource.data,request.resource.data);
         allow update: if signedIn() && fleetParty() && ('occupationTermsV2' in resource.data)
           && validRegisteredOccupationFleetChange(uniId,fleetId,resource.data,request.resource.data);
         allow update: if signedIn() && fleetParty() ? (
           !('occupationTermsV2' in resource.data)
+          && (resource.data.get('occupationRulesVersion',0)!=2 || (
+            request.resource.data.status!='occupy'
+            && (resource.data.status!='outbound' ||
+              !request.resource.data.diff(resource.data).affectedKeys().hasAny(['ships','fleet','cargo','carrierHangars','pendingRansom']))))
           && (resource.data.get('rewardRulesVersion',0)!=2 || resource.data.attackerUid==request.auth.uid)
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(fleetFieldsForUpdate())
           && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['crepuscoloDamaged'])
