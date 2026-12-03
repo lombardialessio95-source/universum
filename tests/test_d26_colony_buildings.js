@@ -18,7 +18,7 @@ const galaxy={coordKey:(g,s,p)=>[g,s,p].join(':'),generateProceduralSlot:()=>({
   type:'empty',ownerType:'empty',minTemp:5,maxTemp:45,fieldsMax:200
 })};
 vm.runInNewContext(read('modules/galaxy/fleet-arrivals.js'),
-  {window:{__UniversumGalaxyModules:galaxy},Date,console,Math});
+  {window:{__UniversumGalaxyModules:galaxy,UniversumOccupation:require('./helpers/game').win.UniversumOccupation},Date,console,Math});
 function runOffline(cargo){
   const u={emperor:'Alice',planets:[{id:'home'}],galaxyDeltas:{},messages:[]};
   const fleet={mission:'colonize',targetCoords:copy(coords),fleet:{colonyShip:1},

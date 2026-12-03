@@ -99,7 +99,10 @@
           }
           if (combat.planetDestroyed && universe.planets.length > 1) {
             const idx = universe.planets.findIndex((p) => p.id === targetPlanet.id);
-            if (idx !== -1) universe.planets.splice(idx, 1);
+            if (idx !== -1) {
+              window.UniversumOccupation.invalidateTarget(universe,targetPlanet.coords);
+              universe.planets.splice(idx, 1);
+            }
           }
 
           addMessage(

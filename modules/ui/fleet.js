@@ -97,6 +97,16 @@
       ? MCore.calculateEmbargoHours(st.fleetSelection, st.fleetCargo.deuterium)
       : 0;
 
+    // I09 draft: offline preview only; do not claim new online semantics before
+    // the coordinated transaction/Rules gate is implemented.
+    const occupationHours = values => {
+      try {
+        const ships=Object.fromEntries(Object.entries(st.fleetSelection || {}).filter(([,n])=>Number(n)>0)
+          .map(([id,n])=>[id,Math.min(getShipAvail(id),Math.floor(Number(n)))]));
+        const O=window.UniversumOccupation;
+        return Math.min(O.MAX/O.HOUR, Math.max(0,Math.floor(Number(values.deuterium)||0))/O.fleetStats(ships).hourlyBurn).toFixed(2);
+      } catch (_) { return '0.00'; }
+    };
     viewport.innerHTML = `
       <div style="display:flex; flex-direction:column; gap:14px;">
         <div class="glass-panel" style="padding:14px;">
@@ -218,7 +228,7 @@
 
           <div class="${st.fleetMission === 'occupy' ? '' : 'hidden'}" style="background:rgba(255,215,0,0.08); border:1px solid rgba(255,215,0,0.35); padding:10px; border-radius:8px; margin-bottom:12px;">
             <div style="font-size:0.88rem; margin-bottom:8px;">
-              <strong>Prelievo automatico del 5% al giorno</strong> finché c'è deuterio disponibile. Imposta il <strong>Riscatto</strong> che il nemico può pagare per liberare il pianeta:
+              ${st.isMultiplayerMode ? `<strong>Prelievo automatico del 5% al giorno</strong> finché c'è deuterio disponibile.` : `<strong>Prelievo unico del 5% per giorno reale</strong> alla liquidazione, entro la stiva dei superstiti. Riserva di mantenimento: deuterio caricato, distinta dal viaggio. Autonomia stimata (prima della battaglia): <strong id="flt-occupation-hours" class="text-deuterium">${occupationHours(st.fleetCargo)} ore</strong>, massimo 168 ore reali.`} Imposta il <strong>Riscatto</strong> che il nemico può pagare per liberare il pianeta:
             </div>
             <div class="form-grid-3">
               <div class="form-group" style="margin-bottom:0;">
@@ -333,6 +343,10 @@
       if (st.fleetMission === 'embargo' && MCore) {
         const hours = document.getElementById('flt-embargo-hours');
         if (hours) hours.textContent = `${MCore.calculateEmbargoHours(st.fleetSelection, current.deuterium)} ore`;
+      }
+      if (st.fleetMission==='occupy' && !st.isMultiplayerMode) {
+        const hours=document.getElementById('flt-occupation-hours');
+        if (hours) hours.textContent=`${occupationHours(current)} ore`;
       }
       if (flightStats.specialistTravel) {
         const button = document.getElementById('btn-launch-fleet');

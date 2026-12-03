@@ -446,6 +446,7 @@
           };
           if (siegeType === 'embargo') siegeObj.cargo.deuterium = startFuel;
 
+          O.recordStart(universe,siegeObj);
           universe.activeSieges.push(siegeObj);
           universe.messages.unshift({
             id: 'msg_' + now + '_' + Math.random().toString(36).slice(2, 5),
@@ -557,17 +558,18 @@
         const target=SiegeMissions.getSiegeTarget(universe,siege.targetCoords);
         const identity=siege.occupationTarget;
         const same=identity?.kind===target.kind && (target.kind==='bot' || (target.kind==='planet' && target.planet?.id===identity.id));
-        const source=same?target.data?.resources:null;
+        const source=same && O.lootEligible(universe,siege) ? target.data?.resources : null;
         const result=O.settle({terms:siege.occupationTerms,ships:siege.ships,cargo:siege.cargo,resources:source || {},now});
         // Prepara l'intera liquidazione prima delle mutazioni; nessun accredito su un bersaglio sostituito.
-        O.recordEnd(universe,siege.targetCoords,siege.occupationFleetId,now);
+        returnStart=O.logicalEnd(siege.occupationTerms,now);
+        O.recordEnd(universe,siege.targetCoords,siege.occupationFleetId,returnStart,siege.occupationTerms.startedAt);
         if (source && target.kind==='planet') Object.assign(target.planet.resources,result.resources);
         else if (source && target.kind==='bot') {
           const k=O.key(siege.targetCoords);
           universe.galaxyDeltas[k]={...(universe.galaxyDeltas[k]||{}),resourcesOverride:result.resources};
         }
         returnedCargo=result.cargo;
-        returnStart=Math.min(now,siege.occupationTerms.endAt);
+
       }
       universe.activeSieges.splice(idx,1);
       universe.fleetsInFlight.push({

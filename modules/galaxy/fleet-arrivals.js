@@ -218,6 +218,7 @@
         bacinoSpaziale: null
       };
 
+      window.UniversumOccupation.invalidateTarget(universe,flt.targetCoords);
       universe.planets.push(newPlanet);
       universe.galaxyDeltas[key] = Object.assign({}, universe.galaxyDeltas[key], {
         destroyed: false,
@@ -368,7 +369,7 @@
       if (!Array.isArray(universe.activeSieges)) universe.activeSieges = [];
       const startFuel = siegeType === 'embargo' ? Number(flt.cargo?.deuterium || 0) : 0;
       const targetDeut = Number(defenderData.resources?.deuterium || 0);
-      universe.activeSieges.push({
+      const siegeObj = {
         id: 'siege_' + now + '_' + Math.random().toString(36).slice(2, 6),
         type: siegeType,
         ...O.activation(flt,survivors,ownPlanet?'planet':'bot',ownPlanet?.id,now),
@@ -388,7 +389,9 @@
         ransom: flt.ransomDemand || flt.ransom || { metal: 10000, crystal: 5000, deuterium: 2500 },
         startedAt: now,
         lastTickAt: now
-      });
+      };
+      O.recordStart(universe,siegeObj);
+      universe.activeSieges.push(siegeObj);
       addMessage(universe, 'combat', siegeType === 'embargo' ? `Embargo Planetario attivo su [${key}]` : `Occupazione Planetaria avviata su [${key}]`,
         (siegeType === 'embargo'
           ? `Battaglia vinta. Rotte da/per il pianeta bloccate finche' resta deuterio in stiva (${Math.floor(startFuel).toLocaleString()} D). `
@@ -526,6 +529,7 @@
         Math.random() < Math.min(1, combat.invictusLost * window.UniversumData.INVICTUS.moonChancePerLost);
 
       if (combat.planetDestroyed) {
+        window.UniversumOccupation.invalidateTarget(universe,flt.targetCoords);
         universe.galaxyDeltas[key] = {
           destroyed: true,
           owner: 'none',
@@ -553,7 +557,7 @@
         const hasConquestShip = (flt.fleet.colonyShip || 0) >= 1 || (flt.fleet.mothership || 0) >= 1;
 
         if (flt.mission === 'attack' && combat.result === 'attacker_win' && noDefendersLeft && hasConquestShip &&
-            !window.UniversumOccupation.activeAt(universe,flt.targetCoords)) {
+            !window.UniversumOccupation.activeAt(universe,flt.targetCoords,now)) {
           if (flt.fleet.colonyShip >= 1) flt.fleet.colonyShip -= 1;
           flt.ships = Object.assign({}, flt.fleet);
 
@@ -585,6 +589,7 @@
             bacinoSpaziale: null
           };
 
+          window.UniversumOccupation.invalidateTarget(universe,flt.targetCoords);
           universe.planets.push(conqueredPlanet);
           universe.galaxyDeltas[key] = {
             destroyed: false,

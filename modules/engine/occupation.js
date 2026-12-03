@@ -1,4 +1,4 @@
-/** I08 — bozza isolata: contabilità deterministica delle nuove Occupazioni.
+/** I09 — contabilità deterministica: contabilità deterministica delle nuove Occupazioni.
  * Nessun timer, accesso DB o scrittura implicita. Il chiamante liquida in modo atomico.
  * Non attivare in multiplayer prima del gate autorizzazioni e protocollo.
  */
@@ -99,24 +99,65 @@
     return {cargo:c,resources:after,loot,spentD:time.spentD,elapsedMs:time.elapsedMs,
       due:time.due,remainingD:time.remainingD,capacity,preexistingOverCapacity:occupied>BigInt(capacity)};
   }
-  function activeAt(universe,coords) {
+  // I09: the planet's logical end is independent of the physical return.
+  // Only a new-format siege has a provable deadline. Unknown legacy stays active.
+  function isActive(s, now) {
+    if (!s || s.type !== 'occupy') return false;
+    if (!s.occupationTerms) return true;
+    try { return !clock(s.occupationTerms, Math.max(now,s.occupationTerms.startedAt)).due; }
+    catch (_) { return true; }
+  }
+  function atCoordinate(universe,coords) {
     const k=key(coords);
-    return (universe.activeSieges || []).concat(universe.incomingSieges || []).find(s=>s.type==='occupy' && s.targetCoords && key(s.targetCoords)===k) || null;
+    return (universe.activeSieges || []).concat(universe.incomingSieges || []).filter(s=>s.type==='occupy' && s.targetCoords && key(s.targetCoords)===k);
+  }
+  function activeAt(universe,coords,now=Date.now()) {
+    return atCoordinate(universe,coords).find(s=>isActive(s,now)) || null;
+  }
+  function logicalEnd(terms,now) {
+    clock(terms,now); // validate terms, including the original deadline
+    return Math.min(now,terms.endAt);
   }
   function mayStart(universe,coords,now) {
-    if (activeAt(universe,coords)) return false;
+    if (activeAt(universe,coords,now)) return false;
     const record=universe.occupationCooldowns?.[key(coords)];
+    // Pending, expired fleets from the I08 draft may not yet have a record.
+    for (const s of atCoordinate(universe,coords)) {
+      if (!s.occupationTerms || now-s.occupationTerms.endAt<DAY) return false;
+    }
     if (record==null) return true;
-    if (!Number.isSafeInteger(record.settledAt) || record.settledAt<0 || typeof record.fleetId!=='string') return false;
-    return now>=record.settledAt+DAY;
+    const ended=record.endedAt ?? record.settledAt; // retain explicit I08 records conservatively
+    if (!Number.isSafeInteger(ended) || ended<0 || typeof record.fleetId!=='string') return false;
+    return now-ended>=DAY;
   }
-  function recordEnd(universe,coords,fleetId,now) {
-    integer(now,'liquidazione');
-    if (typeof fleetId!=='string' || !fleetId) throw Error('Occupazione: identità terminale mancante.');
-    const k=key(coords), prev=universe.occupationCooldowns?.[k];
-    if (prev && (prev.fleetId===fleetId || now<prev.settledAt)) throw Error('Occupazione: terminale ripetuto o obsoleto.');
+  function recordStart(universe,siege) {
+    if (!siege.occupationTerms) return;
+    const {startedAt,endAt}=siege.occupationTerms, k=key(siege.targetCoords);
+    if (!mayStart(universe,siege.targetCoords,startedAt)) throw Error('Occupazione: riposo o operazione attiva.');
     if (!universe.occupationCooldowns) universe.occupationCooldowns={};
-    universe.occupationCooldowns[k]={fleetId,settledAt:now};
+    // The latest generation is retained even if the earlier fleet is still pending.
+    universe.occupationCooldowns[k]={fleetId:siege.occupationFleetId,startedAt,endedAt:endAt};
   }
-  window.UniversumOccupation = Object.freeze({HOUR,DAY,MAX,key,fleetStats,normalizeCargo,start,activation,clock,settle,activeAt,mayStart,recordEnd});
+  function recordEnd(universe,coords,fleetId,endedAt,startedAt) {
+    integer(endedAt,'fine logica'); integer(startedAt,'inizio');
+    if (typeof fleetId!=='string' || !fleetId || endedAt<startedAt) throw Error('Occupazione: identità terminale non valida.');
+    const k=key(coords), prev=universe.occupationCooldowns?.[k];
+    // A delayed older return must never roll back the latest occupation generation.
+    if (prev && prev.fleetId!==fleetId && (!Number.isSafeInteger(prev.startedAt) || prev.startedAt>=startedAt)) return false;
+    if (!universe.occupationCooldowns) universe.occupationCooldowns={};
+    const priorEnd=prev?.fleetId===fleetId ? prev.endedAt : undefined;
+    universe.occupationCooldowns[k]={fleetId,startedAt,endedAt:Number.isSafeInteger(priorEnd)?Math.min(priorEnd,endedAt):endedAt};
+    return true;
+  }
+  function lootEligible(universe,siege) {
+    if (siege.occupationTargetInvalidated) return false;
+    const record=universe.occupationCooldowns?.[key(siege.targetCoords)];
+    return !record || record.fleetId===siege.occupationFleetId ||
+      (Number.isSafeInteger(record.startedAt) && record.startedAt<siege.occupationTerms.startedAt);
+  }
+  // Called only on identity-changing writers, not on resource updates or render.
+  function invalidateTarget(universe,coords) {
+    for (const s of atCoordinate(universe,coords)) if (s.occupationTerms) s.occupationTargetInvalidated=true;
+  }
+  window.UniversumOccupation = Object.freeze({HOUR,DAY,MAX,key,fleetStats,normalizeCargo,start,activation,clock,settle,isActive,activeAt,logicalEnd,mayStart,recordStart,recordEnd,lootEligible,invalidateTarget});
 })();

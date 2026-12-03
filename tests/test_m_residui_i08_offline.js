@@ -60,17 +60,54 @@ for(const kind of ['bot','planet'])for(const mode of ['direct','enhanced']){
   const f=fixture(kind);try{arrive(f,mode);assert.equal(f.u.activeSieges.length,1);const s=f.u.activeSieges[0];assert.equal(s.occupationTerms.endAt,epoch+DAY);assert.equal(f.u.fleetsInFlight.length,0);const snapshot=plain(s);
    setTime(epoch+H);S.tickSiegesAndMissions(f.u);eq(f.u.activeSieges[0],snapshot);eq(f.stock(),resources);
    setTime(epoch+2*DAY);S.tickSiegesAndMissions(f.u);assert.equal(f.u.activeSieges.length,0);assert.equal(f.u.fleetsInFlight.length,1);const ret=f.u.fleetsInFlight[0];assert.equal(ret.id,'occ-test');assert.equal(ret.returnStartTime,epoch+DAY);eq(ret.cargo,{metal:520,crystal:1030,deuterium:1500});eq(f.stock(),{metal:9500,crystal:19000,deuterium:28500});
-   const record=f.u.occupationCooldowns[f.key];eq(record,{fleetId:'occ-test',settledAt:epoch+2*DAY});
-   assert.equal(O.mayStart(f.u,f.coords,record.settledAt+DAY-1),false);assert.equal(O.mayStart(f.u,f.coords,record.settledAt+DAY),true);
-   const saved=plain(f.u);assert.equal(O.mayStart(saved,f.coords,record.settledAt),false);delete saved.galaxyDeltas[f.key];assert.equal(O.mayStart(saved,f.coords,record.settledAt),false);
+   const record=f.u.occupationCooldowns[f.key];eq(record,{fleetId:'occ-test',startedAt:epoch,endedAt:epoch+DAY});
+   assert.equal(O.mayStart(f.u,f.coords,record.endedAt+DAY-1),false);assert.equal(O.mayStart(f.u,f.coords,record.endedAt+DAY),true);
+   const saved=plain(f.u);assert.equal(O.mayStart(saved,f.coords,record.endedAt),false);delete saved.galaxyDeltas[f.key];assert.equal(O.mayStart(saved,f.coords,record.endedAt),false);
    S.withdrawSiege(f.u,s.id);S.tickSiegesAndMissions(f.u);assert.equal(f.u.fleetsInFlight.length,1);eq(f.stock(),{metal:9500,crystal:19000,deuterium:28500});
    const before=plain(f.p.resources);const oldCount=f.p.fleet.smallCargo||0;const due=Math.max(ret.returnTime,now());M.processFleetsAndBots(f.u,due);M.processFleetsAndBots(f.u,due+1);assert.equal(f.u.fleetsInFlight.length,0);assert.equal(f.p.fleet.smallCargo,oldCount+1);for(const k of keys)assert.equal(f.p.resources[k],before[k]+ret.cargo[k]);
   }finally{f.close();}
  });
- test(`${mode}/${kind}: ritiro anticipato e D residuo`,()=>{const f=fixture(kind);try{arrive(f,mode);const id=f.u.activeSieges[0].id;setTime(epoch+12*H);S.withdrawSiege(f.u,id);const ret=f.u.fleetsInFlight[0];eq(ret.cargo,{metal:270,crystal:530,deuterium:1230});eq(f.stock(),{metal:9750,crystal:19500,deuterium:29250});assert.equal(ret.returnStartTime,epoch+12*H);assert.equal(f.u.occupationCooldowns[f.key].settledAt,epoch+12*H); }finally{f.close();}});
+ test(`${mode}/${kind}: ritiro anticipato e D residuo`,()=>{const f=fixture(kind);try{arrive(f,mode);const id=f.u.activeSieges[0].id;setTime(epoch+12*H);S.withdrawSiege(f.u,id);const ret=f.u.fleetsInFlight[0];eq(ret.cargo,{metal:270,crystal:530,deuterium:1230});eq(f.stock(),{metal:9750,crystal:19500,deuterium:29250});assert.equal(ret.returnStartTime,epoch+12*H);assert.equal(f.u.occupationCooldowns[f.key].endedAt,epoch+12*H); }finally{f.close();}});
  test(`${mode}/${kind}: cooldown intervenuto durante il volo, nessun secondo combattimento`,()=>{const f=fixture(kind);try{f.u.occupationCooldowns={[f.key]:{fleetId:'old',settledAt:epoch-1}};arrive(f,mode);assert.equal(f.calls(),0);assert.equal(f.u.fleetsInFlight[0].status,'returning');assert.equal((f.u.activeSieges||[]).length,0);eq(f.stock(),resources); }finally{f.close();}});
 }
 test('bersaglio umano sostituito: nessun prelievo dalla nuova colonia',()=>{const f=fixture('planet');try{arrive(f,'direct');const id=f.u.activeSieges[0].id;f.u.planets[1].id='other';setTime(epoch+12*H);S.withdrawSiege(f.u,id);eq(f.stock(),resources);eq(f.u.fleetsInFlight[0].cargo,{metal:20,crystal:30,deuterium:480});}finally{f.close();}});
 test('attacco su BOT occupato: combattimento senza conquista o consumo colonizzatrice',()=>{const f=fixture('bot');try{arrive(f,'direct');f.u.fleetsInFlight=[{...f.f,id:'attack',mission:'attack',fleet:{colonyShip:1,smallCargo:1},ships:{colonyShip:1,smallCargo:1},cargo:{metal:0,crystal:0,deuterium:0},status:'outbound'}];M.processFleetsAndBots(f.u,epoch);assert.equal(f.calls(),2);assert.equal(f.u.planets.length,1);assert.equal(f.u.fleetsInFlight[0].fleet.colonyShip,1);assert.equal(f.u.activeSieges.length,1);}finally{f.close();}});
 test('identità hangar e Bacino nel rientro di nuova Occupazione',()=>{const f=fixture('bot',{metal:20,crystal:30,deuterium:960},{mothership:1,crepuscolo:1});try{f.f.carrierHangars=[{id:'mother',fighters:33}];f.f.birthBacinoAt=123;f.f.crepuscoloDamaged=true;arrive(f,'direct');setTime(epoch+H);S.withdrawSiege(f.u,f.u.activeSieges[0].id);const ret=f.u.fleetsInFlight[0];eq(ret.carrierHangars,[{id:'mother',fighters:33}]);assert.equal(ret.birthBacinoAt,123);assert.equal(ret.crepuscoloDamaged,true);}finally{f.close();}});
+// I09: after expiry the planet is free independently of return materialization.
+for (const kind of ['bot','planet']) for (const mode of ['direct','enhanced']) {
+ test(`I09 ${mode}/${kind}: logical end before any writer, exact 24h and delayed return`,()=>{
+  const f=fixture(kind);try {arrive(f,mode); const s=f.u.activeSieges[0], end=s.occupationTerms.endAt;
+   assert.ok(O.activeAt(f.u,f.coords,end-1));assert.equal(O.activeAt(f.u,f.coords,end),null);
+   assert.equal(O.mayStart(f.u,f.coords,end+DAY-1),false);assert.equal(O.mayStart(f.u,f.coords,end+DAY),true);
+   eq(f.stock(),resources); const save=plain(f.u);assert.equal(O.mayStart(save,f.coords,end+DAY),true);
+   setTime(end+3*DAY);S.withdrawSiege(f.u,s.id);assert.equal(f.u.occupationCooldowns[f.key].endedAt,end);
+   assert.equal(f.u.fleetsInFlight[0].returnStartTime,end);assert.equal(O.mayStart(f.u,f.coords,end+DAY),true);
+  }finally{f.close();}
+ });
+ test(`I09 ${mode}/${kind}: earlier fleet pending after successor starts`,()=>{
+  const f=fixture(kind);try{arrive(f,mode);const old=f.u.activeSieges[0],start=old.occupationTerms.endAt+DAY;
+   setTime(start);const replacement={...f.f,id:'next',arrivalTime:start,returnTime:start+100000,status:'outbound'};
+   f.u.fleetsInFlight.push(replacement);
+   // Resolve only the arrival in the direct writer. Enhanced tick also settles the old flight.
+   if(mode==='direct') M.processFleetsAndBots(f.u,start);else arrive(f,mode);const fresh=f.u.activeSieges.find(s=>s.occupationFleetId==='next');assert.ok(fresh);
+   const record=plain(f.u.occupationCooldowns[f.key]);assert.equal(record.fleetId,'next');
+   S.withdrawSiege(f.u,old.id);eq(f.u.occupationCooldowns[f.key],record);
+   const ret=f.u.fleetsInFlight.find(r=>r.id==='occ-test');assert.ok(ret);eq(ret.cargo,{metal:20,crystal:30,deuterium:0});eq(f.stock(),resources);
+  }finally{f.close();}
+ });
+}
+test('I09 BOT conquest after expiry before settlement preserves colonizer rule, forfeits only old occupation loot',()=>{
+ const f=fixture('bot');try{arrive(f,'direct');const s=f.u.activeSieges[0],end=s.occupationTerms.endAt;setTime(end);
+ const attack={...f.f,id:'attackAfter',mission:'attack',fleet:{colonyShip:1,smallCargo:1},ships:{colonyShip:1,smallCargo:1},cargo:{metal:0,crystal:0,deuterium:0},status:'outbound',arrivalTime:end,returnTime:end+10000};
+ f.u.fleetsInFlight.push(attack);M.processFleetsAndBots(f.u,end);assert.equal(f.u.planets.length,2);assert.equal(attack.fleet.colonyShip,0);assert.ok(s.occupationTargetInvalidated);
+ // Even if the original BOT identity subsequently appears, no entitlement resurrection.
+ f.u.planets.pop();delete f.u.galaxyDeltas[f.key];const before=plain(f.stock());S.withdrawSiege(f.u,s.id);eq(f.stock(),before);
+ const ret=f.u.fleetsInFlight.find(r=>r.id==='occ-test');eq(ret.cargo,{metal:20,crystal:30,deuterium:0});assert.equal(ret.returnStartTime,end);
+ assert.equal(O.mayStart(f.u,f.coords,end+DAY-1),false);assert.equal(O.mayStart(f.u,f.coords,end+DAY),true);
+ }finally{f.close();}
+});
+test('I09 invalid or legacy marker fails closed, no fabricated deadline',()=>{
+ const f=fixture('bot');try{f.u.activeSieges=[{type:'occupy',targetCoords:f.coords}];assert.ok(O.activeAt(f.u,f.coords,epoch+30*DAY));assert.equal(O.mayStart(f.u,f.coords,epoch+30*DAY),false);
+ f.u.activeSieges[0].occupationTerms={version:1,endAt:epoch};assert.ok(O.activeAt(f.u,f.coords,epoch+30*DAY));}finally{f.close();}
+});
 let failed=0;for(const [name,fn] of cases){try{fn();console.log('PASS',name);}catch(e){failed++;console.error('FAIL',name,e.stack);}}console.log('I08 offline/oracle',cases.length-failed+'/'+cases.length);if(failed)process.exitCode=1;
