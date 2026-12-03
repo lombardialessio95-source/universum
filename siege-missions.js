@@ -340,6 +340,19 @@
       return missionObj;
     },
 
+    settleExpiredOccupations(universe, now) {
+      for (let i = (universe.activeSieges || []).length - 1; i >= 0; i--) {
+        const s = universe.activeSieges[i];
+        if (s?.type === 'occupy' && s.occupationTerms) SiegeMissions.settleOccupationIfExpired(universe,s,now);
+      }
+    },
+
+    settleOccupationIfExpired(universe, siege, now) {
+      if (now >= siege.occupationTerms.endAt) {
+        SiegeMissions.withdrawSiege(universe,siege.id,'Autonomia conclusa: liquidazione unica e rientro.',now);
+      }
+    },
+
     // Processa l'arrivo e il mantenimento continuo di Embargo e Occupazione
     tickSiegesAndMissions(universe) {
       if (!universe) return;
@@ -494,7 +507,7 @@
       for (let i = universe.activeSieges.length - 1; i >= 0; i--) {
         const s = universe.activeSieges[i];
         if (s.type==='occupy' && s.occupationTerms) {
-          if (now>=s.occupationTerms.endAt) SiegeMissions.withdrawSiege(universe,s.id,'Autonomia conclusa: liquidazione unica e rientro.');
+          SiegeMissions.settleOccupationIfExpired(universe,s,now);
           continue;
         }
         const elapsedSec = Math.max(0, (now - (s.lastTickAt || now)) / 1000);
@@ -566,7 +579,7 @@
     },
 
     // Ritira manualmente una flotta in embargo/occupazione facendola rientrare con il bottino
-    withdrawSiege(universe, siegeId, reasonText = '') {
+    withdrawSiege(universe, siegeId, reasonText = '', now = Date.now()) {
       const idx = (universe.activeSieges || []).findIndex((s) => s.id === siegeId);
       if (idx === -1) return;
       const siege = universe.activeSieges[idx];
@@ -574,7 +587,6 @@
       const Galaxy = window.UniversumGalaxy;
       const dist = Galaxy.calculateDistance(siege.originCoords, siege.targetCoords);
       const stats = Galaxy.getFleetSpeedAndFuel(universe, siege.ships, dist);
-      const now = Date.now();
       let returnedCargo=siege.cargo, returnStart=now;
       if (siege.type==='occupy' && siege.occupationTerms) {
         const O=window.UniversumOccupation;

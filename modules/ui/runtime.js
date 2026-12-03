@@ -232,8 +232,11 @@
     st.currentUniverse = universe;
     UI.updateOrdinaryDeparturePanel();
 
-    const offlineReport = window.UniversumEngine.processOfflineProgress(universe);
-    window.UniversumGalaxy.processFleetsAndBots(universe);
+    const now = Date.now();
+    const offlineReport = window.UniversumEngine.processOfflineProgress(universe,now);
+    window.UniversumGalaxy.processFleetsAndBots(universe,now);
+    // Un cambio d'identità maturato nel frattempo può invalidare solo il bottino.
+    window.UniversumSiege?.settleExpiredOccupations(universe,now);
 
     const home = universe.planets[0];
     if (home) {
