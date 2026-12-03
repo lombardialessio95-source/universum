@@ -773,6 +773,121 @@ service cloud.firestore {
         && mark.startedAt==t.startedAt && mark.endAt==t.endAt && mark.occupierUid==old.attackerUid
         && mark.originCoords==old.originCoords && mark.garrisonShips==next.ships && mark.ransom==old.ransom;
     }
+    // Pilot certificate, not a new combat engine. Only subcases whose
+    // authoritative outcome is invariant under every legal browser draw.
+    function occupationAttackerStats(id) {
+      // attack, hull (catalogue).
+      return id=='battleship' ? [1000,60000] : id=='bomber' ? [1000,75000]
+        : id=='battlecruiser' ? [700,70000] : id=='mothership' ? [5000,400000]
+        : id=='invictus' ? [800000,9000000] : [0,0];
+    }
+    function occupationDefenderStats(id) {
+      // attack, hull, shield, metal debris, crystal debris.
+      return id=='espionageProbe' ? [0,1000,0,0,300] : id=='smallCargo' ? [5,4000,10,600,600]
+        : id=='largeCargo' ? [5,12000,25,1800,1800] : id=='lightFighter' ? [50,4000,10,900,300]
+        : id=='heavyFighter' ? [150,10000,25,1800,1200] : [0,0,0,0,0];
+    }
+    function occupationOnlyShip(map) { return map.size()==1 ? map.keys()[0] : ''; }
+    function occupationDefendedQuiet(p) {
+      let i=p.get('inbox',{});
+      return i.get('fleet',{}).values().toSet().hasOnly([0])
+        && i.get('defenses',{}).values().toSet().hasOnly([0])
+        && !i.keys().hasAny(['occupationEvents'])
+        && p.get('isNpc',false)==false && p.get('ownerUid',null) is string && p.ownerUid!=''
+        && p.get('bacinoSpaziale',null)==null && p.get('services',null)==null
+        && p.get('shipyardQueue',[]).size()==0 && p.get('defenseQueue',[]).size()==0
+        && p.get('mothershipHangars',[]).size()==0
+        && i.get('serviceEvents',{}).size()==0 && i.get('hangarReturns',{}).size()==0
+        && i.get('hangarLosses',{}).size()==0 && i.get('dockReturns',{}).size()==0;
+    }
+    function occupationDefendedShape(p,f) {
+      let a=occupationOnlyShip(f.ships);
+      let defenses=p.get('defenses',{});
+      let fleet=p.get('fleet',{});
+      let d=occupationOnlyShip(fleet);
+      let traps=defenses.get('spaceTrap',0);
+      return a in ['battleship','bomber','battlecruiser','mothership','invictus']
+        && f.ships[a]==1 && occupationDefendedQuiet(p)
+        ? (d in ['smallCargo','largeCargo','lightFighter','heavyFighter','espionageProbe']
+          && fleet[d]==1 && defenses.values().toSet().hasOnly([0]) ? 'orbital-single' :
+          (fleet.values().toSet().hasOnly([0]) && defenses.keys().hasOnly(['spaceTrap']) &&
+            traps is int && traps>=1 && traps<=16 ? 'trap-only' : ''))
+        : '';
+    }
+    function occupationProofPath(uniId,fleetId) {
+      return /databases/$(database)/documents/online_universes/$(uniId)/occupationCombatProofs/$(fleetId);
+    }
+    function occupationTechBound(t,k) {
+      let n=t.get(k,0);
+      return n is int && n>=0 && n<=100;
+    }
+    function occupationTechProfile(uniId,owner) {
+      return get(pilotPath(uniId,owner)).data.get('researches',{});
+    }
+    function occupationCombatCeil(base,level) {
+      return occupationQuot(base*(10+level)+9,10);
+    }
+    function occupationAttackerTechBound(f) {
+      let tech=f.get('attackerTech',{});
+      return occupationTechBound(tech,'weaponsTech') && occupationTechBound(tech,'armourTech') && occupationTechBound(tech,'shieldingTech');
+    }
+    function occupationCertifiedBattle(f,p,def,kind) {
+      let a=occupationAttackerStats(occupationOnlyShip(f.ships));
+      return occupationTechBound(def,'weaponsTech') && occupationTechBound(def,'armourTech') && occupationTechBound(def,'shieldingTech')
+        && (kind=='trap-only' ? occupationCombatCeil(2500*p.defenses.spaceTrap,def.get('weaponsTech',0))<a[1]
+            : occupationCertifiedOrbit(a,occupationDefenderStats(occupationOnlyShip(p.fleet)),def));
+    }
+    function occupationCertifiedOrbit(a,d,tech) {
+      // The defender may still shoot in the same round. 40 is the engine cap
+      // per shooter; ignoring shields here is more conservative, not looser.
+      return a[0]>=occupationCombatCeil(d[1],tech.get('armourTech',0))
+        +occupationCombatCeil(d[2],tech.get('shieldingTech',0))
+        && 40*occupationCombatCeil(d[0],tech.get('weaponsTech',0)) < occupationQuot(a[1]*3,10);
+    }
+    function occupationCertifiedLoss(p,q,kind) {
+      let field=kind=='trap-only'?'defenses':'fleet';
+      let id=kind=='trap-only'?'spaceTrap':occupationOnlyShip(p.fleet);
+      let before=p.get('inbox',{});
+      let after=q.get('inbox',{});
+      return after.diff(before).affectedKeys().hasOnly([field])
+        && after.get(field,{}).diff(before.get(field,{})).affectedKeys().hasOnly([id])
+        && after.get(field,{}).get(id,0)==before.get(field,{}).get(id,0)-p[field][id]
+        && (kind=='trap-only' ? p.get('debris',null)==q.get('debris',null)
+          : occupationCertifiedDebris(p.get('debris',{})==null ? {} : p.get('debris',{}),q.debris,occupationDefenderStats(id)));
+    }
+    function occupationCertifiedDebris(before,after,d) {
+      return after.keys().hasOnly(['metal','crystal'])
+        && after.metal==before.get('metal',0)+d[3] && after.crystal==before.get('crystal',0)+d[4];
+    }
+    function validOccupationCombatProof(uniId,fleetId,d) {
+      let flight=flightPath(uniId,fleetId);
+      let f=get(flight).data;
+      let next=getAfter(flight).data;
+      let ref=originPath(uniId,f.targetKey);
+      let p=get(ref).data;
+      let q=getAfter(ref).data;
+      let cause=d.cause;
+      return d.keys().hasOnly(['fleetId','targetKey','epoch','cause'])
+        && d.fleetId==fleetId && d.targetKey==f.targetKey && d.epoch==fleetId
+        && cause in ['orbital-single','trap-only']
+        && f.status=='outbound' && next.status=='occupy' && next.occupationTermsV2.epoch==d.epoch
+        && q.occupation.fleetId==fleetId
+        && occupationCertifiedBattle(f,p,occupationTechProfile(uniId,p.ownerUid),cause)
+        && occupationCertifiedLoss(p,q,cause);
+    }
+    function occupationPilotPlanetChange(uniId,planetId,fleetId,before,after,old) {
+      return occupationEmptyGarrison(before) ? after.diff(before).affectedKeys().hasOnly(['occupation','lastResolutionFleetId'])
+        : occupationDefendedPlanetChange(uniId,planetId,fleetId,before,after,old);
+    }
+    function occupationDefendedPlanetChange(uniId,planetId,fleetId,before,after,old) {
+      let ref=occupationProofPath(uniId,fleetId);
+      let d=getAfter(ref).data;
+      return !exists(ref) && d.fleetId==fleetId && d.epoch==fleetId && d.targetKey==planetId
+        && d.cause in ['orbital-single','trap-only'] && d.cause==occupationDefendedShape(before,old)
+        && occupationAttackerTechBound(old)
+        && after.diff(before).affectedKeys().hasOnly(['occupation','lastResolutionFleetId','inbox','debris']);
+    }
+
     function validOccupationActivationAttempt(uniId,old,next) {
       let before=get(originPath(uniId,old.targetKey)).data;
       let prior=old.get('occupationActivationAt',null);
@@ -788,7 +903,7 @@ service cloud.firestore {
         && before.get('ownerUid',null)!=old.attackerUid
         && (before.get('ownerUid',null)==null ? before.get('isNpc',false)==true : before.get('isNpc',false)==false)
         && (before.get('embargo',null)==null || before.embargo.get('attackerUid',null)==old.attackerUid)
-        && occupationEmptyGarrison(before);
+        && (occupationEmptyGarrison(before) || (occupationAttackerTechBound(old) && occupationDefendedShape(before,old)!=''));
     }
     function occupationActivationAttemptMatches(old,t) {
       let at=old.get('occupationActivationAt',null);
@@ -842,12 +957,11 @@ service cloud.firestore {
       let next=getAfter(ref).data;
       return (before.get('occupation',null)==null || (registeredOccupation(before)
           && before.occupation.fleetId!=mark.fleetId)) && registeredOccupation(after)
-        && after.diff(before).affectedKeys().hasOnly(['occupation','lastResolutionFleetId'])
+        && occupationPilotPlanetChange(uniId,planetId,mark.fleetId,before,after,old)
         && after.lastResolutionFleetId==mark.fleetId && old.targetKey==planetId
         && old.status=='outbound' && next.status=='occupy' && next.occupationTermsV2.targetId==before.id
         && request.auth.uid in [old.attackerUid,old.get('defenderUid',null)]
         && occupationActivationMarker(mark,next.occupationTermsV2,old,next,mark.fleetId)
-        && occupationEmptyGarrison(before)
         && next.occupationTermsV2.hourlyBurn==occupationHourlyFuel(next.ships);
     }
     function validOccupationActivationSlot(uniId,planetId,slot) {
@@ -1363,6 +1477,10 @@ service cloud.firestore {
         allow update, delete: if false;
       }
 
+      match /occupationCombatProofs/{fleetId} {
+        allow create: if signedIn() && validOccupationCombatProof(uniId,fleetId,request.resource.data);
+        allow read, update, delete: if false;
+      }
       match /occupationForfeitures/{fleetId} {
         allow get: if signedIn();
         allow list, update, delete: if false;
