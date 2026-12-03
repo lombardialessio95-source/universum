@@ -62,16 +62,12 @@
     if (!snap || !snap.docs || snap.docs.length === 0) return;
 
     const DAY_MS = 24 * 3600 * 1000;
-    const activeUniverse = window.UniversumUI?.state?.currentUniverse;
-    const knownSpeed = activeUniverse?.id === uniId ? Number(activeUniverse.speed) : 0;
     const due = snap.docs.filter((doc) => {
       const occ = doc.data().occupation;
       const last = Number(occ?.lastTributeAt || occ?.startedAt || 0);
       return occ?.originCoords && last && Date.now() - last >= DAY_MS;
     });
     if (!due.length) return;
-    const occSpeed = knownSpeed > 0 ? knownSpeed
-      : ((await uniRef.get().catch(() => null))?.data()?.speed || 10);
 
     for (const pDoc of due) {
       const occ = pDoc.data().occupation;
@@ -98,6 +94,16 @@
         const receiving = await tx.get(creditRef);
         if (!receiving.exists || receiving.data().ownerUid !== o.occupierUid) return;
 
+        // La velocità economica può cambiare durante la transazione. Una UI
+        // arretrata o una lettura fallita non deve cambiare il tributo maturato.
+        let occSpeed = 1;
+        if (!(tData.isNpc && tData.growthEnabled === false)) {
+          const universe = await tx.get(uniRef);
+          if (!universe.exists) return;
+          const savedSpeed = universe.data().speed;
+          occSpeed = savedSpeed == null ? 10 : Number(savedSpeed);
+          if (!Number.isFinite(occSpeed) || occSpeed <= 0) return;
+        }
         const eff = await G.occupationStock(tx,uniRef,tData,occSpeed,now);
         const rate = Math.min(0.5, 0.05 * cycles);
         const tribM = Math.floor((eff.resources.metal || 0) * rate);

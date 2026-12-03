@@ -44,7 +44,7 @@ test('Occupation NPC: tribute conserves resources and unrelated inbox; no replay
  assert.deepEqual(bot.occupation.prelievoAccumulato,{metal:55,crystal:110,deuterium:165});assert.equal(bot.occupation.lastTributeAt,time);
  assert.deepEqual(store.get(home).inbox.resources,{metal:55,crystal:110,deuterium:165});assert.deepEqual(store.get(home).fleet,before.fleet);
 });
-test('Occupation human: tribute uses persisted owner research, canonically for either client',async()=>{
+test('Occupation human: tribute uses persisted owner research and room speed, canonically for either client',async()=>{
  const tech={energyTech:20,plasmaTech:10};
  const oldUser=win.fbAuth.currentUser,oldActive=win.UniversumUI.state.currentUniverse;
  let expected;
@@ -58,7 +58,7 @@ test('Occupation human: tribute uses persisted owner research, canonically for e
          metalStorage:15,crystalStorage:15,deuteriumTank:15}});
      store.get(t+'/players/u2').researches=tech;
      win.fbAuth.currentUser={uid};
-     win.UniversumUI.state.currentUniverse={id:'F3',speed:1,researches:uid==='u2'?tech:{energyTech:1}};
+     win.UniversumUI.state.currentUniverse={id:'F3',speed:uid==='u2'?5:1,researches:uid==='u2'?tech:{energyTech:1}};
      const canonical=I.calculateLiveResources(target,1,{now:time,researches:tech}).resources;
      expected=Object.fromEntries(Object.keys(canonical).map(k=>[k,Math.floor((canonical[k]+target.inbox.resources[k])*0.05)]));
      await api.processAllOccupations('F3',{onlyUid:'u1'});
@@ -68,6 +68,15 @@ test('Occupation human: tribute uses persisted owner research, canonically for e
      assert.deepEqual(store.get(home).inbox.resources,expected);
    }
  } finally {win.fbAuth.currentUser=oldUser;win.UniversumUI.state.currentUniverse=oldActive;}
+});
+test('Occupation: invalid persisted room speed leaves a growing target and its recipient unchanged',async()=>{
+ const {bot}=occupationFixture();
+ bot.growthEnabled=true;
+ store.get(t).speed=0;
+ const before=clone(store.get(botKey));
+ await api.processAllOccupations('F3',{onlyUid:'u1'});
+ assert.deepEqual(store.get(botKey),before);
+ assert.equal(store.get(home).inbox,undefined);
 });
 test('Occupation: recipient changed before transaction; no debit or wrong credit',async()=>{
  occupationFixture();const before=clone(store.get(botKey));const original=api._resolveCreditRef;
