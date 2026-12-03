@@ -570,7 +570,7 @@ service cloud.firestore {
     function validNewFleetCreate(uniId,fleetId) {
       let d=request.resource.data;
       let npc=d.attackerUid!=request.auth.uid;
-      return !d.keys().hasAny(['occupationTermsV2','occupationActivationAt','occupationActivationUid'])
+      return !d.keys().hasAny(['occupationTermsV2','occupationActivationAt','occupationActivationUid','occupationBattleResult'])
         && validOccupationDispatchFlag(uniId,d,npc)
         && validFleetAlias(d) && validNewFleetCargo(d) && validNewFleetClock(d,npc)
         && validFleetCoordinatePair(uniId,d,npc)
@@ -722,21 +722,6 @@ service cloud.firestore {
       return exists(ref) ? get(ref).data : get(occupationSlotPath(uniId,planetId)).data;
     }
 
-    // I17 gated slice: no browser assertion suffices to prove a victory.
-    // For the only currently admitted case, persisted state proves absence
-    // of hostile units, armed traps and unaccounted unit writers.
-    function occupationEmptyGarrison(p) {
-      let i=p.get('inbox',{});
-      return p.get('fleet',{}).values().toSet().hasOnly([0])
-        && p.get('defenses',{}).values().toSet().hasOnly([0])
-        && i.get('fleet',{}).values().toSet().hasOnly([0])
-        && i.get('defenses',{}).values().toSet().hasOnly([0])
-        && p.get('services',null)==null
-        && p.get('shipyardQueue',[]).size()==0 && p.get('defenseQueue',[]).size()==0
-        && p.get('mothershipHangars',[]).size()==0
-        && i.get('serviceEvents',{}).size()==0 && i.get('hangarReturns',{}).size()==0
-        && i.get('hangarLosses',{}).size()==0 && i.get('dockReturns',{}).size()==0;
-    }
     // Same ship constants as modules/data/ships.js and data.js (missing fuel: 10).
     function occupationHourlyFuel(v) {
       let burn=v.get('hephaestusForge',0)*10 + v.get('prometheusOracle',0)*10 + v.get('smallCargo',0)*10
@@ -773,159 +758,241 @@ service cloud.firestore {
         && mark.startedAt==t.startedAt && mark.endAt==t.endAt && mark.occupierUid==old.attackerUid
         && mark.originCoords==old.originCoords && mark.garrisonShips==next.ships && mark.ransom==old.ransom;
     }
-    // Pilot certificate, not a new combat engine. Only subcases whose
-    // authoritative outcome is invariant under every legal browser draw.
-    function occupationAttackerStats(id) {
-      // attack, hull (catalogue).
-      return id=='battleship' ? [1000,60000] : id=='bomber' ? [1000,75000]
-        : id=='battlecruiser' ? [700,70000] : id=='mothership' ? [5000,400000]
-        : id=='invictus' ? [800000,9000000] : [0,0];
+    // I23: esito del motore client esistente, non prova matematica. La
+    // transazione può soltanto registrare la battaglia di questa flotta e
+    // applicarne gli effetti pertinenti, senza mutare risorse o identità.
+    function occupationBattleTarget(p,old) {
+      let owner=p.get('ownerUid',null);
+      return p.id==old.occupationTargetId && owner==old.get('defenderUid',null) && owner!=old.attackerUid
+        && (owner==null ? p.get('isNpc',false)==true : p.get('isNpc',false)==false)
+        && (p.get('embargo',null)==null || p.embargo.get('attackerUid',null)==old.attackerUid);
     }
-    function occupationDefenderStats(id) {
-      // attack, hull, shield, metal debris, crystal debris.
-      return id=='espionageProbe' ? [0,1000,0,0,300] : id=='smallCargo' ? [5,4000,10,600,600]
-        : id=='largeCargo' ? [5,12000,25,1800,1800] : id=='lightFighter' ? [50,4000,10,900,300]
-        : id=='heavyFighter' ? [150,10000,25,1800,1200] : [0,0,0,0,0];
+    function occupationBattleMission(old) {
+      return old.get('occupationRulesVersion',0)==2 && old.mission=='occupy'
+        && old.status=='outbound' && old.resolved==false
+        && old.arrivalTime is int && old.arrivalTime>0 && old.arrivalTime<=request.time.toMillis()
+        && old.returnTime is int && old.returnTime>old.arrivalTime && old.targetKey!=old.originKey
+        && !old.keys().hasAny(['targetGalatticaId','originGalatticaKey','occupationTermsV2','occupationBattleResult']);
     }
-    function occupationOnlyShip(map) { return map.size()==1 ? map.keys()[0] : ''; }
-    function occupationDefendedQuiet(p) {
-      let i=p.get('inbox',{});
-      return i.get('fleet',{}).values().toSet().hasOnly([0])
-        && i.get('defenses',{}).values().toSet().hasOnly([0])
-        && !i.keys().hasAny(['occupationEvents'])
-        && p.get('isNpc',false)==false && p.get('ownerUid',null) is string && p.ownerUid!=''
-        && p.get('bacinoSpaziale',null)==null && p.get('services',null)==null
-        && p.get('shipyardQueue',[]).size()==0 && p.get('defenseQueue',[]).size()==0
-        && p.get('mothershipHangars',[]).size()==0
-        && i.get('serviceEvents',{}).size()==0 && i.get('hangarReturns',{}).size()==0
-        && i.get('hangarLosses',{}).size()==0 && i.get('dockReturns',{}).size()==0;
+    function occupationBattleActor(old) {
+      return request.auth.uid in [old.attackerUid,old.get('defenderUid',null)];
     }
-    function occupationDefendedShape(p,f) {
-      let a=occupationOnlyShip(f.ships);
-      let defenses=p.get('defenses',{});
-      let fleet=p.get('fleet',{});
-      let d=occupationOnlyShip(fleet);
-      let traps=defenses.get('spaceTrap',0);
-      return a in ['battleship','bomber','battlecruiser','mothership','invictus']
-        && f.ships[a]==1 && occupationDefendedQuiet(p)
-        ? (d in ['smallCargo','largeCargo','lightFighter','heavyFighter','espionageProbe']
-          && fleet[d]==1 && defenses.values().toSet().hasOnly([0]) ? 'orbital-single' :
-          (fleet.values().toSet().hasOnly([0]) && defenses.keys().hasOnly(['spaceTrap']) &&
-            traps is int && traps>=1 && traps<=16 ? 'trap-only' : ''))
-        : '';
+    function occupationBattleStamp(old) {
+      let at=old.get('occupationActivationAt',null);
+      let uid=old.get('occupationActivationUid',null);
+      return at is timestamp && uid is string && uid in [old.attackerUid,old.get('defenderUid',null)]
+        && at.toMillis()>=old.arrivalTime && at.toMillis()<=request.time.toMillis()
+        && request.time.toMillis()-at.toMillis()<=20000;
     }
-    function occupationProofPath(uniId,fleetId) {
-      return /databases/$(database)/documents/online_universes/$(uniId)/occupationCombatProofs/$(fleetId);
+    function occupationBattleSurvivors(old,next) {
+      let u=old.ships;
+      let v=next.ships;
+      let dh=old.get('carrierHangars',[]);
+      let nh=next.get('carrierHangars',[]);
+      let changed=next.diff(old).affectedKeys();
+      return v is map && next.fleet==v && nh is list && nh.size()==v.get('mothership',0)
+        && (nh==dh || (nh.toSet().size()==nh.size() && nh.toSet().difference(dh.toSet()).size()==0))
+        && (!changed.hasAny(['crepuscoloDamaged']) ||
+          (v.get('crepuscolo',0)==1 && next.get('crepuscoloDamaged',false)==true))
+        && (v==u || v.size()==0 || (v.keys().hasOnly(u.keys()) && validShipValues(v)
+          && v.get('hephaestusForge',0)<=u.get('hephaestusForge',0)
+          && v.get('prometheusOracle',0)<=u.get('prometheusOracle',0)
+          && v.get('smallCargo',0)<=u.get('smallCargo',0)
+          && v.get('largeCargo',0)<=u.get('largeCargo',0)
+          && v.get('lightFighter',0)<=u.get('lightFighter',0)
+          && v.get('heavyFighter',0)<=u.get('heavyFighter',0)
+          && v.get('cruiser',0)<=u.get('cruiser',0)
+          && v.get('battleship',0)<=u.get('battleship',0)
+          && v.get('bomber',0)<=u.get('bomber',0)
+          && v.get('battlecruiser',0)<=u.get('battlecruiser',0)
+          && v.get('colonyShip',0)<=u.get('colonyShip',0)
+          && v.get('recycler',0)<=u.get('recycler',0)
+          && v.get('espionageProbe',0)<=u.get('espionageProbe',0)
+          && v.get('mothership',0)<=u.get('mothership',0)
+          && v.get('deathStar',0)<=u.get('deathStar',0)
+          && v.get('invictus',0)<=u.get('invictus',0)
+          && v.get('crepuscolo',0)<=u.get('crepuscolo',0)));
     }
-    function occupationTechBound(t,k) {
-      let n=t.get(k,0);
-      return n is int && n>=0 && n<=100;
+    function occupationDeltaBound(before,after,base,k,event,projected) {
+      let v=after.get(k,0);
+      let u=before.get(k,0);
+      return (v==u || (v is int && v<u && (v>=0-base.get(k,0)
+        || (projected && v>=-9007199254740991))))
+        && (event==null || event.get(k,0)==v-u);
     }
-    function occupationTechProfile(uniId,owner) {
-      return get(pilotPath(uniId,owner)).data.get('researches',{});
+    function occupationShipsLossOnly(base,u,v,event,projected) {
+      return (event==null && u==v) || occupationValidateShipDeltas(base,u,v,event,projected);
     }
-    function occupationCombatCeil(base,level) {
-      return occupationQuot(base*(10+level)+9,10);
+    function occupationValidateShipDeltas(base,u,v,event,projected) {
+      let c=v.diff(u).affectedKeys().union(event==null ? [].toSet() : event.keys().toSet());
+      return (c.hasOnly(['hephaestusForge','prometheusOracle','smallCargo','largeCargo','lightFighter','heavyFighter','cruiser','battleship','bomber','battlecruiser','colonyShip','recycler','espionageProbe','solarSatellite','mothership','deathStar','invictus','crepuscolo'])
+        && (!('hephaestusForge' in c) || occupationDeltaBound(u,v,base,'hephaestusForge',event,projected))
+        && (!('prometheusOracle' in c) || occupationDeltaBound(u,v,base,'prometheusOracle',event,projected))
+        && (!('smallCargo' in c) || occupationDeltaBound(u,v,base,'smallCargo',event,projected))
+        && (!('largeCargo' in c) || occupationDeltaBound(u,v,base,'largeCargo',event,projected))
+        && (!('lightFighter' in c) || occupationDeltaBound(u,v,base,'lightFighter',event,projected))
+        && (!('heavyFighter' in c) || occupationDeltaBound(u,v,base,'heavyFighter',event,projected))
+        && (!('cruiser' in c) || occupationDeltaBound(u,v,base,'cruiser',event,projected))
+        && (!('battleship' in c) || occupationDeltaBound(u,v,base,'battleship',event,projected))
+        && (!('bomber' in c) || occupationDeltaBound(u,v,base,'bomber',event,projected))
+        && (!('battlecruiser' in c) || occupationDeltaBound(u,v,base,'battlecruiser',event,projected))
+        && (!('colonyShip' in c) || occupationDeltaBound(u,v,base,'colonyShip',event,projected))
+        && (!('recycler' in c) || occupationDeltaBound(u,v,base,'recycler',event,projected))
+        && (!('espionageProbe' in c) || occupationDeltaBound(u,v,base,'espionageProbe',event,projected))
+        && (!('solarSatellite' in c) || occupationDeltaBound(u,v,base,'solarSatellite',event,projected))
+        && (!('mothership' in c) || occupationDeltaBound(u,v,base,'mothership',event,projected))
+        && (!('deathStar' in c) || occupationDeltaBound(u,v,base,'deathStar',event,projected))
+        && (!('invictus' in c) || occupationDeltaBound(u,v,base,'invictus',event,projected))
+        && (!('crepuscolo' in c) || occupationDeltaBound(u,v,base,'crepuscolo',event,projected)));
     }
-    function occupationAttackerTechBound(f) {
-      let tech=f.get('attackerTech',{});
-      return occupationTechBound(tech,'weaponsTech') && occupationTechBound(tech,'armourTech') && occupationTechBound(tech,'shieldingTech');
+    function occupationDefensesLossOnly(base,u,v,event,projected) {
+      return (event==null && u==v) || occupationValidateDefenseDeltas(base,u,v,event,projected);
     }
-    function occupationCertifiedBattle(f,p,def,kind) {
-      let a=occupationAttackerStats(occupationOnlyShip(f.ships));
-      return occupationTechBound(def,'weaponsTech') && occupationTechBound(def,'armourTech') && occupationTechBound(def,'shieldingTech')
-        && (kind=='trap-only' ? occupationCombatCeil(2500*p.defenses.spaceTrap,def.get('weaponsTech',0))<a[1]
-            : occupationCertifiedOrbit(a,occupationDefenderStats(occupationOnlyShip(p.fleet)),def));
+    function occupationValidateDefenseDeltas(base,u,v,event,projected) {
+      let c=v.diff(u).affectedKeys().union(event==null ? [].toSet() : event.keys().toSet());
+      return (c.hasOnly(['rocketLauncher','lightLaser','heavyLaser','gaussCannon','ionCannon','plasmaTurret','smallShieldDome','largeShieldDome','antiBallisticMissile','spaceTrap'])
+        && (!('rocketLauncher' in c) || occupationDeltaBound(u,v,base,'rocketLauncher',event,projected))
+        && (!('lightLaser' in c) || occupationDeltaBound(u,v,base,'lightLaser',event,projected))
+        && (!('heavyLaser' in c) || occupationDeltaBound(u,v,base,'heavyLaser',event,projected))
+        && (!('gaussCannon' in c) || occupationDeltaBound(u,v,base,'gaussCannon',event,projected))
+        && (!('ionCannon' in c) || occupationDeltaBound(u,v,base,'ionCannon',event,projected))
+        && (!('plasmaTurret' in c) || occupationDeltaBound(u,v,base,'plasmaTurret',event,projected))
+        && (!('smallShieldDome' in c) || occupationDeltaBound(u,v,base,'smallShieldDome',event,projected))
+        && (!('largeShieldDome' in c) || occupationDeltaBound(u,v,base,'largeShieldDome',event,projected))
+        && (!('antiBallisticMissile' in c) || occupationDeltaBound(u,v,base,'antiBallisticMissile',event,projected))
+        && (!('spaceTrap' in c) || occupationDeltaBound(u,v,base,'spaceTrap',event,projected)));
     }
-    function occupationCertifiedOrbit(a,d,tech) {
-      // The defender may still shoot in the same round. 40 is the engine cap
-      // per shooter; ignoring shields here is more conservative, not looser.
-      return a[0]>=occupationCombatCeil(d[1],tech.get('armourTech',0))
-        +occupationCombatCeil(d[2],tech.get('shieldingTech',0))
-        && 40*occupationCombatCeil(d[0],tech.get('weaponsTech',0)) < occupationQuot(a[1]*3,10);
+    function occupationBattleHangarDeltas(before,after,fleetId,loss) {
+      let u=before.get('hangarLosses',{});
+      let v=after.get('hangarLosses',{});
+      return loss==0 ? u==v : (loss>0 && !u.keys().hasAny([fleetId])
+        && v.diff(u).affectedKeys().hasOnly([fleetId]) && v[fleetId] is list
+        && v[fleetId].size()==loss && v[fleetId].toSet().size()==loss);
     }
-    function occupationCertifiedLoss(p,q,kind) {
-      let field=kind=='trap-only'?'defenses':'fleet';
-      let id=kind=='trap-only'?'spaceTrap':occupationOnlyShip(p.fleet);
-      let before=p.get('inbox',{});
-      let after=q.get('inbox',{});
-      return after.diff(before).affectedKeys().hasOnly([field])
-        && after.get(field,{}).diff(before.get(field,{})).affectedKeys().hasOnly([id])
-        && after.get(field,{}).get(id,0)==before.get(field,{}).get(id,0)-p[field][id]
-        && (kind=='trap-only' ? p.get('debris',null)==q.get('debris',null)
-          : occupationCertifiedDebris(p.get('debris',{})==null ? {} : p.get('debris',{}),q.debris,occupationDefenderStats(id)));
+    function occupationBattleServiceDeltas(u,v,fleetId,loss,economic) {
+      let k='occ_'+fleetId;
+      return u==v ? (loss==0 && !economic) : (!u.keys().hasAny([k])
+        && v.diff(u).affectedKeys().hasOnly([k]) && validOccupationBattleEvent(v[k],fleetId,loss)
+        && (!economic || v[k].get('chronologyOnly',false)==false));
     }
-    function occupationCertifiedDebris(before,after,d) {
-      return after.keys().hasOnly(['metal','crystal'])
-        && after.metal==before.get('metal',0)+d[3] && after.crystal==before.get('crystal',0)+d[4];
+    function validOccupationBattleEvent(e,fleetId,loss) {
+      let chrono=e.get('chronologyOnly',false);
+      return e.keys().hasOnly(['at','order','resources','fleet','defenses','chronologyOnly','hangarOp'])
+        && e.at is int && e.at>0 && e.at<=request.time.toMillis()+15000
+        && e.order is int && e.order>0 && e.get('resources',{}).size()==0
+        && (chrono ? (loss>0 && e.fleet=={'mothership':0-loss} && e.get('defenses',{}).size()==0)
+          : (e.fleet.get('mothership',0)==0-loss && e.defenses is map))
+        && (loss==0 ? !('hangarOp' in e) : e.hangarOp=={'kind':'loss','id':fleetId});
     }
-    function validOccupationCombatProof(uniId,fleetId,d) {
-      let flight=flightPath(uniId,fleetId);
-      let f=get(flight).data;
-      let next=getAfter(flight).data;
-      let ref=originPath(uniId,f.targetKey);
-      let p=get(ref).data;
-      let q=getAfter(ref).data;
-      let cause=d.cause;
-      return d.keys().hasOnly(['fleetId','targetKey','epoch','cause'])
-        && d.fleetId==fleetId && d.targetKey==f.targetKey && d.epoch==fleetId
-        && cause in ['orbital-single','trap-only']
-        && f.status=='outbound' && next.status=='occupy' && next.occupationTermsV2.epoch==d.epoch
-        && q.occupation.fleetId==fleetId
-        && occupationCertifiedBattle(f,p,occupationTechProfile(uniId,p.ownerUid),cause)
-        && occupationCertifiedLoss(p,q,cause);
+    function occupationBattleDebris(p,q,old,next) {
+      let a=p.get('debris',null)==null ? {} : p.debris;
+      let raw=q.get('debris',null);
+      let b=raw==null ? {} : raw;
+      let lost=old.ships!=next.ships || p.get('inbox',{}).get('fleet',{})!=q.get('inbox',{}).get('fleet',{});
+      // Il normale resolver applica la formula dei detriti. Non ricertificare
+      // il combattimento: impedire saldi non validi o detriti senza perdite.
+      return p.get('debris',null)==raw || (lost && b.keys().hasOnly(['metal','crystal'])
+        && validFleetAmount(b.get('metal',0)) && validFleetAmount(b.get('crystal',0))
+        && b.get('metal',0)>=a.get('metal',0) && b.get('crystal',0)>=a.get('crystal',0));
     }
-    function occupationPilotPlanetChange(uniId,planetId,fleetId,before,after,old) {
-      return occupationEmptyGarrison(before) ? after.diff(before).affectedKeys().hasOnly(['occupation','lastResolutionFleetId'])
-        : occupationDefendedPlanetChange(uniId,planetId,fleetId,before,after,old);
+    function occupationEconomicGarrison(base,inbox) {
+      return base.get('hephaestusForge',0)+inbox.get('hephaestusForge',0)>0
+        || base.get('prometheusOracle',0)+inbox.get('prometheusOracle',0)>0;
     }
-    function occupationDefendedPlanetChange(uniId,planetId,fleetId,before,after,old) {
-      let ref=occupationProofPath(uniId,fleetId);
-      let d=getAfter(ref).data;
-      return !exists(ref) && d.fleetId==fleetId && d.epoch==fleetId && d.targetKey==planetId
-        && d.cause in ['orbital-single','trap-only'] && d.cause==occupationDefendedShape(before,old)
-        && occupationAttackerTechBound(old)
-        && after.diff(before).affectedKeys().hasOnly(['occupation','lastResolutionFleetId','inbox','debris']);
+    function occupationBattleInboxLosses(p,u,v,fleetId) {
+      let uf=u.get('fleet',{});
+      let vf=v.get('fleet',{});
+      let ud=u.get('defenses',{});
+      let vd=v.get('defenses',{});
+      let e=v.get('serviceEvents',{}).get('occ_'+fleetId,null);
+      let economic=e!=null && e.get('chronologyOnly',false)==false;
+      let base=p.get('fleet',{});
+      return v.diff(u).affectedKeys().hasOnly(['fleet','defenses','hangarLosses','serviceEvents'])
+        && occupationShipsLossOnly(base,uf,vf,economic ? e.fleet : null,
+          economic && p.get('services',null)!=null && p.get('shipyardQueue',[]).size()>0)
+        && occupationDefensesLossOnly(p.get('defenses',{}),ud,vd,economic ? e.defenses : null,
+          economic && p.get('services',null)!=null && p.get('defenseQueue',[]).size()>0);
+    }
+    function occupationBattleRecords(p,q,fleetId) {
+      let u=p.get('inbox',{});
+      let v=q.get('inbox',{});
+      let uf=u.get('fleet',{});
+      let vf=v.get('fleet',{});
+      let loss=uf.get('mothership',0)-vf.get('mothership',0);
+      return u==v || (occupationBattleHangarDeltas(u,v,fleetId,loss)
+        && occupationBattleServiceDeltas(u.get('serviceEvents',{}),v.get('serviceEvents',{}),fleetId,loss,
+          (uf!=vf || u.get('defenses',{})!=v.get('defenses',{})) && occupationEconomicGarrison(p.get('fleet',{}),uf)));
+    }
+    function occupationBattlePlanetEffects(p,q,fleetId,old,next) {
+      let u=p.get('inbox',{});
+      let v=q.get('inbox',{});
+      return q.diff(p).affectedKeys().hasOnly(['occupation','lastResolutionFleetId','inbox','debris'])
+        && q.lastResolutionFleetId==fleetId
+        && occupationBattleInboxLosses(p,u,v,fleetId)
+        && occupationBattleDebris(p,q,old,next);
+    }
+    function occupationBattleRested(uniId,old,before) {
+      let ref=occupationSlotPath(uniId,old.targetKey);
+      let at=old.occupationActivationAt.toMillis();
+      return !exists(ref) ? before.get('occupation',null)==null :
+        (at-get(ref).data.get('closedAt',get(ref).data.endAt)>=86400000
+          && (before.get('occupation',null)==null || matchesExpiredOccupation(before,get(ref).data)));
+    }
+    function occupationBattleReturnShape(old,next) {
+      return next.status=='returning' && next.phase=='IN RITORNO' && next.resolved==false
+        && next.occupationBattleResult in ['defender_win','draw']
+        && (next.occupationBattleResult!='defender_win' || next.ships.size()==0)
+        && next.arrivalTime is int && next.arrivalTime>=old.arrivalTime && next.returnTime==next.arrivalTime
+        && !next.keys().hasAny(['occupationTermsV2'])
+        && next.diff(old).affectedKeys().hasOnly(['status','phase','resolved','arrivalTime','returnTime',
+          'fleet','ships','cargo','carrierHangars','schemaVersion','crepuscoloDamaged','occupationBattleResult'])
+        && (next.ships.size()>0 ? next.cargo==old.cargo : next.cargo=={'metal':0,'crystal':0,'deuterium':0});
+    }
+    function validOccupationBattleReturn(uniId,fleetId,old,next) {
+      let ref=originPath(uniId,old.targetKey);
+      let before=get(ref).data;
+      let after=getAfter(ref).data;
+      return occupationGateEnabled(uniId) && occupationBattleMission(old) && occupationBattleStamp(old)
+        && occupationBattleTarget(before,old) && occupationBattleRested(uniId,old,before)
+        && before.get('occupation',null)==after.get('occupation',null)
+        && after.lastResolutionFleetId==fleetId && before.get('lastResolutionFleetId',null)!=fleetId
+        && occupationBattleReturnShape(old,next) && occupationBattleSurvivors(old,next)
+        && occupationBattleRecords(before,after,fleetId);
+    }
+    function validOccupationBattleReturnPlanet(uniId,planetId,before,after) {
+      let fleetId=after.lastResolutionFleetId;
+      let ref=flightPath(uniId,fleetId);
+      let old=get(ref).data;
+      let next=getAfter(ref).data;
+      return old.targetKey==planetId && old.status=='outbound' && occupationBattleActor(old)
+        && before.get('occupation',null)==after.get('occupation',null)
+        && next.status=='returning' && next.get('occupationBattleResult',null) in ['defender_win','draw']
+        && occupationBattlePlanetEffects(before,after,fleetId,old,next);
     }
 
     function validOccupationActivationAttempt(uniId,old,next) {
       let before=get(originPath(uniId,old.targetKey)).data;
       let prior=old.get('occupationActivationAt',null);
       return next.diff(old).affectedKeys().hasOnly(['occupationActivationAt','occupationActivationUid'])
-        && old.get('occupationRulesVersion',0)==2 && old.mission=='occupy'
-        && old.status=='outbound' && old.resolved==false
-        && old.arrivalTime is int && old.arrivalTime>0 && old.arrivalTime<=request.time.toMillis()
-        && old.targetKey!=old.originKey && !old.keys().hasAny(['targetGalatticaId','originGalatticaKey','occupationTermsV2'])
+        && occupationBattleMission(old)
         && next.occupationActivationAt==request.time && next.occupationActivationUid==request.auth.uid
         && (prior==null || (prior is timestamp && request.time.toMillis()-prior.toMillis()>20000))
-        && occupationGateEnabled(uniId) && before.id==old.occupationTargetId
-        && before.get('ownerUid',null)==old.get('defenderUid',null)
-        && before.get('ownerUid',null)!=old.attackerUid
-        && (before.get('ownerUid',null)==null ? before.get('isNpc',false)==true : before.get('isNpc',false)==false)
-        && (before.get('embargo',null)==null || before.embargo.get('attackerUid',null)==old.attackerUid)
-        && (occupationEmptyGarrison(before) || (occupationAttackerTechBound(old) && occupationDefendedShape(before,old)!=''));
+        && occupationGateEnabled(uniId) && occupationBattleTarget(before,old);
     }
     function occupationActivationAttemptMatches(old,t) {
-      let at=old.get('occupationActivationAt',null);
-      let stampOwner=old.get('occupationActivationUid',null);
-      return at is timestamp && stampOwner is string && stampOwner in [old.attackerUid,old.get('defenderUid',null)]
-        && t.startedAt==at.toMillis() && t.startedAt>=old.arrivalTime
-        && t.startedAt<=request.time.toMillis() && request.time.toMillis()-t.startedAt<=20000;
+      return occupationBattleStamp(old) && t.startedAt==old.occupationActivationAt.toMillis();
     }
     function occupationActivationFleetShape(old,next,fleetId) {
       let t=next.occupationTermsV2;
-      let v=next.ships;
-      let dh=old.get('carrierHangars',[]);
+      // Lo stamp è scrivibile esclusivamente per una missione valida e già arrivata.
+      // L'identità, il tipo e le coordinate non possono cambiare dopo la partenza.
       return old.get('occupationRulesVersion',0)==2 && old.mission=='occupy'
         && old.status=='outbound' && old.resolved==false
-        && old.arrivalTime is int && old.arrivalTime>0 && old.arrivalTime<=request.time.toMillis()
-        && old.returnTime is int && old.returnTime>old.arrivalTime && old.targetKey!=old.originKey
-        && !old.keys().hasAny(['targetGalatticaId','originGalatticaKey','occupationTermsV2'])
         && next.status=='occupy' && next.phase=='IN OCCUPAZIONE' && next.resolved==false
-        && next.diff(old).affectedKeys().hasOnly(['status','phase','fleet','carrierHangars','siegeDeuterium',
-          'siegeStartedAt','lastSiegeTickAt','schemaVersion','occupationTermsV2'])
-        && v==old.ships && v.size()>0 && next.fleet==v
-        && next.carrierHangars==dh && dh.size()==v.get('mothership',0)
+        && next.occupationBattleResult=='attacker_win'
+        && next.diff(old).affectedKeys().hasOnly(['status','phase','fleet','ships','carrierHangars','siegeDeuterium',
+          'siegeStartedAt','lastSiegeTickAt','schemaVersion','occupationTermsV2','occupationBattleResult','crepuscoloDamaged'])
+        && next.ships.size()>0 && occupationBattleSurvivors(old,next)
         && t.keys().hasOnly(['version','epoch','targetId','startedAt','endAt','reserveD','hourlyBurn','capacity'])
         && t.version==1 && t.epoch==fleetId && t.targetId==old.occupationTargetId
         && occupationActivationAttemptMatches(old,t) && next.siegeStartedAt==t.startedAt && next.lastSiegeTickAt==t.startedAt
@@ -935,34 +1002,24 @@ service cloud.firestore {
         && next.siegeDeuterium==0 && occupationActivationClock(t);
     }
     function validOccupationActivationFleet(uniId,fleetId,old,next) {
-      let ref=originPath(uniId,old.targetKey);
-      let before=get(ref).data;
-      let after=getAfter(ref).data;
+      let path=originPath(uniId,old.targetKey);
+      let target=getAfter(path).data;
       let slot=getAfter(occupationSlotPath(uniId,old.targetKey)).data;
-      let t=next.occupationTermsV2;
       return occupationGateEnabled(uniId) && occupationActivationFleetShape(old,next,fleetId)
-        && before.id==t.targetId
-        && (before.get('occupation',null)==null || registeredOccupation(before))
-        && before.get('ownerUid',null)==old.get('defenderUid',null)
-        && before.get('ownerUid',null)!=old.attackerUid
-        && (before.get('ownerUid',null)==null ? before.get('isNpc',false)==true : before.get('isNpc',false)==false)
-        && (before.get('embargo',null)==null || before.embargo.get('attackerUid',null)==old.attackerUid)
-        && occupationActivationMarker(after.occupation,t,old,next,fleetId)
-        && occupationActivationSlot(slot,t,old,fleetId);
+        && target.occupation.fleetId==fleetId && target.lastResolutionFleetId==fleetId
+        && slot.fleetId==fleetId && occupationBattleRecords(get(path).data,target,fleetId);
     }
     function validOccupationActivationPlanet(uniId,planetId,before,after) {
       let mark=after.occupation;
       let ref=flightPath(uniId,mark.fleetId);
       let old=get(ref).data;
       let next=getAfter(ref).data;
-      return (before.get('occupation',null)==null || (registeredOccupation(before)
-          && before.occupation.fleetId!=mark.fleetId)) && registeredOccupation(after)
-        && occupationPilotPlanetChange(uniId,planetId,mark.fleetId,before,after,old)
-        && after.lastResolutionFleetId==mark.fleetId && old.targetKey==planetId
-        && old.status=='outbound' && next.status=='occupy' && next.occupationTermsV2.targetId==before.id
-        && request.auth.uid in [old.attackerUid,old.get('defenderUid',null)]
-        && occupationActivationMarker(mark,next.occupationTermsV2,old,next,mark.fleetId)
-        && next.occupationTermsV2.hourlyBurn==occupationHourlyFuel(next.ships);
+      // Il passaggio outbound->occupy obbliga la convalida reciproca:
+      // flotta (esito, orologio), pianeta (identità, perdite), slot (marker, stiva).
+      return old.targetKey==planetId && old.status=='outbound' && next.status=='occupy'
+        && occupationBattleTarget(before,old)
+        && (before.get('occupation',null)==null || registeredOccupation(before))
+        && occupationBattlePlanetEffects(before,after,mark.fleetId,old,next);
     }
     function validOccupationActivationSlot(uniId,planetId,slot) {
       let ref=flightPath(uniId,slot.fleetId);
@@ -970,10 +1027,10 @@ service cloud.firestore {
       let next=getAfter(ref).data;
       let planet=getAfter(originPath(uniId,planetId)).data;
       return old.targetKey==planetId && old.status=='outbound' && next.status=='occupy'
-        && request.auth.uid in [old.attackerUid,old.get('defenderUid',null)]
-        && planet.get('occupation',{}).get('fleetId',null)==slot.fleetId
+        && occupationActivationMarker(planet.occupation,next.occupationTermsV2,old,next,slot.fleetId)
         && occupationActivationSlot(slot,next.occupationTermsV2,old,slot.fleetId)
-        && validSpecialShipQuantities(next.ships) && next.occupationTermsV2.capacity==occupationSurvivorCapacity(next.ships);
+        && next.occupationTermsV2.hourlyBurn==occupationHourlyFuel(next.ships)
+        && next.occupationTermsV2.capacity==occupationSurvivorCapacity(next.ships);
     }
 
     function occupationPreviousFleetPreserved(uniId,planetId,slot,planet) {
@@ -1477,9 +1534,9 @@ service cloud.firestore {
         allow update, delete: if false;
       }
 
+      // I21 historical pilot certificates remain inaccessible and immutable.
       match /occupationCombatProofs/{fleetId} {
-        allow create: if signedIn() && validOccupationCombatProof(uniId,fleetId,request.resource.data);
-        allow read, update, delete: if false;
+        allow read, write: if false;
       }
       match /occupationForfeitures/{fleetId} {
         allow get: if signedIn();
@@ -1535,6 +1592,10 @@ service cloud.firestore {
         );
         allow update: if signedIn() && registeredOccupation(request.resource.data)
           && validOccupationActivationPlanet(uniId,planetId,resource.data,request.resource.data);
+        allow update: if signedIn()
+          && request.resource.data.diff(resource.data).affectedKeys().hasAny(['lastResolutionFleetId'])
+          && request.resource.data.lastResolutionFleetId is string
+          && validOccupationBattleReturnPlanet(uniId,planetId,resource.data,request.resource.data);
         allow update: if signedIn() && registeredOccupation(resource.data)
           && !registeredOccupation(request.resource.data) && bookedTerminalPlanet(uniId,planetId,resource.data,request.resource.data);
         allow update: if signedIn()
@@ -1632,13 +1693,23 @@ service cloud.firestore {
         allow update: if signedIn() && fleetParty()
           && request.resource.data.diff(resource.data).affectedKeys().hasAny(['occupationActivationAt','occupationActivationUid'])
           && validOccupationActivationAttempt(uniId,resource.data,request.resource.data);
+        allow update: if signedIn() && fleetParty() && ('occupationBattleResult' in request.resource.data)
+          && !('occupationBattleResult' in resource.data)
+          && request.resource.data.status=='returning'
+          && validOccupationBattleReturn(uniId,fleetId,resource.data,request.resource.data);
         allow update: if signedIn() && fleetParty() && ('occupationTermsV2' in request.resource.data)
           && !('occupationTermsV2' in resource.data)
           && validOccupationActivationFleet(uniId,fleetId,resource.data,request.resource.data);
         allow update: if signedIn() && fleetParty() && ('occupationTermsV2' in resource.data)
           && validRegisteredOccupationFleetChange(uniId,fleetId,resource.data,request.resource.data);
+        allow update: if signedIn() && resource.data.attackerUid==request.auth.uid
+          && resource.data.get('occupationRulesVersion',0)==2 && resource.data.status=='returning'
+          && resource.data.get('occupationBattleResult',null) in ['defender_win','draw']
+          && request.resource.data.status=='completed'
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status','phase','resolved','completedAt','schemaVersion'])
+          && validFleetStructuralUpdate(resource.data,request.resource.data,fleetTimestampClock(request.time));
         allow update: if signedIn() && fleetParty() ? (
-          !('occupationTermsV2' in resource.data)
+          !resource.data.keys().hasAny(['occupationTermsV2','occupationBattleResult'])
           && (resource.data.get('occupationRulesVersion',0)!=2 || (
             request.resource.data.status!='occupy'
             && (resource.data.status!='outbound' ||

@@ -258,7 +258,7 @@
   }
   const checkpoints = new WeakMap();
   const lunarActions = new WeakSet();
-  function recordServiceEvent(upd, before, fleet, resources = {}, defenses = {}, previous = {}, hangarOp = null) {
+  function recordServiceEvent(upd, before, fleet, resources = {}, defenses = {}, previous = {}, hangarOp = null, battleId = null) {
     const services = window.UniversumServices;
     const economic = services?.ids.some(id=>before?.[id] || fleet[id]);
     if (!economic && !fleet.mothership) return;
@@ -269,7 +269,7 @@
       order = Math.max(order,event.order || 0);
     }
     const ordinal = order+1;
-    const key = hangarOp ? 'hs_' + hangarOp.kind + '_' + hangarOp.id : services.uid();
+    const key = battleId ? 'occ_' + battleId : hangarOp ? 'hs_' + hangarOp.kind + '_' + hangarOp.id : services.uid();
     if (previous?.[key]) throw conflict();
     const event = economic ? {at,order:ordinal,fleet,resources,defenses}
       : {at,order:ordinal,fleet:{mothership:fleet.mothership},chronologyOnly:true};
@@ -503,7 +503,7 @@
   }
 
 
-  function _writePlanetResult(tx, ref, before, after, resolutionFleetId = null, returningHangars = false, spyInterception = false) {
+  function _writePlanetResult(tx, ref, before, after, resolutionFleetId = null, returningHangars = false, spyInterception = false, occupationBattle = false) {
     if (!before || !after) return;
     const FV = firebase.firestore.FieldValue;
     const upd = {};
@@ -538,7 +538,7 @@
     } else if (after.isNpc && spyInterception) {
       if (!same(before.fleet,after.fleet)) upd.fleet=floorMap(after.fleet);
       if (!same(before.defenses,after.defenses)) upd.defenses=floorMap(after.defenses);
-    } else if (after.isNpc) {
+    } else if (after.isNpc && !occupationBattle) {
       upd.resources = floorMap(after.resources);
       upd.fleet = floorMap(after.fleet);
       upd.mothershipHangars=after.mothershipHangars || [];
@@ -568,8 +568,9 @@
           hangarOp = {kind:'loss',id:resolutionFleetId};
         }
       }
-      recordServiceEvent(upd,before.fleet,delta.fleet,delta.resources,delta.defenses,before.serviceEvents,hangarOp);
+      recordServiceEvent(upd,before.fleet,delta.fleet,delta.resources,delta.defenses,before.serviceEvents,hangarOp,occupationBattle ? resolutionFleetId : null);
     }
+    if (occupationBattle) upd.lastResolutionFleetId=resolutionFleetId;
     if (Object.keys(upd).length > 0) {
       if (spyInterception) upd.lastSpyInterceptionId=resolutionFleetId;
       tx.update(ref, upd);

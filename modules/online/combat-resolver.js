@@ -42,65 +42,12 @@
     return ref;
   }
 
-  // The disabled-by-default pilot only admits a victory that Rules can
-  // independently prove from the persisted absence of a garrison. The general
-  // browser combat resolver is not an authoritative proof for defended worlds.
-  function occupationGarrisonKnownEmpty(p) {
-    const zero = m=>m == null || Object.values(m).every(n=>n===0);
-    const inbox=p.inbox || {};
-    return zero(p.fleet) && zero(p.defenses) && zero(inbox.fleet) && zero(inbox.defenses)
-      && !p.services && ['shipyardQueue','defenseQueue','mothershipHangars'].every(k=>!p[k]?.length)
-      && ['serviceEvents','hangarReturns','hangarLosses','dockReturns'].every(k=>!Object.keys(inbox[k] || {}).length);
-  }
-
-  const proofAttackerIds=['battleship','bomber','battlecruiser','mothership','invictus'];
-  const proofDefenderIds=['smallCargo','largeCargo','lightFighter','heavyFighter','espionageProbe'];
-  const proofTechKeys=['weaponsTech','shieldingTech','armourTech'];
-  const positiveUnits=units=>Object.entries(units || {}).filter(([,n])=>n!==0);
-  const proofTechValid=tech=>tech && proofTechKeys.every(k=>{
-    const v=Object.hasOwn(tech,k) ? tech[k] : 0;
-    return Number.isSafeInteger(v) && v>=0 && v<=100;
-  });
-
-  // Presence is not authority: the arrival transaction additionally checks
-  // fresh profile bounds, the actual combat result, and the Rules receipt.
-  function occupationDefenseShape(p,ships) {
-    if (occupationGarrisonKnownEmpty(p)) return {kind:'empty'};
-    const attacker=Object.entries(ships || {});
-    if (p.isNpc || !p.ownerUid || attacker.length!==1 || attacker[0][1]!==1 ||
-        !proofAttackerIds.includes(attacker[0][0]) ||
-        !occupationGarrisonKnownEmpty({...p,fleet:{},defenses:{}}) ||
-        p.bacinoSpaziale || Object.hasOwn(p.inbox || {},'occupationEvents')) return null;
-    const orbit=positiveUnits(p.fleet), defense=positiveUnits(p.defenses);
-    if (!defense.length && Object.keys(p.fleet || {}).length===1 && orbit.length===1 && orbit[0][1]===1 && proofDefenderIds.includes(orbit[0][0]))
-      return {kind:'orbital-single',id:orbit[0][0],count:1};
-    const traps=defense[0]?.[1];
-    if (!orbit.length && Object.keys(p.defenses || {}).length===1 && defense.length===1 && defense[0][0]==='spaceTrap' &&
-        Number.isSafeInteger(traps) && traps>=1 && traps<=16)
-      return {kind:'trap-only',id:'spaceTrap',count:traps};
-    return null;
-  }
-
-  function occupationDefenseProof(shape,ships,attackerTech,defenderTech) {
-    if (shape.kind==='empty') return {metal:0,crystal:0};
-    if (!proofTechValid(attackerTech) || !proofTechValid(defenderTech)) return null;
-    const data=window.UniversumData, a=data?.SHIPS?.[Object.keys(ships)[0]];
-    const upper=(base,k)=>Math.ceil(base*(10+(defenderTech[k] ?? 0))/10);
-    if (!a) return null;
-    if (shape.kind==='trap-only')
-      return upper(2500*shape.count,'weaponsTech')<a.hull ? {metal:0,crystal:0} : null;
-    const d=data.SHIPS[shape.id];
-    if (!d || a.attack<upper(d.hull,'armourTech')+upper(d.shield,'shieldingTech') ||
-        40*upper(d.attack,'weaponsTech')>Math.floor(a.hull*3/10)-1) return null;
-    return {metal:Math.floor(d.cost.metal*0.3),crystal:Math.floor(d.cost.crystal*0.3)};
-  }
-
   function occupationAttemptTargetMatches(raw,target) {
     const owner=target?.ownerUid ?? null;
     return typeof target?.id==='string' && target.id && target.id===raw.occupationTargetId &&
       owner===(raw.defenderUid ?? null) && owner!==raw.attackerUid &&
       (owner===null ? target.isNpc===true : target.isNpc!==true) &&
-      (!target.embargo || target.embargo.attackerUid===raw.attackerUid) && Boolean(occupationDefenseShape(target,raw.ships));
+      (!target.embargo || target.embargo.attackerUid===raw.attackerUid);
   }
 
   async function stageOccupationActivationAttempt(uniRef,fleetRef,raw,preSnap,uid) {
@@ -127,11 +74,10 @@
         fleet.originKey===fleet.targetKey || !Number.isSafeInteger(raw.arrivalTime) ||
         raw.arrivalTime<=0 || !Number.isSafeInteger(raw.returnTime) || raw.returnTime<=raw.arrivalTime) return null;
     const target=targetSnap.data(), owner=target.ownerUid ?? null;
-    const shape=occupationDefenseShape(target,raw.ships);
     if (typeof target.id!=='string' || !target.id || target.id!==raw.occupationTargetId ||
         owner!==(fleet.defenderUid ?? null) || owner===fleet.attackerUid ||
         (owner===null ? target.isNpc!==true : target.isNpc===true) ||
-        (target.embargo && target.embargo.attackerUid!==fleet.attackerUid) || !shape) return null;
+        (target.embargo && target.embargo.attackerUid!==fleet.attackerUid)) return null;
     const gate=await tx.get(uniRef.collection('occupationConfig').doc('v2'));
     if (!gate.exists || gate.data().enabled!==true) return null;
     const slotRef=uniRef.collection('occupationSlots').doc(fleet.targetKey);
@@ -152,16 +98,8 @@
         typeof former.fleetId!=='string' || former.fleetId===fleet.id ||
         typeof former.epoch!=='string' || former.epoch!==slot.epoch || former.fleetId!==slot.fleetId ||
         former.endAt!==slot.endAt || slot.targetId!==target.id || slot.ownerUid!==owner)) return null;
-    try {
-      const {capacity}=O.fleetStats(fleet.ships);
-      const clock=O.start(fleet.ships,fleet.cargo,startedAt);
-      // The isolated Rules arithmetic uses exact signed 64-bit products.
-      if (clock.hourlyBurn>10000000000 || clock.reserveD>2500000000000) return null;
-      const terms={...clock,capacity,targetId:target.id,epoch:fleet.id};
-      const nextSlot={fleetId:fleet.id,epoch:fleet.id,targetId:target.id,ownerUid:owner,endAt:terms.endAt,forfeitedAt:null};
-      const oldProof=former ? G.occupationForfeitureRecord(fleet.targetKey,target,former) : null;
-      return {terms,slotRef,nextSlot,oldProof,shape};
-    } catch (_) { return null; }
+    const oldProof=former ? G.occupationForfeitureRecord(fleet.targetKey,target,former) : null;
+    return {startedAt,slotRef,oldProof,targetId:target.id,owner};
   }
 
   // Un tentativo per epoca alla sessione: nessuna query ai registri ad ogni
@@ -377,7 +315,7 @@
       .map((d) => ({ doc: d, fleet: normalizeOnlineFleet(d.data(), d.id) }))
       .filter(({ fleet }) => !fleet.resolved && (fleet.status === 'outbound' || fleet.status === 'returning') && _fleetDueTime(fleet) <= now
         && !(fleet.mission==='expedition' && fleet.attackerUid!==resolverUid)
-        && !(fleet.status==='returning' && (fleet.originGalatticaKey || fleet.originPlanetId || fleet.occupationTermsV2) && fleet.attackerUid!==resolverUid))
+        && !(fleet.status==='returning' && (fleet.originGalatticaKey || fleet.originPlanetId || fleet.occupationRulesVersion===2) && fleet.attackerUid!==resolverUid))
       .sort((a, b) => _fleetDueTime(a.fleet) - _fleetDueTime(b.fleet))
       .slice(0, 10);
     if (arrivedDocs.length === 0) return;
@@ -480,7 +418,7 @@
           let completeNow = fleet.status === 'returning';
           let persistentStatus = null;
           let siegeShips = null;
-          let occupationTermsV2=null;
+          let occupationTermsV2=null, occupationBattleResult=null;
           let defenderBody;
           let defenderTitle;
 
@@ -731,12 +669,11 @@
           ) {
             const defenderUidForTech = fleet.defenderUid || targetPlanet.ownerUid || null;
             let defenderTech = { weaponsTech: 0, shieldingTech: 0, armourTech: 0 };
-            let defenderPlanetCount = 0, freshDefenderResearches=null;
+            let defenderPlanetCount = 0;
             if (defenderUidForTech && !targetPlanet.isNpc) {
               const defenderSnap = await tx.get(uniRef.collection('players').doc(defenderUidForTech));
               if (defenderSnap.exists) {
                 const defResearches = defenderSnap.data().researches || {};
-                freshDefenderResearches=defResearches;
                 defenderPlanetCount = Number(defenderSnap.data().planetCount || 0);
                 defenderTech = {
                   weaponsTech: Number(defResearches.weaponsTech || 0),
@@ -748,13 +685,6 @@
 
             if (targetPlanet.fleet?.mothership) window.UniversumHangars?.normalizePlanet(targetPlanet);
             const defendingHangars = targetPlanet.mothershipHangars || [];
-            const certifiedDebris=v2Requested ? occupationDefenseProof(activation.shape,fleet.ships,
-              freshFleetSnap.data().attackerTech,freshDefenderResearches) : null;
-            if (v2Requested && !certifiedDebris) {
-              // No authoritative victory: don't apply a speculative combat loss.
-              reportTitle=`Occupazione V2 non avviata [${fleet.targetKey}]`;
-              reportBody='Guarnigione o tecnologie fuori dal perimetro verificabile. La flotta rientra integra.';
-            } else {
             const combat = window.UniversumGalaxy.resolveCombat(
               fleet.ships,
               fleet.attackerTech,
@@ -783,7 +713,7 @@
 
             targetPlanet.fleet = combat.defenderFleetSurvivors || combat.defenderSurvivors || {};
             targetPlanet.defenses = combat.repairedDefenses || combat.defenderDefenseSurvivors || {};
-            targetPlanet.debris = {
+            if (!v2Requested || combat.debris.metal || combat.debris.crystal) targetPlanet.debris = {
               metal: (targetPlanet.debris?.metal || 0) + combat.debris.metal,
               crystal: (targetPlanet.debris?.crystal || 0) + combat.debris.crystal
             };
@@ -907,53 +837,34 @@
               }
             } else if (fleet.mission === 'occupy') {
               if (v2Requested) {
+                const O=window.UniversumOccupation;
                 const survivors=combat.attackerSurvivors || {};
-                const shape=activation.shape;
-                const casualties=Object.entries(combat.defenderLosses || {});
-                const certifiedResult=shape.kind==='empty' ||
-                  (casualties.length===1 && casualties[0][0]===shape.id && casualties[0][1]===shape.count &&
-                    combat.debris.metal===certifiedDebris.metal && combat.debris.crystal===certifiedDebris.crystal &&
-                    !combat.moonDestroyed && !combat.bacinoDestroyed && !combat.planetDestroyed);
-                if (certifiedResult && combat.result==='attacker_win' &&
-                    Object.keys(survivors).length===Object.keys(fleet.ships).length &&
-                    Object.entries(fleet.ships).every(([id,n])=>survivors[id]===n) &&
-                    Object.values(targetPlanet.fleet).every(n=>n===0) &&
-                    Object.values(targetPlanet.defenses).every(n=>n===0) &&
-                    returnHangars.length===(fleet.carrierHangars || []).length) {
-                  occupationTermsV2=activation.terms;
-                  const {epoch,startedAt,endAt}=occupationTermsV2;
-                  tx.set(activation.slotRef,activation.nextSlot);
+                if (!['attacker_win','defender_win','draw'].includes(combat.result))
+                  throw Error('Occupazione: risultato del combattimento non valido.');
+                occupationBattleResult=combat.result;
+                if (combat.result==='attacker_win' && Object.values(survivors).some(n=>n>0)) {
+                  const {capacity}=O.fleetStats(survivors);
+                  const clock=O.start(survivors,fleet.cargo,activation.startedAt);
+                  const epoch=fleet.id, targetId=activation.targetId;
+                  occupationTermsV2={...clock,capacity,targetId,epoch};
+                  const {startedAt,endAt}=clock;
+                  tx.set(activation.slotRef,{fleetId:fleet.id,epoch,targetId,ownerUid:activation.owner,endAt,forfeitedAt:null});
                   if (activation.oldProof) tx.set(
                     uniRef.collection('occupationForfeitures').doc(activation.oldProof.fleetId),activation.oldProof);
-                  const losses={};
-                  if (shape.kind!=='empty') {
-                    tx.set(uniRef.collection('occupationCombatProofs').doc(fleet.id),{
-                      fleetId:fleet.id,targetKey:fleet.targetKey,epoch,cause:shape.kind
-                    });
-                    losses[shape.kind==='orbital-single' ? `inbox.fleet.${shape.id}` : 'inbox.defenses.spaceTrap']=-shape.count;
-                    if (shape.kind==='orbital-single') {
-                      const original=targetSnap.data().debris || {};
-                      losses.debris={metal:(original.metal || 0)+combat.debris.metal,
-                        crystal:(original.crystal || 0)+combat.debris.crystal};
-                    }
-                  }
-                  tx.update(targetPlanetRef,{
-                    ...losses,
-                    occupation:{version:2,fleetId:fleet.id,epoch,startedAt,endAt,occupierUid:fleet.attackerUid,
-                      originCoords:fleet.originCoords,garrisonShips:survivors,ransom:fleet.ransom},
-                    lastResolutionFleetId:fleet.id
-                  });
+                  targetPlanet.occupation={version:2,fleetId:fleet.id,epoch,startedAt,endAt,occupierUid:fleet.attackerUid,
+                    originCoords:fleet.originCoords,garrisonShips:survivors,ransom:fleet.ransom};
                   persistentStatus='occupy';
                   siegeShips=survivors;
                   returnShips={};
                   reportTitle=`Occupazione V2 avviata [${fleet.targetKey}]`;
-                  reportBody='Guarnigione schierata con riserva separata. Il bottino si liquida una sola volta sul saldo contabilizzato.';
+                  reportBody='Battaglia vinta. Guarnigione schierata con riserva separata.';
                 } else {
-                  // No unverified mutation of the target or of an intact fleet.
-                  reportTitle=`Occupazione V2 non avviata [${fleet.targetKey}]`;
-                  reportBody='Esito non verificabile in modo indipendente. La flotta rientra.';
-                  returnHangars=fleet.carrierHangars || [];
-                  crepuscoloDamaged=Boolean(fleet.crepuscoloDamaged);
+                  // L'esito del motore resta valido anche quando l'Occupazione non si avvia.
+                  // Una flotta distrutta non riporta navi, hangar o carico.
+                  returnShips=survivors;
+                  if (!Object.values(returnShips).some(n=>n>0)) returnCargo={metal:0,crystal:0,deuterium:0};
+                  reportTitle=`Occupazione V2 respinta [${fleet.targetKey}]`;
+                  reportBody=`Esito: ${combat.result}. Nessuna guarnigione schierata.`;
                 }
               } else if (targetPlanet.occupation?.version === 2) {
                 returnShips = combat.attackerSurvivors;
@@ -991,8 +902,7 @@
             };
             reportBody += ` Dettagli battaglia — Round: ${combat.roundsPlayed}. Perdite attaccante: ${fmtUnits(combat.attackerLosses)}. Perdite difensore: ${fmtUnits(combat.defenderLosses)}. Superstiti attaccante: ${fmtUnits(combat.attackerSurvivors)}. Superstiti difensore: ${fmtUnits(combat.defenderFleetSurvivors)} (flotta), ${fmtUnits(combat.repairedDefenses)} (difese). Detriti: ${combat.debris.metal.toLocaleString('it-IT')} M, ${combat.debris.crystal.toLocaleString('it-IT')} C.`;
 
-            if (!v2Requested) _writePlanetResult(tx, targetPlanetRef, targetBefore, targetPlanet, fDoc.id);
-            }
+            _writePlanetResult(tx, targetPlanetRef, targetBefore, targetPlanet, fDoc.id, false, false, v2Requested);
           }
 
           // Riduzione di Nave Madre per eventi non bellici: nessun hangar
@@ -1035,7 +945,7 @@
               siegeDeuterium: persistentStatus === 'embargo' ? Number(fleet.cargo?.deuterium || 0) : 0,
               siegeStartedAt: occupationTermsV2?.startedAt ?? now,
               lastSiegeTickAt: occupationTermsV2?.startedAt ?? now,
-              ...(occupationTermsV2 ? {occupationTermsV2} : {}),
+              ...(occupationTermsV2 ? {occupationTermsV2,occupationBattleResult} : {}),
               schemaVersion: FLEET_SCHEMA_VERSION
             });
           } else if (completeNow) {
@@ -1061,6 +971,7 @@
               fleet: returnShips,
               cargo: returnCargo,
               carrierHangars:returnHangars,
+              ...(occupationBattleResult ? {occupationBattleResult} : {}),
               ...(crepuscoloDamaged ? {crepuscoloDamaged:true} : {}),
               arrivalTime: dueReturnAt,
               returnTime: dueReturnAt,
@@ -1154,6 +1065,6 @@
     }
   }
 
-  Object.assign(G, { resolveArrivedOnlineFleets, clearOccupationReturnChecks, occupationGarrisonKnownEmpty, occupationDefenseShape });
+  Object.assign(G, { resolveArrivedOnlineFleets, clearOccupationReturnChecks });
 
 })();

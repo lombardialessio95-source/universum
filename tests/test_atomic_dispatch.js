@@ -91,7 +91,7 @@ async function runTests(fleetSource,syncSource,universesSource,galatticheSource)
   function occupationPilot({enabled=true}={}) {
     const f=fixture();
     const shared=require('./helpers/game').win;
-    f.G.occupationGarrisonKnownEmpty=shared.__UniversumMPModules.occupationGarrisonKnownEmpty;
+
     f.W.UniversumOccupation=shared.UniversumOccupation;
     const target=f.planets+enemy, gate=f.root+'/occupationConfig/v2';
     f.store.set(target,{id:'world-3',ownerUid:'enemy',fleet:{},defenses:{}});
@@ -125,7 +125,7 @@ async function runTests(fleetSource,syncSource,universesSource,galatticheSource)
       eq(f.store.get(f.target).occupation,planet.occupation,'departure never moves the marker');
     } else {
       const e=await rejected(()=>f.launch(enemy,'occupy'),'unsafe rollover');
-      ok(/Bersaglio non idoneo/.test(e.message),'useful message');
+      ok(/Bersaglio non disponibile/.test(e.message),'useful message');
       eq(f.state(),before,'no mutations');
       eq(f.mode.commits,0,'no writes');
       eq(f.storageMap.size,0,'no local receipt');
@@ -139,13 +139,12 @@ async function runTests(fleetSource,syncSource,universesSource,galatticheSource)
     eq(flight.occupationRulesVersion,undefined,'no opt-in');
     eq(f.mode.commits,1,'unchanged dispatch');
   });
-  for (const unsafe of ['cached-gate','offline-gate','cached-target','defended-target']) {
+  for (const unsafe of ['cached-gate','offline-gate','cached-target']) {
     await test(`I19 ${unsafe}: reject before beginning debit or writing the local receipt`,async()=>{
       const f=occupationPilot(),before=f.state();
       if (unsafe==='cached-gate') f.mode.cache=f.gate;
       if (unsafe==='offline-gate') f.mode.readFail=true;
       if (unsafe==='cached-target') f.mode.cache=f.target;
-      if (unsafe==='defended-target') f.store.get(f.target).fleet={lightFighter:1};
       const e=await rejected(()=>f.launch(enemy,'occupy'),'unsafe admission');
       ok(/Occupazione|server unavailable/.test(e.message),'useful message');
       eq(f.state(),before,'state intact');
@@ -153,6 +152,18 @@ async function runTests(fleetSource,syncSource,universesSource,galatticheSource)
       eq(f.storageMap.size,0,'no receipt');
     });
   }
+  await test('I23 V2: a defended planet launches atomically without changing the target',async()=>{
+    const f=occupationPilot();
+    f.store.get(f.target).fleet={lightFighter:12,mothership:1};
+    f.store.get(f.target).defenses={gaussCannon:3};
+    const initial=cp(f.store.get(f.target));
+    const flight=await f.launch(enemy,'occupy');
+    const remote=f.store.get(f.fleets+flight.id);
+    eq(remote.occupationTargetId,'world-3','stable target identity');
+    eq(remote.occupationRulesVersion,2,'gate respected');
+    eq(f.mode.commits,1,'once through AT05');
+    eq(f.store.get(f.target),initial,'no combat delta at departure');
+  });
   await test('I19 recovery of existing legacy pending occupation does not read pilot gate or debit again',async()=>{
     const f=occupationPilot({enabled:false});
     f.mode.fail='lostAck';

@@ -429,11 +429,10 @@
     const marker=planet.occupation;
     const expiredAtArrival=marker?.version===2 && Number.isSafeInteger(marker.endAt)
       && Number.isSafeInteger(expectedArrival) && expectedArrival-marker.endAt>=window.UniversumOccupation.DAY;
-    if ((marker && !expiredAtArrival) || (planet.embargo && planet.embargo.attackerUid!==uid) ||
-        (G.occupationGarrisonKnownEmpty?.(planet)!==true && !G.occupationDefenseShape?.(planet,ships)))
-      throw Error('Bersaglio non idoneo al collaudo Occupazione V2: orbita o guarnigione non verificabile.');
+    if ((marker && !expiredAtArrival) || (planet.embargo && planet.embargo.attackerUid!==uid))
+      throw Error('Bersaglio non disponibile per l’Occupazione V2: assedio incompatibile o riposo in corso.');
     if (window.UniversumOccupation.fleetStats(ships).hourlyBurn>10000000000 || reserve>2500000000000)
-      throw Error('Composizione o riserva oltre il limite numerico del collaudo Occupazione V2.');
+      throw Error('Composizione o riserva oltre il limite numerico dell’Occupazione V2.');
     return planet.id;
   }
 
