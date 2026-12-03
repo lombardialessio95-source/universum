@@ -84,7 +84,7 @@
       if(!/^[A-Za-z0-9_-]+$/.test(fleetRef.id)) throw Error('Identità del movimento contabile non valida.');
       // Riproduzione al momento del prelievo, non a fine proiezione:
       // dopo questo istante il combustibile trasferito non alimenta la fusione.
-      update['inbox.occupationEvents.'+fleetRef.id]={at:quoteAt,resources:eventResources};
+      update['inbox.occupationEvents.'+fleetRef.id]={at:FV.serverTimestamp(),resources:eventResources};
     }
     tx.update(targetRef,update);
     for(const resource of occupiedKeys) tx.set(uniRef.collection('occupationBookings').doc(fleetRef.id+'~'+resource),

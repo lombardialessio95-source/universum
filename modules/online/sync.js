@@ -13,33 +13,108 @@
 
 
 
+  // The aggregate inbox still carries every debit. A local projection may
+  // consume the timed part earlier, exactly once, at the validated event time.
+  const appliedOccupationEvents = new WeakMap();
+  function occupationEventMillis(at) {
+    // Firestore Timestamp in a live snapshot, or its JSON-cloned form in
+    // the local model. Older test/fixture records used integer epoch ms.
+    if (Number.isSafeInteger(at)) return at;
+    if (typeof at?.toMillis==='function') return Math.floor(at.toMillis());
+    if (Number.isSafeInteger(at?.seconds) && Number.isInteger(at?.nanoseconds) &&
+        at.nanoseconds>=0 && at.nanoseconds<1000000000) {
+      return at.seconds*1000+Math.floor(at.nanoseconds/1000000);
+    }
+    return NaN;
+  }
+  function occupationResourceEvents(planet) {
+    const source=planet.inbox?.occupationEvents;
+    if (source===undefined) return [];
+    if (!source || typeof source!=='object' || Array.isArray(source)) throw conflict();
+    const sums={metal:0,crystal:0,deuterium:0};
+    const entries=Object.entries(source).map(([id,e])=>{
+      const at=occupationEventMillis(e?.at);
+      if (!id || !e || Object.keys(e).length!==2 || !Number.isSafeInteger(at) || at<=0 ||
+          !e.resources || Object.keys(e.resources).length!==_INBOX_RES_KEYS.length) throw conflict();
+      const resources={};
+      for (const k of _INBOX_RES_KEYS) {
+        const d=e.resources[k];
+        if (!Number.isSafeInteger(d) || d>0 || !Number.isSafeInteger(sums[k]-d)) throw conflict();
+        resources[k]=d;
+        sums[k]-=d;
+      }
+      return {id,at,resources};
+    });
+    for (const k of _INBOX_RES_KEYS) {
+      const booked=planet.inbox.occupationDebits?.[k] ?? 0;
+      const net=planet.inbox.resources?.[k] ?? 0;
+      if (!Number.isSafeInteger(booked) || booked<sums[k] || !Number.isSafeInteger(net)) throw conflict();
+    }
+    return entries.sort((a,b)=>a.at-b.at || (a.id<b.id ? -1 : a.id>b.id ? 1 : 0));
+  }
+  function applyOccupationResourceEvent(planet,e) {
+    for (const k of _INBOX_RES_KEYS) {
+      const before=planet.resources[k];
+      const next=before+e.resources[k];
+      if (!Number.isFinite(before) || before<0 || next < -1e-8) throw conflict();
+    }
+    for (const k of _INBOX_RES_KEYS) planet.resources[k]=Math.max(0,planet.resources[k]+e.resources[k]);
+    if (!appliedOccupationEvents.has(planet)) appliedOccupationEvents.set(planet,new Map());
+    appliedOccupationEvents.get(planet).set(e.id,e);
+  }
+  function pendingOccupationInbox(p,data,inbox) {
+    const applied=appliedOccupationEvents.get(p);
+    const persisted=occupationResourceEvents(data);
+    if ((applied?.size ?? 0)!==persisted.length) throw conflict();
+    if (!persisted.length) return inbox;
+    inbox.resources ||= {};
+    for (const e of persisted) {
+      const original=applied.get(e.id);
+      if (original?.at!==e.at || _INBOX_RES_KEYS.some(k=>original.resources[k]!==e.resources[k])) throw conflict();
+      for (const k of _INBOX_RES_KEYS) {
+        const remaining=(inbox.resources[k] ?? 0)-e.resources[k];
+        if (!Number.isSafeInteger(remaining)) throw conflict();
+        inbox.resources[k]=remaining;
+      }
+    }
+    return inbox;
+  }
+
   function calculateLiveResources(planetDoc, speed = 10, recovery = null) {
     if (!planetDoc) return planetDoc;
     const now = recovery?.now ?? Date.now();
     const last = Number(planetDoc.lastUpdated || now);
     const elapsedHours = Math.max(0, (now - last) / 3600000);
-
+    const events=occupationResourceEvents(planetDoc);
+    const fixedNpc=events.length && planetDoc.isNpc===true && planetDoc.growthEnabled===false;
+    if (events.length && (events.at(-1).at>now || (!fixedNpc &&
+        (!Number.isSafeInteger(planetDoc.lastUpdated) || planetDoc.lastUpdated<=0 || events[0].at<last)))) throw conflict();
     const cloned = Object.assign({}, planetDoc, {
       resources: Object.assign({ metal: 0, crystal: 0, deuterium: 0 }, planetDoc.resources || {})
     });
-
-    if (elapsedHours > 0 && window.UniversumEngine?.getPlanetProduction) {
+    if ((elapsedHours > 0 || events.length) && !fixedNpc && window.UniversumEngine?.getPlanetProduction) {
       const active = window.UniversumUI?.state?.currentUniverse;
       const ownUid = window.fbAuth?.currentUser?.uid;
-      // La tecnologia energetica è già nello stato della propria partita:
-      // nessuna lettura aggiuntiva di documenti Firestore.
-      const prodResearches = recovery ? recovery.researches : cloned.researches || (ownUid && cloned.ownerUid === ownUid && active?.researches) || {};
-      // Calcolo puro: divide l'intervallo anche se il combustibile termina durante l'assenza.
-      // Stessa regola usata dal tick offline: la produzione positiva si ferma
-      // alla capienza, i trasporti preesistenti oltre soglia non vengono tagliati
-      // e il consumo negativo di deuterio continua anche a deposito pieno.
-      window.__UniversumEngineModules.advancePlanetResources(
-        cloned, { speed, creativeMode: false, researches: prodResearches }, elapsedHours * 3600
-      );
-      cloned.resources.metal = Math.floor(cloned.resources.metal);
-      cloned.resources.crystal = Math.floor(cloned.resources.crystal);
-      cloned.resources.deuterium = Math.max(0, Math.floor(cloned.resources.deuterium));
-    }
+      // Use the ordinary economic inputs; the sole change is the timed debit.
+      const researches = recovery ? recovery.researches : cloned.researches || (ownUid && cloned.ownerUid === ownUid && active?.researches) || {};
+      const run=elapsedMs=>window.__UniversumEngineModules.advancePlanetResources(
+        cloned,{speed,creativeMode:false,researches},elapsedMs/1000);
+      if (!events.length) run(elapsedHours*3600000);
+      else {
+        let start=last;
+        for (const event of events) {
+          run(event.at-start);
+          applyOccupationResourceEvent(cloned,event);
+          start=event.at;
+        }
+        run(now-start);
+      }
+      cloned.resources.metal=Math.floor(cloned.resources.metal);
+      cloned.resources.crystal=Math.floor(cloned.resources.crystal);
+      cloned.resources.deuterium=Math.max(0,Math.floor(cloned.resources.deuterium));
+    } else if (fixedNpc) {
+      for (const event of events) applyOccupationResourceEvent(cloned,event);
+    } else if (events.length) throw conflict();
 
     cloned.lastUpdated = now;
     return cloned;
@@ -256,21 +331,31 @@
     const engine = window.UniversumEngine;
     const services = window.UniversumServices;
     const events = planets.flatMap(p=>Object.entries(p.inbox?.serviceEvents || {}).map(([key,event])=>({p,key,event})));
+    const timed=planets.flatMap(p=>occupationResourceEvents(p).map(event=>({p,key:event.id,event,timed:true})));
     if (!engine || !services || (!events.some(({event})=>!event.chronologyOnly) && !services.hasServices({planets}))) {
-      u.planets = planets.map(p=>calculateLiveResources(p,u.speed,serverRecovery ? {now,researches:u.researches || {}} : null));
+      u.planets = planets.map(p=>calculateLiveResources(p,u.speed,
+        (serverRecovery || p.inbox?.occupationEvents)
+          ? {now,researches:u.researches || {}} : null));
       return;
     }
     const plans = new Map(planets.map(p=>[p,hangarPlan(p.inbox)]));
-    for (const p of planets) appliedEvents.set(p,{});
+    for (const p of planets) {
+      appliedEvents.set(p,{});
+      appliedOccupationEvents.delete(p);
+    }
     u.planets = planets;
     u.lastSeen = player.serviceCheckpoint || Math.min(now,...planets.map(p=>Number(p.lastUpdated) || now));
+    if (timed.some(({p,event})=>!Number.isSafeInteger(p.lastUpdated) || p.lastUpdated<=0 ||
+        event.at<Math.max(p.lastUpdated,u.lastSeen) || event.at>now)) throw conflict();
     const between = [];
     function apply(item, at) {
       const {p,key,event} = item;
-      applyServiceEvent(u,p,key,event,plans.get(p).get(key),at,services);
+      if (item.timed) applyOccupationResourceEvent(p,event);
+      else applyServiceEvent(u,p,key,event,plans.get(p).get(key),at,services);
     }
-    for (const item of events.sort((a,b)=>a.event.at-b.event.at || (a.event.order || 0)-(b.event.order || 0) || a.key.localeCompare(b.key))) {
-      if (item.event.chronologyOnly) { between.push(item); continue; }
+    for (const item of [...events,...timed].sort((a,b)=>a.event.at-b.event.at ||
+        Number(!!a.timed)-Number(!!b.timed) || (a.event.order || 0)-(b.event.order || 0) || a.key.localeCompare(b.key))) {
+      if (!item.timed && item.event.chronologyOnly) { between.push(item); continue; }
       const at = Math.min(now,Math.max(u.lastSeen,item.event.at));
       engine.processOfflineProgress(u,at);
       // I movimenti delle sole Madri non introducono intervalli economici.
@@ -287,6 +372,13 @@
     const services = window.UniversumServices;
     if (!services || target.isNpc || !target.ownerUid ||
         (!services.hasServices({planets:[target]}) && !Object.values(target.inbox?.serviceEvents || {}).some(event=>!event.chronologyOnly))) {
+      if (target.ownerUid && !target.isNpc && target.inbox?.occupationEvents) {
+        // A resolver must not use its own technology to project somebody
+        // else's pre-booking production before a conquest consolidates it.
+        const profile=await tx.get(uniRef.collection('players').doc(target.ownerUid));
+        if (!profile.exists) throw conflict();
+        return _effectivePlanetView(target,speed,{now,researches:profile.data().researches || target.researches || {}});
+      }
       return _effectivePlanetView(target,speed);
     }
     const profile = (await tx.get(uniRef.collection('players').doc(target.ownerUid))).data() || {};
@@ -333,7 +425,7 @@
         }
       }
     }
-    return inbox;
+    return pendingOccupationInbox(p,data,inbox);
   }
   function conflict() {
     return Object.assign(new Error('Lo stato sul server è cambiato. Ricaricamento della partita in corso.'), {code:'service-conflict'});
@@ -341,7 +433,7 @@
   function _hasInbox(data) {
     const ib = data && data.inbox;
     if (!ib || typeof ib !== 'object') return false;
-    if (Object.keys(ib.dockReturns || {}).length || Object.keys(ib.serviceEvents || {}).length || Object.keys(ib.hangarReturns || {}).length || Object.keys(ib.hangarLosses || {}).length) return true;
+    if (ib.occupationEvents!==undefined || Object.keys(ib.dockReturns || {}).length || Object.keys(ib.serviceEvents || {}).length || Object.keys(ib.hangarReturns || {}).length || Object.keys(ib.hangarLosses || {}).length) return true;
     for (const part of ['resources', 'fleet', 'defenses']) {
       const m = ib[part];
       if (m && Object.values(m).some((v) => Number(v) !== 0)) return true;
@@ -359,21 +451,22 @@
       // I documenti legacy possono avere ricerche sul pianeta e nessun profilo.
       if (owner.exists) researches=owner.data().researches || researches;
     }
-    const view=planet.isNpc && planet.growthEnabled===false
+    const view=planet.isNpc && planet.growthEnabled===false && planet.inbox?.occupationEvents===undefined
       ? {...planet,lastUpdated:now}
       : calculateLiveResources(planet,speed,{now,researches});
+    const inbox=pendingOccupationInbox(view,planet,clone(planet.inbox || {}));
     const resources={};
     for (const k of _INBOX_RES_KEYS) {
-      resources[k]=Math.max(0,Math.floor(Number(view.resources?.[k] || 0)+Number(planet.inbox?.resources?.[k] || 0)));
+      resources[k]=Math.max(0,Math.floor(Number(view.resources?.[k] || 0)+Number(inbox.resources?.[k] || 0)));
     }
     return {resources,lastUpdated:view.lastUpdated};
   }
 
-  function _effectivePlanetView(planetDoc, speed = 10) {
-    const live = planetDoc?.isNpc && planetDoc.growthEnabled === false
-      ? Object.assign({}, planetDoc) : calculateLiveResources(planetDoc, speed);
+  function _effectivePlanetView(planetDoc, speed = 10, recovery = null) {
+    const live = planetDoc?.isNpc && planetDoc.growthEnabled === false && planetDoc.inbox?.occupationEvents===undefined
+      ? Object.assign({}, planetDoc) : calculateLiveResources(planetDoc,speed,recovery);
     if (!live) return live;
-    const inbox = (planetDoc && planetDoc.inbox) || {};
+    const inbox = pendingOccupationInbox(live,planetDoc,clone(planetDoc.inbox || {}));
     const res = Object.assign({ metal: 0, crystal: 0, deuterium: 0 }, live.resources);
     for (const k of _INBOX_RES_KEYS) {
       res[k] = Math.max(0, Math.floor(Number(res[k] || 0) + Number(inbox.resources?.[k] || 0)));
@@ -1018,7 +1111,10 @@
       if (dockState.messages.length) (universeObj.messages ||= []).unshift(...dockState.messages);
     }
     if (dispatch) debitFleet(universeObj,planets.find(p=>coordsToKey(p.coords)===dispatch.doc.originKey),dispatch,Date.now(),false);
-    for (const p of planets) appliedEvents.delete(p);
+    for (const p of planets) {
+      appliedEvents.delete(p);
+      appliedOccupationEvents.delete(p);
+    }
     _syncLastByUni.set(syncKey, Date.now());
     confirmPointFlights(universeObj,pointFlightSnapshot);
     if (pointsChanged) window.__UniversumMPVariables._leaderboardCache?.delete(universeObj.id);
@@ -1078,11 +1174,20 @@
           const data = ch.doc.data();
           const known = (universeObj.planets || []).some((p) => p.coords && coordsToKey(p.coords) === ch.doc.id);
           if (!known) {
-            const np = calculateLiveResources(data, universeObj.speed || 10);
+            let np;
+            try {
+              np=calculateLiveResources(data,universeObj.speed || 10,
+                data.inbox?.occupationEvents ? {now:Date.now(),researches:universeObj.researches || {}} : null);
+            } catch (e) {
+              if (e.code!=='service-conflict') throw e;
+              needSync=true;
+              continue;
+            }
             if (!np.id) np.id = ch.doc.id;
             universeObj.planets = universeObj.planets || [];
             universeObj.planets.push(np);
             gained.push(np);
+            if (data.inbox?.occupationEvents) needSync=true;
             continue;
           }
           const local = (universeObj.planets || []).find(p => p.coords && coordsToKey(p.coords) === ch.doc.id);

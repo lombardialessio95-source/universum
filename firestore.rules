@@ -1053,7 +1053,7 @@ service cloud.firestore {
       return !occupationHasPayment(proof.loot,ransom) ? a==b :
         (fleetId.matches('^[A-Za-z0-9_-]+$') && !(fleetId in a)
           && b.diff(a).affectedKeys().hasOnly([fleetId])
-          && b[fleetId].keys().hasOnly(['at','resources']) && b[fleetId].at==proof.quoteAt
+          && b[fleetId].keys().hasOnly(['at','resources']) && b[fleetId].at==request.time
           && b[fleetId].resources.keys().hasOnly(['metal','crystal','deuterium']));
     }
     function validOccupationBooking(uniId,id,d) {
