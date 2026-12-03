@@ -87,7 +87,7 @@
     const target=targetSnap.data(), owner=target.ownerUid ?? null;
     if (typeof target.id!=='string' || !target.id || target.id!==raw.occupationTargetId ||
         owner!==(fleet.defenderUid ?? null) || owner===fleet.attackerUid ||
-        (owner===null ? target.isNpc!==true : target.isNpc===true) || target.occupation ||
+        (owner===null ? target.isNpc!==true : target.isNpc===true) ||
         (target.embargo && target.embargo.attackerUid!==fleet.attackerUid) || !occupationGarrisonKnownEmpty(target)) return null;
     const gate=await tx.get(uniRef.collection('occupationConfig').doc('v2'));
     if (!gate.exists || gate.data().enabled!==true) return null;
@@ -102,6 +102,13 @@
         ![fleet.attackerUid,fleet.defenderUid].includes(raw.occupationActivationUid)) return {retry:true};
     const previousEnd=slot?.closedAt ?? slot?.endAt;
     if (slot && (!Number.isSafeInteger(previousEnd) || startedAt-previousEnd<O.DAY)) return null;
+    const former=target.occupation;
+    // Unmaterialized expiry can be replaced only together with the old
+    // immutable forfeiture proof. The previous fleet is never written here.
+    if (former && (former.version!==2 || !slot || slot.closedAt!=null || slot.forfeitedAt!==null ||
+        typeof former.fleetId!=='string' || former.fleetId===fleet.id ||
+        typeof former.epoch!=='string' || former.epoch!==slot.epoch || former.fleetId!==slot.fleetId ||
+        former.endAt!==slot.endAt || slot.targetId!==target.id || slot.ownerUid!==owner)) return null;
     try {
       const {capacity}=O.fleetStats(fleet.ships);
       const clock=O.start(fleet.ships,fleet.cargo,startedAt);
@@ -109,7 +116,8 @@
       if (clock.hourlyBurn>10000000000 || clock.reserveD>2500000000000) return null;
       const terms={...clock,capacity,targetId:target.id,epoch:fleet.id};
       const nextSlot={fleetId:fleet.id,epoch:fleet.id,targetId:target.id,ownerUid:owner,endAt:terms.endAt,forfeitedAt:null};
-      return {terms,slotRef,nextSlot};
+      const oldProof=former ? G.occupationForfeitureRecord(fleet.targetKey,target,former) : null;
+      return {terms,slotRef,nextSlot,oldProof};
     } catch (_) { return null; }
   }
 
@@ -857,6 +865,8 @@
                   occupationTermsV2=activation.terms;
                   const {epoch,startedAt,endAt}=occupationTermsV2;
                   tx.set(activation.slotRef,activation.nextSlot);
+                  if (activation.oldProof) tx.set(
+                    uniRef.collection('occupationForfeitures').doc(activation.oldProof.fleetId),activation.oldProof);
                   tx.update(targetPlanetRef,{
                     occupation:{version:2,fleetId:fleet.id,epoch,startedAt,endAt,occupierUid:fleet.attackerUid,
                       originCoords:fleet.originCoords,garrisonShips:survivors,ransom:fleet.ransom},

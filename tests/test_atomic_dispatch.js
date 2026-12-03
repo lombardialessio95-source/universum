@@ -110,6 +110,27 @@ async function runTests(fleetSource,syncSource,universesSource,galatticheSource)
     eq(f.mode.commits,1,'one AT05 commit');
     eq(visited.filter(x=>x===f.gate).length,1,'gate read once');
   });
+  for(const [name,version,elapsed,accepted] of [
+    ['active',2,-3600000,false],['cooldown',2,86300000,false],
+    ['legacy',1,86430000,false],['eligible rollover',2,86430000,true]
+  ]) await test(`I20 new launch with ${name} marker keeps existing debit boundary`,async()=>{
+    const f=occupationPilot(), planet=f.store.get(f.target);
+    planet.occupation={version,endAt:Date.now()-elapsed,fleetId:'previous',epoch:'previous'};
+    const before=f.state();
+    if (accepted) {
+      const flight=await f.launch(enemy,'occupy');
+      eq(flight.occupationTargetId,'world-3','old marker does not alter target binding');
+      eq(flight.occupationRulesVersion,2,'still ordinary AT05 dispatch with V2 mode');
+      eq(f.mode.commits,1,'one commit');
+      eq(f.store.get(f.target).occupation,planet.occupation,'departure never moves the marker');
+    } else {
+      const e=await rejected(()=>f.launch(enemy,'occupy'),'unsafe rollover');
+      ok(/Bersaglio non idoneo/.test(e.message),'useful message');
+      eq(f.state(),before,'no mutations');
+      eq(f.mode.commits,0,'no writes');
+      eq(f.storageMap.size,0,'no local receipt');
+    }
+  });
   await test('I19 attack never reads gate or trusts caller opt-in',async()=>{
     const f=occupationPilot(),hits=[];
     f.mode.beforeGet=key=>hits.push(key);

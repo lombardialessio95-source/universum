@@ -695,18 +695,27 @@ service cloud.firestore {
     function occupationForfeiturePath(uniId,fleetId) {
       return /databases/$(database)/documents/online_universes/$(uniId)/occupationForfeitures/$(fleetId);
     }
-    function matchesOccupationForfeiture(planetId,slot,d) {
+    function matchesOccupationForfeitureIdentity(planetId,slot,d) {
       return d.keys().hasOnly(['targetKey','targetId','fleetId','epoch','ownerUid','endAt','forfeitedAt'])
         && d.targetKey==planetId && d.fleetId==slot.fleetId && d.targetId==slot.targetId
-        && d.epoch==slot.epoch && d.ownerUid==slot.ownerUid && d.endAt==slot.endAt
-        && d.forfeitedAt==slot.forfeitedAt;
+        && d.epoch==slot.epoch && d.ownerUid==slot.ownerUid && d.endAt==slot.endAt;
+    }
+    function matchesOccupationForfeiture(planetId,slot,d) {
+      return matchesOccupationForfeitureIdentity(planetId,slot,d) && d.forfeitedAt==slot.forfeitedAt;
+    }
+    function occupationReplacementProof(planetId,oldSlot,proof) {
+      return matchesOccupationForfeitureIdentity(planetId,oldSlot,proof) && proof.forfeitedAt==request.time;
     }
     function validOccupationForfeitureCreate(uniId,fleetId,d) {
       let ref=occupationSlotPath(uniId,d.targetKey);
       let before=get(ref).data;
       let after=getAfter(ref).data;
-      return d.targetKey is string && before.fleetId==fleetId
-        && forfeitedSlot(before,after) && matchesOccupationForfeiture(d.targetKey,after,d);
+      // A new epoch requires a contemporaneous slot replacement. Its own
+      // Rule binds both fleets, both planet markers, the clock and this proof.
+      return d.targetKey is string && before.fleetId==fleetId &&
+        (before.fleetId==after.fleetId
+          ? forfeitedSlot(before,after) && matchesOccupationForfeiture(d.targetKey,after,d)
+          : occupationReplacementProof(d.targetKey,before,d));
     }
     function occupationReturnProof(uniId,planetId,fleetId) {
       let ref=occupationForfeiturePath(uniId,fleetId);
@@ -817,7 +826,8 @@ service cloud.firestore {
       let slot=getAfter(occupationSlotPath(uniId,old.targetKey)).data;
       let t=next.occupationTermsV2;
       return occupationGateEnabled(uniId) && occupationActivationFleetShape(old,next,fleetId)
-        && before.id==t.targetId && before.get('occupation',null)==null
+        && before.id==t.targetId
+        && (before.get('occupation',null)==null || registeredOccupation(before))
         && before.get('ownerUid',null)==old.get('defenderUid',null)
         && before.get('ownerUid',null)!=old.attackerUid
         && (before.get('ownerUid',null)==null ? before.get('isNpc',false)==true : before.get('isNpc',false)==false)
@@ -830,7 +840,8 @@ service cloud.firestore {
       let ref=flightPath(uniId,mark.fleetId);
       let old=get(ref).data;
       let next=getAfter(ref).data;
-      return before.get('occupation',null)==null && registeredOccupation(after)
+      return (before.get('occupation',null)==null || (registeredOccupation(before)
+          && before.occupation.fleetId!=mark.fleetId)) && registeredOccupation(after)
         && after.diff(before).affectedKeys().hasOnly(['occupation','lastResolutionFleetId'])
         && after.lastResolutionFleetId==mark.fleetId && old.targetKey==planetId
         && old.status=='outbound' && next.status=='occupy' && next.occupationTermsV2.targetId==before.id
@@ -849,6 +860,25 @@ service cloud.firestore {
         && planet.get('occupation',{}).get('fleetId',null)==slot.fleetId
         && occupationActivationSlot(slot,next.occupationTermsV2,old,slot.fleetId)
         && validSpecialShipQuantities(next.ships) && next.occupationTermsV2.capacity==occupationSurvivorCapacity(next.ships);
+    }
+
+    function occupationPreviousFleetPreserved(uniId,planetId,slot,planet) {
+      let ref=flightPath(uniId,slot.fleetId);
+      let old=get(ref).data;
+      let t=old.occupationTermsV2;
+      return old.mission=='occupy' && old.status=='occupy' && old.resolved==false
+        && old.attackerUid==planet.occupation.occupierUid && old.get('defenderUid',null)==slot.ownerUid
+        && old.targetKey==planetId && t.targetId==slot.targetId && t.epoch==slot.epoch && t.endAt==slot.endAt
+        && t.startedAt==planet.occupation.startedAt && getAfter(ref).data==old;
+    }
+    function occupationPreviousEpochMayBeReplaced(uniId,planetId,slot) {
+      let planet=get(originPath(uniId,planetId)).data;
+      let proof=occupationForfeiturePath(uniId,slot.fleetId);
+      return planet.get('occupation',null)==null || (
+        registeredOccupation(planet) && slot.get('closedAt',null)==null && matchesExpiredOccupation(planet,slot)
+        && !exists(proof) && occupationReplacementProof(planetId,slot,getAfter(proof).data)
+        && occupationPreviousFleetPreserved(uniId,planetId,slot,planet)
+      );
     }
 
     // I14: consegna senza bottino da un'epoca già rinunciata. I termini
@@ -1356,10 +1386,13 @@ service cloud.firestore {
         allow get: if signedIn();
         allow list, delete: if false;
         allow update: if signedIn() && occupationSlotClosed(uniId,planetId,resource.data,request.resource.data);
-        allow create: if signedIn() && validOccupationActivationSlot(uniId,planetId,request.resource.data);
+        allow create: if signedIn()
+          && get(originPath(uniId,planetId)).data.get('occupation',null)==null
+          && validOccupationActivationSlot(uniId,planetId,request.resource.data);
         allow update: if signedIn()
           && request.resource.data.fleetId!=resource.data.fleetId
           && getAfter(flightPath(uniId,request.resource.data.fleetId)).data.occupationTermsV2.startedAt-resource.data.get('closedAt',resource.data.endAt)>=86400000
+          && occupationPreviousEpochMayBeReplaced(uniId,planetId,resource.data)
           && validOccupationActivationSlot(uniId,planetId,request.resource.data);
         allow update: if signedIn()
           && matchesOccupationForfeiture(planetId,request.resource.data,

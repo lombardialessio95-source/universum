@@ -419,14 +419,17 @@
     return occupationLaunchMode(getDB().collection('online_universes').doc(uniId));
   }
 
-  function occupationLaunchTarget(snapshot,uid,originKey,targetKey,ships,reserve) {
+  function occupationLaunchTarget(snapshot,uid,originKey,targetKey,ships,reserve,expectedArrival) {
     if (snapshot.metadata?.fromCache!==false || snapshot.metadata.hasPendingWrites!==false)
       throw Error('Bersaglio Occupazione non verificato dal server.');
     const planet=snapshot.data(), owner=planet?.ownerUid ?? null;
     if (!snapshot.exists || typeof planet?.id!=='string' || !planet.id || originKey===targetKey ||
         owner===uid || (owner===null ? planet.isNpc!==true : planet.isNpc===true))
       throw Error('Scegli un pianeta nemico identificato per l’Occupazione V2.');
-    if (planet.occupation || (planet.embargo && planet.embargo.attackerUid!==uid) ||
+    const marker=planet.occupation;
+    const expiredAtArrival=marker?.version===2 && Number.isSafeInteger(marker.endAt)
+      && Number.isSafeInteger(expectedArrival) && expectedArrival-marker.endAt>=window.UniversumOccupation.DAY;
+    if ((marker && !expiredAtArrival) || (planet.embargo && planet.embargo.attackerUid!==uid) ||
         G.occupationGarrisonKnownEmpty?.(planet)!==true)
       throw Error('Bersaglio non idoneo al collaudo Occupazione V2: orbita o guarnigione non verificabile.');
     if (window.UniversumOccupation.fleetStats(ships).hourlyBurn>10000000000 || reserve>2500000000000)
@@ -568,7 +571,8 @@
     const occupationV2=normalizedMission==='occupy' && await occupationLaunchMode(uniRef);
     const targetRef=uniRef.collection('planets').doc(targetKey);
     const targetSnap=occupationV2 ? await targetRef.get({source:'server'}) : await targetRef.get();
-    const occupationTargetId=occupationV2 ? occupationLaunchTarget(targetSnap,user.uid,originKey,targetKey,cleanShips,cargoD) : null;
+    const occupationTargetId=occupationV2 ? occupationLaunchTarget(
+      targetSnap,user.uid,originKey,targetKey,cleanShips,cargoD,Date.now()+flightStats.durationSec*1000) : null;
     if (specialist && (!targetSnap.exists || targetSnap.data().ownerUid!==user.uid || targetSnap.data().isNpc))
       throw Error('Le specialiste possono viaggiare soltanto tra colonie proprie.');
     if (normalizedMission === 'incursion' && (!targetSnap.exists ||
