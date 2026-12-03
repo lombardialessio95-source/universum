@@ -43,7 +43,7 @@ function docRef(path) {
     path, id,
     async get() {
       const exists = store.has(path);
-      return { exists, id, ref, data: () => (exists ? clone(store.get(path)) : undefined) };
+      return { exists, id, ref, metadata:{fromCache:false,hasPendingWrites:false}, data: () => (exists ? clone(store.get(path)) : undefined) };
     },
     async update(upd) { const d = store.get(path); if (!d) throw new Error('no doc'); applyUpdate(d, upd); bump(path); },
     collection: (n) => colRef(path + '/' + n)
