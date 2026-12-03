@@ -30,6 +30,18 @@
     return cargo;
   };
 
+  async function expiredOccupationSlot(tx,uniRef,targetKey,planet) {
+    const marker=planet.occupation;
+    const ref=uniRef.collection('occupationSlots').doc(targetKey);
+    const slot=(await tx.get(ref)).data();
+    const end=slot?.endAt;
+    if (!slot || typeof marker.fleetId!=='string' || typeof marker.epoch!=='string' ||
+        slot.fleetId!==marker.fleetId || slot.epoch!==marker.epoch || slot.targetId!==planet.id ||
+        slot.ownerUid!==(planet.ownerUid ?? null) || end!==marker.endAt || !Number.isSafeInteger(end) ||
+        end<=0 || end>Date.now() || slot.forfeitedAt!==null) return null;
+    return ref;
+  }
+
   const _resolutionInFlight = new Map();
   // Piano B solo quando i listener falliscono: una query per account e non
   // il vecchio scan globale eseguito ogni 3 secondi.
@@ -603,32 +615,44 @@
                 reportBody += " Conquista impossibile: è l'ultimo pianeta del giocatore.";
               }
               if (combat.result === 'attacker_win' && noDefendersLeft && hasConquestShip && targetPlanet.ownerUid !== fleet.attackerUid && canConquerOwner) {
-                const siegeIds = Array.from(new Set([targetPlanet.embargo?.fleetId, targetPlanet.occupation?.fleetId].filter(Boolean)));
-                const siegeSnaps = [];
-                for (const sid of siegeIds) siegeSnaps.push(await tx.get(uniRef.collection('fleets').doc(sid)));
-                for (const sSnap of siegeSnaps) {
-                  if (!sSnap.exists) continue;
-                  const sf = normalizeOnlineFleet(sSnap.data(), sSnap.id);
-                  if (sf.resolved || (sf.status !== 'embargo' && sf.status !== 'occupy')) continue;
-                  // P1 FIX: usa la velocità reale già in scope (era hardcoded 10)
-                  const sDurSec = window.UniversumGalaxy?.getFleetSpeedAndFuel
-                    ? Math.max(5, window.UniversumGalaxy.getFleetSpeedAndFuel({ speed: speed, researches: {} }, sf.ships, window.UniversumGalaxy.calculateDistance(sf.targetCoords, sf.originCoords)).durationSec || 60)
-                    : 60;
-                  tx.update(sSnap.ref, {
-                    status: 'returning', phase: 'IN RITORNO', resolved: false,
-                    arrivalTime: now + sDurSec * 1000, returnTime: now + sDurSec * 1000
-                  });
+                const marker = targetPlanet.occupation;
+                const registered = marker?.version === 2;
+                const occupationSlot = registered ? await expiredOccupationSlot(tx,uniRef,fleet.targetKey,targetPlanet) : null;
+                if (registered && !occupationSlot) {
+                  reportBody += " Conquista non effettuata: l'Occupazione è ancora attiva o la sua conclusione non è verificabile.";
+                } else {
+                  const siegeIds = Array.from(new Set([targetPlanet.embargo?.fleetId, registered ? null : marker?.fleetId].filter(Boolean)));
+                  // Una flotta di Occupazione V2 può coincidere soltanto con la
+                  // sua missione. Il terzo risolve la conquista, non il suo rientro.
+                  const siegeSnaps = [];
+                  for (const sid of siegeIds) {
+                    if (!registered || sid !== marker.fleetId) siegeSnaps.push(await tx.get(uniRef.collection('fleets').doc(sid)));
+                  }
+                  for (const sSnap of siegeSnaps) {
+                    if (!sSnap.exists) continue;
+                    const sf = normalizeOnlineFleet(sSnap.data(), sSnap.id);
+                    if (sf.resolved || (sf.status !== 'embargo' && sf.status !== 'occupy')) continue;
+                    // P1 FIX: usa la velocità reale già in scope (era hardcoded 10)
+                    const sDurSec = window.UniversumGalaxy?.getFleetSpeedAndFuel
+                      ? Math.max(5, window.UniversumGalaxy.getFleetSpeedAndFuel({ speed: speed, researches: {} }, sf.ships, window.UniversumGalaxy.calculateDistance(sf.targetCoords, sf.originCoords)).durationSec || 60)
+                      : 60;
+                    tx.update(sSnap.ref, {
+                      status: 'returning', phase: 'IN RITORNO', resolved: false,
+                      arrivalTime: now + sDurSec * 1000, returnTime: now + sDurSec * 1000
+                    });
+                  }
+                  if (occupationSlot) tx.update(occupationSlot,{forfeitedAt:firebase.firestore.FieldValue.serverTimestamp()});
+                  if ((returnShips.colonyShip || 0) >= 1) returnShips.colonyShip -= 1;
+                  targetPlanet.ownerUid = fleet.attackerUid;
+                  targetPlanet.ownerName = fleet.attackerName;
+                  targetPlanet.isNpc = false;
+                  targetPlanet.embargo = null;
+                  targetPlanet.occupation = null;
+                  targetPlanet.defenses = {};
+                  targetPlanet.fleet = {};
+                  reportTitle = `Pianeta Conquistato: ${targetPlanet.name} [${fleet.targetKey}]!`;
+                  reportBody = `Hai annientato le difese e annesso ${targetPlanet.name} al tuo Impero.`;
                 }
-                if ((returnShips.colonyShip || 0) >= 1) returnShips.colonyShip -= 1;
-                targetPlanet.ownerUid = fleet.attackerUid;
-                targetPlanet.ownerName = fleet.attackerName;
-                targetPlanet.isNpc = false;
-                targetPlanet.embargo = null;
-                targetPlanet.occupation = null;
-                targetPlanet.defenses = {};
-                targetPlanet.fleet = {};
-                reportTitle = `Pianeta Conquistato: ${targetPlanet.name} [${fleet.targetKey}]!`;
-                reportBody = `Hai annientato le difese e annesso ${targetPlanet.name} al tuo Impero.`;
               }
               }
             } else if (fleet.mission === 'destroyMoon') {
@@ -680,7 +704,10 @@
                 reportBody = `Le difese di ${targetPlanet.name} hanno respinto il blocco navale.`;
               }
             } else if (fleet.mission === 'occupy') {
-              if (combat.result === 'attacker_win') {
+              if (targetPlanet.occupation?.version === 2) {
+                returnShips = combat.attackerSurvivors;
+                reportBody = "La missione precedente non può sostituire un'Occupazione registrata.";
+              } else if (combat.result === 'attacker_win') {
                 targetPlanet.occupation = {
                   occupierUid: fleet.attackerUid,
                   occupierName: fleet.attackerName,

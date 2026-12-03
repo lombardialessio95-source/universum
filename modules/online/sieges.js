@@ -65,7 +65,7 @@
     const due = snap.docs.filter((doc) => {
       const occ = doc.data().occupation;
       const last = Number(occ?.lastTributeAt || occ?.startedAt || 0);
-      return occ?.originCoords && last && Date.now() - last >= DAY_MS;
+      return occ?.version !== 2 && occ?.originCoords && last && Date.now() - last >= DAY_MS;
     });
     if (!due.length) return;
 
@@ -81,7 +81,7 @@
 
         const tData = freshTarget.data();
         const o = tData.occupation;
-        if (!o || o.occupierUid !== occ.occupierUid || o.fleetId !== occ.fleetId ||
+        if (!o || o.version === 2 || o.occupierUid !== occ.occupierUid || o.fleetId !== occ.fleetId ||
             !o.originCoords || coordsToKey(o.originCoords) !== coordsToKey(occ.originCoords) ||
             o.startedAt !== occ.startedAt) return;
 

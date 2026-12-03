@@ -668,6 +668,61 @@ service cloud.firestore {
         && get(/databases/$(database)/documents/online_universes/$(uniId)/fleets/$(request.resource.data.lastResolutionFleetId)).data.arrivalTime <= request.time.toMillis();
     }
 
+    function registeredOccupation(planet) {
+      let marker=planet.get('occupation',null);
+      return marker is map && marker.get('version',0)==2;
+    }
+    function occupationSlotPath(uniId,planetId) {
+      return /databases/$(database)/documents/online_universes/$(uniId)/occupationSlots/$(planetId);
+    }
+    function matchesExpiredOccupation(planet,slot) {
+      let marker=planet.occupation;
+      return slot.fleetId is string && slot.fleetId==marker.fleetId && slot.epoch is string && slot.epoch==marker.epoch
+        && slot.targetId==planet.id && slot.ownerUid==planet.get('ownerUid',null)
+        && slot.endAt is int && slot.endAt>0 && slot.endAt==marker.endAt
+        && slot.endAt<=request.time.toMillis() && slot.forfeitedAt==null;
+    }
+    function conquestResolution(uniId,planetId,before,after,occupationFleetId) {
+      let ref=flightPath(uniId,after.lastResolutionFleetId);
+      let attack=get(ref).data;
+      let returning=getAfter(ref).data;
+      let ships=attack.get('ships',{});
+      // This binds the existing client combat resolution, rather than
+      // granting a conquest from an arrival document alone.
+      return after.lastResolutionFleetId!=occupationFleetId
+        && attack.attackerUid==request.auth.uid && attack.defenderUid==before.get('ownerUid',null)
+        && attack.targetKey==planetId && attack.mission=='attack'
+        && fleetState(attack)=='outbound' && fleetOldArrival(attack)>0
+        && fleetDue(attack,'outbound',request.time.toMillis())
+        && (ships.get('colonyShip',0)>0 || ships.get('mothership',0)>0)
+        && fleetState(returning)=='returning' && returning.get('resolved',false)==false
+        && ((returning.get('ships',{}).get('mothership',0)>0 &&
+            returning.ships.mothership<=ships.get('mothership',0)) ||
+          returning.get('ships',{}).get('colonyShip',0)<ships.get('colonyShip',0))
+        && after.get('fleet',{}).size()==0 && after.get('defenses',{}).size()==0;
+    }
+    function occupationForfeitedByConquest(uniId,planetId,before,after,slot,next) {
+      return registeredOccupation(before) && matchesExpiredOccupation(before,slot)
+        && after.get('occupation',null)==null && after.get('id',null)==before.id
+        && after.get('ownerUid',null)==request.auth.uid && after.ownerUid!=before.get('ownerUid',null)
+        && !after.get('isNpc',false)
+        && forfeitedSlot(slot,next)
+        && conquestResolution(uniId,planetId,before,after,slot.fleetId);
+    }
+    function forfeitedSlot(slot,next) {
+      return next.diff(slot).affectedKeys().hasOnly(['forfeitedAt']) && next.forfeitedAt==request.time;
+    }
+    function occupationForfeitedByAbandonment(planet,slot,next) {
+      return planet.get('ownerUid',null)==request.auth.uid && registeredOccupation(planet)
+        && matchesExpiredOccupation(planet,slot) && forfeitedSlot(slot,next);
+    }
+    function protectedOccupationChange(uniId,planetId,before,after) {
+      return !registeredOccupation(before) ? !registeredOccupation(after) :
+        (!after.diff(before).affectedKeys().hasAny(['occupation','ownerUid','id','isNpc'])
+          || occupationForfeitedByConquest(uniId,planetId,before,after,
+            get(occupationSlotPath(uniId,planetId)).data,getAfter(occupationSlotPath(uniId,planetId)).data));
+    }
+
     // Bind advancing an existing occupation's tribute to its two balances.
     // The projected stock of a growing planet remains a client calculation.
     function sameOccupationTributeChanged(before, after) {
@@ -807,9 +862,19 @@ service cloud.firestore {
         allow update, delete: if false;
       }
 
+      match /occupationSlots/{planetId} {
+        allow get: if signedIn();
+        allow list, create, delete: if false;
+        allow update: if signedIn() && (existsAfter(originPath(uniId,planetId))
+          ? occupationForfeitedByConquest(uniId,planetId,get(originPath(uniId,planetId)).data,
+            getAfter(originPath(uniId,planetId)).data,resource.data,request.resource.data)
+          : occupationForfeitedByAbandonment(get(originPath(uniId,planetId)).data,resource.data,request.resource.data));
+      }
+
       match /planets/{planetId} {
         allow read: if signedIn();
-        allow create: if signedIn() && !request.resource.data.keys().hasAny(['ordinaryDispatchId','lastSpyInterceptionId']) && (
+        allow create: if signedIn() && !registeredOccupation(request.resource.data)
+          && !request.resource.data.keys().hasAny(['ordinaryDispatchId','lastSpyInterceptionId']) && (
           request.resource.data.ownerUid == request.auth.uid
           || (request.resource.data.isNpc == true && isFounder(uniId))
           || (request.resource.data.isNpc == true
@@ -818,6 +883,7 @@ service cloud.firestore {
             && 'botConfig' in get(/databases/$(database)/documents/online_universes/$(uniId)).data)
         );
         allow update: if signedIn()
+          && protectedOccupationChange(uniId,planetId,resource.data,request.resource.data)
           && (request.resource.data.diff(resource.data).affectedKeys().hasAny(['lastSpyInterceptionId'])
           ? (request.resource.data.lastSpyInterceptionId is string
             && validSpyInterceptionPlanet(uniId,planetId,request.resource.data.lastSpyInterceptionId))
@@ -843,8 +909,10 @@ service cloud.firestore {
               )
             )
           ));
-        allow delete: if signedIn()
-          && (resource.data.ownerUid == request.auth.uid || isFounder(uniId));
+        allow delete: if signedIn() && (registeredOccupation(resource.data)
+          ? occupationForfeitedByAbandonment(resource.data,get(occupationSlotPath(uniId,planetId)).data,
+              getAfter(occupationSlotPath(uniId,planetId)).data)
+          : (resource.data.ownerUid == request.auth.uid || isFounder(uniId)));
       }
 
       // Supremas staging: only the callable may change either document.

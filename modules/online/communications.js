@@ -271,7 +271,19 @@
 
     guard.check();
     const batch = db.batch();
-    planetsSnap.docs.forEach((d) => batch.delete(d.ref));
+    planetsSnap.docs.forEach((d) => {
+      const marker=d.data().occupation;
+      if (marker?.version === 2) {
+        if (!Number.isSafeInteger(marker.endAt) || marker.endAt > Date.now()) {
+          throw Error("Abbandono sospeso: l'Occupazione non è conclusa.");
+        }
+        // Le Rules verificano l'epoca e l'ora effettiva del server nello
+        // stesso commit. Il record resta disponibile dopo la cancellazione.
+        batch.update(uniRef.collection('occupationSlots').doc(d.id),
+          {forfeitedAt:firebase.firestore.FieldValue.serverTimestamp()});
+      }
+      batch.delete(d.ref);
+    });
     fleetsSnap.docs.forEach((d) => batch.delete(d.ref));
     batch.delete(playerRef);
     await batch.commit();
