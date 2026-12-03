@@ -934,6 +934,19 @@
           }
         }
       } catch (err) {
+        if (fleetNorm.status==='returning' && fleetNorm.occupationTermsV2 &&
+            getAuth().currentUser?.uid===fleetNorm.attackerUid) {
+          // Una seconda sessione può ricevere un rifiuto dopo che il primo
+          // commit è riuscito. Non dedurre mai l'esito dall'errore del commit.
+          try {
+            const saved=await fleetRef.get({source:'server'});
+            const state=saved.data();
+            if (saved.metadata?.fromCache===false && saved.metadata.hasPendingWrites===false &&
+                state?.status==='completed' && state.resolved===true &&
+                state.attackerUid===fleetNorm.attackerUid && getAuth().currentUser?.uid===state.attackerUid &&
+                state.occupationTermsV2?.epoch===fleetNorm.occupationTermsV2.epoch) continue;
+          } catch (_) { /* esito non verificabile: conserva il normale errore */ }
+        }
         _mpNotifyError('risoluzione flotta', err);
         // AT21-I01: un errore di elaborazione non conclude né annulla la missione.
         // La transazione fallita non registra accrediti o perdite: manteniamo

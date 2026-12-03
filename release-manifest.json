@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "version": "r7e1441b85614ef8ce12e",
+  "version": "r884c4042a7e730bb478e",
   "workerHash": "e6113328911026127c7b936a2bc671e2eddf4a68cf7f6168b1138fb7daa1e923",
   "files": {
     "app.html": "49e9706cc64a9141f0c6b7aedc4e36788b04b279250cc88a04ca0ac05b03d630",
@@ -46,7 +46,7 @@
     "modules/galaxy/trade.js": "f59dfa44e3c8103963461fc5369d1da29f620efa8aa043f59b88b78843e453ab",
     "modules/offline/storage.js": "0429ada695e869c9a7c817a248cd4d1234ceecb0baa35e3110343d8d439c13e2",
     "modules/online/bots.js": "b0859e2356cb6360d04ca37a574651b5cd00e7b0ad3a487bd3603f9b05328611",
-    "modules/online/combat-resolver.js": "3d02dd40b7683e97c278a86c4be2cf8999701702944227b441aa6918562fe75d",
+    "modules/online/combat-resolver.js": "f90a118b82cda8e8e805523305412cd31d1186e389a397f66c1f9d08b9b3d62f",
     "modules/online/communications.js": "62a77cf6618abd6b8e5c592310777124ad44e109aac7659d6e7229361095ac69",
     "modules/online/context.js": "a122cdb2bcff42d48b7b1875d48fd5818243346e9e931e8872b8c9d54af1907b",
     "modules/online/fleet-control.js": "f1ae44694101e32f9c65d866bd32f426153d71cc42b04c0370d8dd22807b6b75",
