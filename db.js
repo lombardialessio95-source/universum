@@ -300,12 +300,14 @@
       showToastFallback('Impossibile caricare l\'universo selezionato.', 'error');
       return;
     }
-    await save(uni);
-
     if (window.UniversumUI && typeof window.UniversumUI.startGame === 'function') {
+      // Recupera l'assenza dal timestamp salvato prima di aggiornare IndexedDB.
+      // L'orologio e gli effetti di code/flotte vanno salvati insieme.
       window.UniversumUI.startGame(uni);
+      await save(uni, {touchLastSeen:false});
       return;
     }
+    await save(uni, {touchLastSeen:false});
 
     // Fallback operativo per Step 1 se ui.js non è ancora caricato
     document.getElementById('screen-lobby').classList.add('hidden');
@@ -418,7 +420,7 @@
           const uni = await load(id);
           if (!uni) return;
           uni.tutorial = { enabled: true, step: 0, done: false, hidden: false, visited: {}, baseline: {} };
-          await save(uni);
+          await save(uni, {touchLastSeen:false});
           showToastFallback('Accademia Imperiale attivata: progressi inizializzati.', 'success');
           await launchUniverse(id);
         } else if (action === 'rename') {

@@ -289,19 +289,12 @@
 
     // Genera un nuovo ID univoco per evitare sovrascritture accidentali
     parsed.id = 'uni_' + Date.now() + '_' + Math.random().toString(36).substring(2, 7);
-    const activeOccupation = Array.isArray(parsed.activeSieges) &&
-      parsed.activeSieges.some(s => s?.type === 'occupy' && s.occupationTerms?.version === 1);
-    const outboundOccupation = Array.isArray(parsed.fleetsInFlight) &&
-      parsed.fleetsInFlight.some(f => f?.mission === 'occupy' && f.status === 'outbound' && f.occupationVersion === 1);
-    const occupationPending = Number.isSafeInteger(parsed.lastSeen) && parsed.lastSeen > 0 &&
-      (activeOccupation || outboundOccupation);
-    if (occupationPending) {
-      // La prima apertura recupera produzione, flotte e liquidazione nell'ordine normale.
-      await save(parsed, {touchLastSeen:false});
-    } else {
-      if (window.UniversumServices?.hasServices(parsed)) window.UniversumEngine.processOfflineProgress(parsed);
-      await save(parsed);
-    }
+    // Il JSON conserva il punto di ripresa come un normale salvataggio.
+    // Code, servizi, voli e occupazioni vengono elaborati insieme all'apertura.
+    const lastSeen = Number(parsed.lastSeen);
+    const validLastSeen = Number.isSafeInteger(lastSeen) && lastSeen > 0 && lastSeen <= Date.now();
+    if (validLastSeen) parsed.lastSeen = lastSeen;
+    await save(parsed, {touchLastSeen:!validLastSeen});
     return parsed;
   }
   window.__UniversumDBStore = { MAX_UNIVERSES, init, getAll, resolveStartingResources, create, save, load, remove, rename, exportJSON, importJSON };

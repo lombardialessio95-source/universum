@@ -338,6 +338,25 @@
         terminalRevision:record.expectedRevision===null ? null : record.expectedRevision+1,status:'committed'};
     throw pendingDepartureError(record);
   }
+  function acknowledgedCompetingDeparture(record,evidence) {
+    const other=evidence?.receipt;
+    // La sola assenza della flotta non prova un mancato commit. Qui il
+    // checkpoint server ha anche verificato l'assenza del relativo esito
+    // immutabile e che un'altra operazione confermata ha consumato la stessa
+    // revisione, nella stessa incarnazione. Il commit tardivo è impossibile.
+    return Boolean(record.protocol===2 && record.armed===true && validRevision(record.expectedRevision) &&
+      Number.isSafeInteger(record.profileJoinedAt) && evidence?.uid===record.accountUid &&
+      evidence.universeId===record.universeId && evidence.operationId===record.operationId &&
+      evidence.joinedAt===record.profileJoinedAt && incarnation(evidence.profileCreatedAt)===record.profileIncarnation &&
+      evidence.fleet===null && evidence.operationReceipt===null &&
+      other?.acknowledged===true && terminalStatuses.has(other.status) &&
+      typeof other.operationId==='string' && other.operationId.length>0 && !other.operationId.includes('/') &&
+      other.operationId!==record.operationId && other.expectedRevision===record.expectedRevision &&
+      other.terminalRevision===record.expectedRevision+1 &&
+      Number.isSafeInteger(evidence.revision) && evidence.revision>=other.terminalRevision &&
+      other.profileJoinedAt===record.profileJoinedAt && incarnation(other.profileCreatedAt)===record.profileIncarnation);
+  }
+
   async function cancelUncertainDeparture(request,passcode,stillCurrent) {
     const {record}=request;
     if (record.protocol!==2 || record.armed!==true || !validRevision(record.expectedRevision) || record.profileJoinedAt==null)
@@ -390,7 +409,8 @@
       if (!stillCurrent()) throw pendingDepartureError(record);
       const fresh=await G.joinOnlineUniverse(u.id,passcode,{serverOnly:true,operationId:record.operationId});
       const evidence=G.ordinaryRecoveryEvidence(fresh);
-      const receipt=verifyTerminalEvidence(record,evidence);
+      const competing=acknowledgedCompetingDeparture(record,evidence);
+      const receipt=competing ? null : verifyTerminalEvidence(record,evidence);
       if (!stillCurrent()) throw pendingDepartureError(record);
       assertDepartureRecord(request);
       if (active) retiredDepartureStates.add(active);
@@ -400,6 +420,10 @@
       install.call(ui,fresh);
       if (getAuth().currentUser?.uid!==uid || ui.state.currentUniverse!==fresh || !ui.state.isMultiplayerMode)
         throw pendingDepartureError(record);
+      if (competing) {
+        clearOrdinaryDeparture(request);
+        return {status:'cancelled',operationId:record.operationId};
+      }
       settleOrdinaryDeparture(request,receipt);
       if (evidence.receipt?.operationId!==record.operationId && evidence.receipt?.acknowledged===false)
         adoptOrdinaryReceipt(fresh,uid,{ordinaryDispatchReceipt:evidence.receipt,joinedAt:evidence.joinedAt,at05ProfileCreatedAt:evidence.profileCreatedAt},false);
@@ -795,13 +819,18 @@
     if (!user || !universeObj?.id) return () => {};
 
     const uniId = universeObj.id;
+    let rendered = false;
     const unsubscribe = db.collection('online_universes').doc(uniId).collection('fleets')
       .where('attackerUid', '==', user.uid)
       .where('status', 'in', ['outbound', 'returning', 'embargo', 'occupy'])
-      .onSnapshot((snap) => {
+      .onSnapshot({ includeMetadataChanges: true }, (snap) => {
         if (getAuth().currentUser?.uid!==user.uid || G.isOnlineSessionCurrent?.(universeObj)===false) return;
         _updateLiveFleetDocs(uniId, user.uid, 'own', snap.docs);
         G.recordPointFleetSnapshot?.(universeObj,snap);
+        // Il primo snapshot server può differire dalla cache solo nei
+        // metadati. Completa il roster senza un nuovo listener o render.
+        if (rendered && snap.docChanges().length===0) return;
+        rendered = true;
         const list = snap.docs
           .map((d) => normalizeOnlineFleet(d.data(), d.id))
           .filter((f) => !f.resolved);

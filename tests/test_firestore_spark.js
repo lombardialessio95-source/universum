@@ -26,8 +26,9 @@ function loadModule(file, win, extra = {}) {
           where: (field, op, value) => ({
             get: async () => { getCount++; return { docs: [] }; },
             where: (field2, op2, value2) => ({
-              onSnapshot: (callback) => {
-                const item = {field, value, field2, value2, callback, closed:false};
+              onSnapshot: (options, callback) => {
+                if(typeof options==='function') {callback=options;options={};}
+                const item = {field, value, field2, value2, callback, options, closed:false};
                 listeners.push(item);
                 return () => {item.closed = true;};
               }
@@ -47,13 +48,19 @@ function loadModule(file, win, extra = {}) {
   const win = {__UniversumMPModules: G, __UniversumMPVariables:{FLEET_SCHEMA_VERSION:2, _ONLINE_SUPPORTED_MISSIONS:new Set(), _mpErrorToastAt:new Map()}, fbAuth:{currentUser:{uid}}, UniversumUI:{state:{currentUniverse:{id:'u',speed:10}}}};
   loadModule('modules/online/fleet-control.js', win);
   loadModule('modules/online/combat-resolver.js', win);
-  const own = G.listenOwnFleets({id:'u'},()=>{});
+  const roster=[];let renders=0;
+  G.recordPointFleetSnapshot=(u,snap)=>roster.push(snap.metadata?.fromCache);
+  const own = G.listenOwnFleets({id:'u'},()=>{renders++;});
   const incoming = G.listenIncomingFleets({id:'u'},()=>{});
   assert.strictEqual(listeners.length, 2, 'listener esistenti riutilizzati');
   const future = Date.now() + 300000;
   const f1 = {id:'f1',ref:{},data:()=>({attackerUid:uid,defenderUid:'B',status:'outbound',mission:'attack',arrivalTime:future,resolved:false})};
   const f2 = {id:'f2',ref:{},data:()=>({attackerUid:'B',defenderUid:uid,status:'outbound',mission:'attack',arrivalTime:future,resolved:false})};
-  listeners[0].callback({docs:[f1]});
+  assert.equal(listeners[0].options.includeMetadataChanges,true);
+  listeners[0].callback({docs:[f1],metadata:{fromCache:true},docChanges:()=>[f1]});
+  listeners[0].callback({docs:[f1],metadata:{fromCache:false},docChanges:()=>[]});
+  assert.deepStrictEqual(roster,[true,false],'il passaggio cache→server aggiorna il roster anche a dati identici');
+  assert.equal(renders,1,'un evento di soli metadati non ridisegna la UI');
   assert(listeners[1].value2.includes('returning'), 'il difensore può risolvere anche il rientro');
   listeners[1].callback({docs:[f1,f2]});
   assert.strictEqual(G.getLiveFleetDocs('u').length,2,'flotte proprie e in arrivo ricostruite');
