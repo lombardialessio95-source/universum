@@ -350,6 +350,25 @@
   }
 
 
+  async function occupationStock(tx, uniRef, planet, speed, now) {
+    // An unrelated occupation resolver must never supply its own research.
+    // The target profile is part of the same transaction as the tribute.
+    let researches=planet.researches || {};
+    if (!planet.isNpc && planet.ownerUid) {
+      const owner=await tx.get(uniRef.collection('players').doc(planet.ownerUid));
+      // I documenti legacy possono avere ricerche sul pianeta e nessun profilo.
+      if (owner.exists) researches=owner.data().researches || researches;
+    }
+    const view=planet.isNpc && planet.growthEnabled===false
+      ? {...planet,lastUpdated:now}
+      : calculateLiveResources(planet,speed,{now,researches});
+    const resources={};
+    for (const k of _INBOX_RES_KEYS) {
+      resources[k]=Math.max(0,Math.floor(Number(view.resources?.[k] || 0)+Number(planet.inbox?.resources?.[k] || 0)));
+    }
+    return {resources,lastUpdated:view.lastUpdated};
+  }
+
   function _effectivePlanetView(planetDoc, speed = 10) {
     const live = planetDoc?.isNpc && planetDoc.growthEnabled === false
       ? Object.assign({}, planetDoc) : calculateLiveResources(planetDoc, speed);
@@ -1226,6 +1245,6 @@
     } finally { release(); }
   }
 
-  Object.assign(G, { jumpOnlineMoon, scanOnlinePhalanx, changeOnlineMothershipHangar, combatPlanet, restoreServices, calculateLiveResources, recordPointFleetSnapshot, computePointBreakdown, computePlayerPoints, _applyUnitDelta, _hasInbox, _effectivePlanetView, _snapshotForDiff, _writePlanetResult, _inboxCredit, _resolveCreditRef, syncPlayerState, listenOwnPlanets, renameOnlinePlanet, renameOnlineMoon, getOnlineSystem, fetchOnlineSystem });
+  Object.assign(G, { jumpOnlineMoon, scanOnlinePhalanx, changeOnlineMothershipHangar, combatPlanet, restoreServices, calculateLiveResources, occupationStock, recordPointFleetSnapshot, computePointBreakdown, computePlayerPoints, _applyUnitDelta, _hasInbox, _effectivePlanetView, _snapshotForDiff, _writePlanetResult, _inboxCredit, _resolveCreditRef, syncPlayerState, listenOwnPlanets, renameOnlinePlanet, renameOnlineMoon, getOnlineSystem, fetchOnlineSystem });
 
 })();

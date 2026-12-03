@@ -44,6 +44,31 @@ test('Occupation NPC: tribute conserves resources and unrelated inbox; no replay
  assert.deepEqual(bot.occupation.prelievoAccumulato,{metal:55,crystal:110,deuterium:165});assert.equal(bot.occupation.lastTributeAt,time);
  assert.deepEqual(store.get(home).inbox.resources,{metal:55,crystal:110,deuterium:165});assert.deepEqual(store.get(home).fleet,before.fleet);
 });
+test('Occupation human: tribute uses persisted owner research, canonically for either client',async()=>{
+ const tech={energyTech:20,plasmaTech:10};
+ const oldUser=win.fbAuth.currentUser,oldActive=win.UniversumUI.state.currentUniverse;
+ let expected;
+ try {
+   for(const uid of ['u1','u2']) {
+     occupationFixture();
+     const target=store.get(botKey);
+     Object.assign(target,{isNpc:false,ownerUid:'u2',lastUpdated:time-day,
+       resources:{metal:1000,crystal:1000,deuterium:10000},
+       buildings:{metalMine:15,crystalMine:12,deuteriumSynth:8,fusionReactor:15,
+         metalStorage:15,crystalStorage:15,deuteriumTank:15}});
+     store.get(t+'/players/u2').researches=tech;
+     win.fbAuth.currentUser={uid};
+     win.UniversumUI.state.currentUniverse={id:'F3',speed:1,researches:uid==='u2'?tech:{energyTech:1}};
+     const canonical=I.calculateLiveResources(target,1,{now:time,researches:tech}).resources;
+     expected=Object.fromEntries(Object.keys(canonical).map(k=>[k,Math.floor((canonical[k]+target.inbox.resources[k])*0.05)]));
+     await api.processAllOccupations('F3',{onlyUid:'u1'});
+     assert.deepEqual(store.get(home).inbox.resources,expected);
+     assert.deepEqual(store.get(botKey).occupation.prelievoAccumulato,expected);
+     await api.processAllOccupations('F3',{onlyUid:'u1'});
+     assert.deepEqual(store.get(home).inbox.resources,expected);
+   }
+ } finally {win.fbAuth.currentUser=oldUser;win.UniversumUI.state.currentUniverse=oldActive;}
+});
 test('Occupation: recipient changed before transaction; no debit or wrong credit',async()=>{
  occupationFixture();const before=clone(store.get(botKey));const original=api._resolveCreditRef;
  api._resolveCreditRef=async(...args)=>{const ref=await original(...args);store.get(home).ownerUid='u2';bump(home);return ref;};
