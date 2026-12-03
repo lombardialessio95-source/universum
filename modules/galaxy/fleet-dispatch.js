@@ -190,6 +190,9 @@
       throw new Error(`Rotta bloccata dall'Embargo Planetario su [${targetCoords.g}:${targetCoords.s}:${targetCoords.p}].`);
     }
 
+    if (mission === 'occupy' && !window.UniversumOccupation.mayStart(universe,targetCoords,Date.now()))
+      throw Error('Occupazione attiva o riposo di 24 ore non concluso.');
+
     const maxSlots = universe.creativeMode ? 999 : (5 + Number(universe.researches?.computerTech || 0));
     // Stesso conteggio della UI (missions-core getUsedFleetSlots): voli + assedi attivi + Galattiche.
     const usedSlots = (Array.isArray(universe.fleetsInFlight) ? universe.fleetsInFlight.length : 0) +
@@ -345,6 +348,7 @@
         ['espionageTech','weaponsTech','shieldingTech','armourTech'].map(id=>[id,Number(universe.researches?.[id] || 0)]))} : {}),
       id: 'flt_' + now + '_' + Math.random().toString(36).substring(2, 6),
       mission,
+      ...(mission==='occupy' ? {occupationVersion:1} : {}),
       originPlanetId: isGalatticaOrigin ? null : originP.id,
       ...((cleanFleet.invictus || cleanFleet.crepuscolo) ? {birthBacinoAt:originP?.bacinoSpaziale?.startedAt ?? null} : {}),
       originCoords: Object.assign({}, originCoords),

@@ -309,6 +309,12 @@
 
     if (flt.mission === 'embargo' || flt.mission === 'occupy' || flt.mission === 'blockade') {
       const siegeType = flt.mission === 'occupy' ? 'occupy' : 'embargo';
+      const O=window.UniversumOccupation;
+      if (siegeType==='occupy' && flt.occupationVersion===1 && !O.mayStart(universe,flt.targetCoords,now)) {
+        addMessage(universe,'combat',`Occupazione respinta [${key}]`,'Occupazione già presente o riposo di 24 ore non concluso. La flotta rientra.');
+        flt.status='returning';
+        return;
+      }
       const slot = generateProceduralSlot(universe, flt.targetCoords.g, flt.targetCoords.s, flt.targetCoords.p);
       const ownPlanet = universe.planets.find((p) => p.coords.g === flt.targetCoords.g && p.coords.s === flt.targetCoords.s && p.coords.p === flt.targetCoords.p);
       const defenderData = ownPlanet
@@ -365,6 +371,7 @@
       universe.activeSieges.push({
         id: 'siege_' + now + '_' + Math.random().toString(36).slice(2, 6),
         type: siegeType,
+        ...O.activation(flt,survivors,ownPlanet?'planet':'bot',ownPlanet?.id,now),
         originGalatticaId: flt.originGalatticaId,
         birthBacinoAt: flt.birthBacinoAt,
         crepuscoloDamaged: flt.crepuscoloDamaged,
@@ -385,7 +392,9 @@
       addMessage(universe, 'combat', siegeType === 'embargo' ? `Embargo Planetario attivo su [${key}]` : `Occupazione Planetaria avviata su [${key}]`,
         (siegeType === 'embargo'
           ? `Battaglia vinta. Rotte da/per il pianeta bloccate finche' resta deuterio in stiva (${Math.floor(startFuel).toLocaleString()} D). `
-          : `Battaglia vinta. Prelievo 5% risorse/giorno, mantenimento dal deuterio del pianeta occupato (${Math.floor(targetDeut).toLocaleString()} D). `) +
+          : flt.occupationVersion===1
+            ? 'Battaglia vinta. Mantenimento dalla riserva della flotta; prelievo unico alla conclusione. '
+            : `Battaglia vinta. Prelievo 5% risorse/giorno, mantenimento dal deuterio del pianeta occupato (${Math.floor(targetDeut).toLocaleString()} D). `) +
         `Round: ${combat.roundsPlayed}. ${formatCombatDetails(combat)}`);
       return 'remove';
     }
@@ -543,7 +552,8 @@
           Object.keys(combat.repairedDefenses).length === 0;
         const hasConquestShip = (flt.fleet.colonyShip || 0) >= 1 || (flt.fleet.mothership || 0) >= 1;
 
-        if (flt.mission === 'attack' && combat.result === 'attacker_win' && noDefendersLeft && hasConquestShip) {
+        if (flt.mission === 'attack' && combat.result === 'attacker_win' && noDefendersLeft && hasConquestShip &&
+            !window.UniversumOccupation.activeAt(universe,flt.targetCoords)) {
           if (flt.fleet.colonyShip >= 1) flt.fleet.colonyShip -= 1;
           flt.ships = Object.assign({}, flt.fleet);
 

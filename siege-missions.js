@@ -115,12 +115,14 @@
     // Deuterio rimasto mostrato da barra/contatore, distinto per tipo
     getSiegeDeuteriumRemaining(universe, siege) {
       if (!siege) return 0;
+      if (siege.type === 'occupy' && siege.occupationTerms) return window.UniversumOccupation.clock(siege.occupationTerms,Date.now()).remainingD;
       if (siege.type === 'occupy') return Math.max(0, Math.floor(SiegeMissions.targetDeuterium(universe, siege)));
       return Math.max(0, Math.floor(Number(siege.fuelRemaining ?? siege.cargo?.deuterium ?? 0)));
     },
 
     getSiegeDeuteriumInitial(siege) {
       if (!siege) return 0;
+      if (siege.type==='occupy' && siege.occupationTerms) return siege.occupationTerms.reserveD;
       const initial = Number(siege.deuteriumInitial || 0);
       if (initial > 0) return initial;
       return siege.type === 'occupy'
@@ -153,6 +155,9 @@
       if (targetEmbargo && mission !== 'attack') {
         throw new Error(`Rotta bloccata! [${targetCoords.g}:${targetCoords.s}:${targetCoords.p}] Ã¨ isolato da un Embargo Planetario.`);
       }
+
+      if (mission === 'occupy' && !window.UniversumOccupation.mayStart(universe,targetCoords,Date.now()))
+        throw Error('Occupazione attiva o riposo di 24 ore non concluso.');
 
       const specialistTransfer = window.UniversumServices?.transfer(universe,mission,targetCoords,fleetSelection);
       const route = options.originType === 'galattica' ? null : {origin:planet.coords,target:targetCoords};
@@ -313,6 +318,7 @@
         originCoords: { ...planet.coords },
         targetCoords: { ...targetCoords },
         mission,
+        ...(mission==='occupy' ? {occupationVersion:1} : {}),
         ships,
         cargo: { metal: loadM, crystal: loadC, deuterium: loadD },
         fuelPercent,
@@ -352,6 +358,12 @@
           const key = `${f.targetCoords.g}:${f.targetCoords.s}:${f.targetCoords.p}`;
           const target = SiegeMissions.getSiegeTarget(universe, f.targetCoords);
           const Galaxy = window.UniversumGalaxy;
+          const O=window.UniversumOccupation;
+          if (siegeType==='occupy' && f.occupationVersion===1 && !O.mayStart(universe,f.targetCoords,now)) {
+            f.status='returning';
+            universe.messages.unshift({id:'msg_'+now+'_occ_'+f.id,type:'combat',title:`Occupazione respinta [${key}]`,body:'Occupazione già presente o riposo di 24 ore non concluso. La flotta rientra.',time:now});
+            continue;
+          }
 
           if (!target.data || !Galaxy?.resolveCombat) {
             f.status = 'returning';
@@ -414,6 +426,7 @@
           const siegeObj = {
             id: 'siege_' + now + '_' + Math.random().toString(36).slice(2, 6),
             type: siegeType,
+            ...O.activation(f,survivors,target.kind,target.planet?.id,now),
             originPlanetId: f.originPlanetId,
             originGalatticaId: f.originGalatticaId,
             birthBacinoAt: f.birthBacinoAt,
@@ -442,7 +455,9 @@
               : `Occupazione Planetaria avviata su [${key}]`,
             body: (siegeType === 'embargo'
               ? `Battaglia vinta. Rotte da/per il pianeta bloccate finche' resta deuterio in stiva (${Math.floor(siegeObj.fuelRemaining).toLocaleString('it-IT')} D). `
-              : `Battaglia vinta. La flotta occupa il pianeta: preleva il 5% delle risorse al giorno e consuma il deuterio del pianeta occupato (${Math.floor(targetDeut).toLocaleString('it-IT')} D). `) +
+              : f.occupationVersion===1
+                ? 'Battaglia vinta. Mantenimento dalla riserva della flotta; prelievo unico alla conclusione. '
+                : `Battaglia vinta. La flotta occupa il pianeta: preleva il 5% delle risorse al giorno e consuma il deuterio del pianeta occupato (${Math.floor(targetDeut).toLocaleString('it-IT')} D). `) +
               `Round: ${combat.roundsPlayed}. ${SiegeMissions.combatDetails(combat)}`,
             time: now
           });
@@ -454,6 +469,10 @@
       const Data = window.UniversumData;
       for (let i = universe.activeSieges.length - 1; i >= 0; i--) {
         const s = universe.activeSieges[i];
+        if (s.type==='occupy' && s.occupationTerms) {
+          if (now>=s.occupationTerms.endAt) SiegeMissions.withdrawSiege(universe,s.id,'Autonomia conclusa: liquidazione unica e rientro.');
+          continue;
+        }
         const elapsedSec = Math.max(0, (now - (s.lastTickAt || now)) / 1000);
         if (elapsedSec < 1) continue;
         s.lastTickAt = now;
@@ -526,15 +545,33 @@
     withdrawSiege(universe, siegeId, reasonText = '') {
       const idx = (universe.activeSieges || []).findIndex((s) => s.id === siegeId);
       if (idx === -1) return;
-      const siege = universe.activeSieges.splice(idx, 1)[0];
+      const siege = universe.activeSieges[idx];
 
       const Galaxy = window.UniversumGalaxy;
       const dist = Galaxy.calculateDistance(siege.originCoords, siege.targetCoords);
       const stats = Galaxy.getFleetSpeedAndFuel(universe, siege.ships, dist);
       const now = Date.now();
-
+      let returnedCargo=siege.cargo, returnStart=now;
+      if (siege.type==='occupy' && siege.occupationTerms) {
+        const O=window.UniversumOccupation;
+        const target=SiegeMissions.getSiegeTarget(universe,siege.targetCoords);
+        const identity=siege.occupationTarget;
+        const same=identity?.kind===target.kind && (target.kind==='bot' || (target.kind==='planet' && target.planet?.id===identity.id));
+        const source=same?target.data?.resources:null;
+        const result=O.settle({terms:siege.occupationTerms,ships:siege.ships,cargo:siege.cargo,resources:source || {},now});
+        // Prepara l'intera liquidazione prima delle mutazioni; nessun accredito su un bersaglio sostituito.
+        O.recordEnd(universe,siege.targetCoords,siege.occupationFleetId,now);
+        if (source && target.kind==='planet') Object.assign(target.planet.resources,result.resources);
+        else if (source && target.kind==='bot') {
+          const k=O.key(siege.targetCoords);
+          universe.galaxyDeltas[k]={...(universe.galaxyDeltas[k]||{}),resourcesOverride:result.resources};
+        }
+        returnedCargo=result.cargo;
+        returnStart=Math.min(now,siege.occupationTerms.endAt);
+      }
+      universe.activeSieges.splice(idx,1);
       universe.fleetsInFlight.push({
-        id: 'flt_ret_' + now + '_' + Math.random().toString(36).slice(2, 6),
+        id: siege.occupationTerms ? siege.occupationFleetId : 'flt_ret_' + now + '_' + Math.random().toString(36).slice(2, 6),
         originPlanetId: siege.originPlanetId,
             originGalatticaId: siege.originGalatticaId,
             birthBacinoAt: siege.birthBacinoAt,
@@ -545,15 +582,15 @@
         mission: siege.type,
         ships: { ...siege.ships },
         cargo: {
-          metal: Math.floor(siege.cargo?.metal || 0),
-          crystal: Math.floor(siege.cargo?.crystal || 0),
-          deuterium: Math.floor(siege.cargo?.deuterium || 0)
+          metal: Math.floor(returnedCargo?.metal || 0),
+          crystal: Math.floor(returnedCargo?.crystal || 0),
+          deuterium: Math.floor(returnedCargo?.deuterium || 0)
         },
         status: 'returning',
-        departureTime: now - stats.durationSec * 1000,
-        arrivalTime: now,
-        returnStartTime: now,
-        returnTime: now + stats.durationSec * 1000
+        departureTime: returnStart - stats.durationSec * 1000,
+        arrivalTime: returnStart,
+        returnStartTime: returnStart,
+        returnTime: returnStart + stats.durationSec * 1000
       });
 
       if (reasonText) {
