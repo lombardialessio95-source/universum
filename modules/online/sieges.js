@@ -164,22 +164,41 @@
     const uniSnap = await uniRef.get().catch(() => null);
     const realSpeed = uniSnap && uniSnap.exists ? (uniSnap.data().speed || 10) : 10;
 
+    function returnUpdate(current) {
+      const durationSec = window.UniversumGalaxy?.getFleetSpeedAndFuel
+        ? Math.max(5, window.UniversumGalaxy.getFleetSpeedAndFuel({ speed: realSpeed, researches: {} }, current.ships, window.UniversumGalaxy.calculateDistance(current.targetCoords, current.originCoords)).durationSec || 60)
+        : 60;
+      const eta = now + durationSec * 1000;
+      return { status:'returning', phase:'IN RITORNO', resolved:false, arrivalTime:eta, returnTime:eta,
+        ...(pendingRansom ? {pendingRansom} : {}) };
+    }
+
     let transitioned = false;
     for (const d of snap.docs) {
       const fleet = normalizeOnlineFleet(d.data(), d.id);
       if (fleet.resolved || (fleet.status !== 'embargo' && fleet.status !== 'occupy')) continue;
-      const durationSec = window.UniversumGalaxy?.getFleetSpeedAndFuel
-        ? Math.max(5, window.UniversumGalaxy.getFleetSpeedAndFuel({ speed: realSpeed, researches: {} }, fleet.ships, window.UniversumGalaxy.calculateDistance(fleet.targetCoords, fleet.originCoords)).durationSec || 60)
-        : 60;
-      await d.ref.update({
-        status: 'returning',
-        phase: 'IN RITORNO',
-        resolved: false,
-        arrivalTime: now + durationSec * 1000,
-        returnTime: now + durationSec * 1000,
-        ...(pendingRansom ? { pendingRansom } : {})
-      }).catch((e) => _mpNotifyError('rientro flotta assediante', e));
-      transitioned = true;
+      try {
+        if (fleet.status === 'occupy') {
+          // Il registro può sopravvivere al pianeta. Il controllo va fatto
+          // con la rilettura della flotta, non sulla query per coordinate.
+          const changed = await db.runTransaction(async tx => {
+            const fresh = await tx.get(d.ref);
+            if (!fresh.exists) return false;
+            const current = normalizeOnlineFleet(fresh.data(), d.id);
+            if (current.resolved || current.status !== 'occupy' || current.targetKey !== targetKey) return false;
+            const slot = await tx.get(uniRef.collection('occupationSlots').doc(targetKey));
+            if (slot.exists && slot.data().fleetId === d.id) return false;
+            tx.update(d.ref, returnUpdate(current));
+            return true;
+          });
+          transitioned = transitioned || changed;
+        } else {
+          await d.ref.update(returnUpdate(fleet));
+          transitioned = true;
+        }
+      } catch (e) {
+        _mpNotifyError('rientro flotta assediante', e);
+      }
     }
     return transitioned;
   }
@@ -192,6 +211,13 @@
     return [['occupy',planet?.occupation],['embargo',planet?.embargo]]
       .filter(([type,m])=>m && (pay || (type==='occupy' ? m.occupierUid : m.attackerUid)===uid));
   }
+  function requireLegacyOccupation(planet,uid,pay) {
+    const marker=planet?.occupation;
+    if (marker?.version === 2 && (pay || marker.occupierUid === uid)) {
+      throw Error('Occupazione V2: questa operazione non è disponibile tramite il percorso precedente.');
+    }
+  }
+
   async function settleIdentifiedSieges(uniRef,planetRef,key,uid,pre,guard,speed,pay) {
     const expected=siegeMarkers(pre,uid,pay);
     if (!expected.length || expected.some(([,m])=>!m.fleetId)) throw Error('Flotta assediante non identificabile.');
@@ -203,6 +229,7 @@
       if (!snap.exists) throw Error('Pianeta non trovato.');
       const pl=snap.data();
       if (pay && pl.ownerUid!==uid) throw Error('Non sei il proprietario di questo pianeta.');
+      requireLegacyOccupation(pl,uid,pay);
       const current=siegeMarkers(pl,uid,pay);
       if (!current.length) throw Error(pay ? 'Nessun embargo o occupazione attiva su questo pianeta.' : 'Non hai assedi attivi su questo pianeta.');
       if (current.length!==expected.length || current.some(([type,m],i)=>type!==expected[i][0] ||
@@ -260,10 +287,11 @@
     const planetRef = uniRef.collection('planets').doc(key);
     let paidRansom = null;
     let siegeShipsForReturn = null;
-    const uniSnapPay = await uniRef.get().catch(() => null);
-    const paySpeed = uniSnapPay && uniSnapPay.exists ? (uniSnapPay.data().speed || 10) : 10;
     const prePlSnap = await planetRef.get().catch(() => null);
     const prePl = prePlSnap && prePlSnap.exists ? prePlSnap.data() : null;
+    requireLegacyOccupation(prePl,user.uid,true);
+    const uniSnapPay = await uniRef.get().catch(() => null);
+    const paySpeed = uniSnapPay && uniSnapPay.exists ? (uniSnapPay.data().speed || 10) : 10;
     if (siegeMarkers(prePl,user.uid,true).some(([,m])=>m.fleetId)) {
       await settleIdentifiedSieges(uniRef,planetRef,key,user.uid,prePl,guard,paySpeed,true);
       return;
@@ -286,6 +314,7 @@
       if (!snap.exists) throw new Error('Pianeta non trovato.');
       const pl = snap.data();
       if (pl.ownerUid !== user.uid) throw new Error('Non sei il proprietario di questo pianeta.');
+      requireLegacyOccupation(pl,user.uid,true);
 
       const siege = pl.occupation || pl.embargo;
       const isOcc = Boolean(pl.occupation);
@@ -352,6 +381,7 @@
     const planetRef = uniRef.collection('planets').doc(key);
     const prePlSnapL = await planetRef.get().catch(() => null);
     const prePlL = prePlSnapL && prePlSnapL.exists ? prePlSnapL.data() : null;
+    requireLegacyOccupation(prePlL,user.uid,false);
     if (siegeMarkers(prePlL,user.uid,false).some(([,m])=>m.fleetId)) {
       const uniSnap=await uniRef.get().catch(()=>null);
       const speed=uniSnap?.exists ? (uniSnap.data().speed || 10) : 10;
@@ -376,6 +406,7 @@
       if (!snap.exists) throw new Error('Pianeta non trovato.');
       const pl = snap.data();
 
+      requireLegacyOccupation(pl,user.uid,false);
       const isMyEmbargo = pl.embargo && pl.embargo.attackerUid === user.uid;
       const isMyOccupation = pl.occupation && pl.occupation.occupierUid === user.uid;
       if (!isMyEmbargo && !isMyOccupation) {

@@ -142,4 +142,70 @@ test('Ransom with two explicit markers: existing occupation priority, one ransom
  const a=t+'/fleets/occ-pay',b=t+'/fleets/emb-pay';store.set(a,mk('occ-pay','occupy'));store.set(b,mk('emb-pay','embargo'));const marker={originCoords:enemy.coords,startedAt:time-1000};store.get(home).occupation={...marker,fleetId:'occ-pay',occupierUid:'u2',ransom};store.get(home).embargo={...marker,fleetId:'emb-pay',attackerUid:'u2',ransom:{metal:777,crystal:0,deuterium:0}};
  await api.payOnlineSiegeRansom('F3',p.coords);assert.equal(store.get(home).occupation,null);assert.equal(store.get(home).embargo,null);assert.deepEqual(store.get(home).inbox.resources,{metal:-100,crystal:-50,deuterium:-25});assert.equal(store.get(a).status,'returning');assert.equal(store.get(b).status,'returning');assert.deepEqual(store.get(a).pendingRansom,ransom);assert.equal(store.get(b).pendingRansom,undefined);
 });
+function registeredSiegeFixture(action, withId=true) {
+ const {p,enemy}=setup();const paying=action==='payOnlineSiegeRansom';
+ const planetKey=paying?home:botKey,coords=paying?p.coords:enemy.coords;
+ const originCoords=paying?enemy.coords:p.coords,occupierUid=paying?'u2':'u1';
+ const fleetId='occupy-v2',fleetKey=t+'/fleets/'+fleetId;
+ const occupation={version:2,epoch:'epoch-13',endAt:time+day,startedAt:time-1000,occupierUid,originCoords,
+   garrisonShips:{smallCargo:1},ransom:{metal:100,crystal:50,deuterium:25},...(withId?{fleetId}:{})};
+ store.get(planetKey).occupation=occupation;
+ store.get(planetKey).embargo=null;
+ store.set(fleetKey,{id:fleetId,mission:'occupy',status:'occupy',phase:'IN OCCUPAZIONE',
+   resolved:false,attackerUid:occupierUid,defenderUid:paying?'u1':'u2',originCoords,targetCoords:coords,
+   targetKey:planetKey.split('/').pop(),ships:{smallCargo:1},cargo:{metal:17},siegeStartedAt:occupation.startedAt});
+ return {coords,planetKey,fleetKey,occupation};
+}
+for(const action of ['payOnlineSiegeRansom','liftOnlineSiege']) {
+ for(const withId of [true,false]) test(action+': registered occupation never goes through the legacy terminal ('+withId+')',async()=>{
+   const {coords}=registeredSiegeFixture(action,withId),before=clone([...store]);
+   await assert.rejects(api[action]('F3',coords),/Occupazione V2/);
+   assert.deepEqual([...store],before);
+ });
+ for(const withId of [true,false]) test(action+': re-checks registered occupation inside the transaction ('+withId+')',async()=>{
+   const {coords,planetKey}=registeredSiegeFixture(action,withId);
+   delete store.get(planetKey).occupation.version;
+   const run=db.runTransaction;
+   let expected;
+   db.runTransaction=function(fn) {
+     store.get(planetKey).occupation.version=2;bump(planetKey);
+     expected=clone([...store]);
+     return run.call(this,fn);
+   };
+   try {
+     await assert.rejects(api[action]('F3',coords),/Occupazione V2/);
+     assert.deepEqual([...store],expected);
+   } finally {db.runTransaction=run;}
+ });
+}
+test('An identified embargo may be lifted without touching a different registered occupation',async()=>{
+ const {coords,planetKey,fleetKey,occupation}=registeredSiegeFixture('liftOnlineSiege');
+ const targetKey=planetKey.split('/').pop(),embargo=t+'/fleets/legacy-embargo';
+ const occupationFleet=clone(store.get(fleetKey));
+ store.set(fleetKey,{...occupationFleet,attackerUid:'another-occupier'});
+ store.get(planetKey).occupation={...occupation,occupierUid:'another-occupier'};
+ store.set(embargo,{...occupationFleet,id:'legacy-embargo',mission:'embargo',status:'embargo',phase:'IN EMBARGO',targetKey});
+ store.get(planetKey).embargo={fleetId:'legacy-embargo',attackerUid:'u1',originCoords:occupation.originCoords,
+   startedAt:occupation.startedAt};
+ const oldFleet=clone(store.get(fleetKey)),oldMarker=clone(store.get(planetKey).occupation);
+ await api.liftOnlineSiege('F3',coords);
+ assert.equal(store.get(embargo).status,'returning');
+ assert.equal(store.get(planetKey).embargo,null);
+ assert.deepEqual(store.get(fleetKey),oldFleet);
+ assert.deepEqual(store.get(planetKey).occupation,oldMarker);
+});
+test('Legacy return by coordinates leaves a registered fleet alone after conquest',async()=>{
+ const {coords,planetKey,fleetKey,occupation}=registeredSiegeFixture('liftOnlineSiege');
+ const targetKey=planetKey.split('/').pop(),slotKey=t+'/occupationSlots/'+targetKey;
+ const legacyFleetKey=t+'/fleets/legacy-occ';
+ store.set(legacyFleetKey,{...clone(store.get(fleetKey)),id:'legacy-occ'});
+ store.get(planetKey).occupation={occupierUid:'u1',originCoords:occupation.originCoords,startedAt:time-500};
+ store.set(slotKey,{fleetId:'occupy-v2',epoch:occupation.epoch,endAt:time-1000,ownerUid:'u2',
+   targetId:store.get(planetKey).id,forfeitedAt:time-500});
+ const oldFleet=clone(store.get(fleetKey)),oldSlot=clone(store.get(slotKey));
+ await api.liftOnlineSiege('F3',coords);
+ assert.equal(store.get(legacyFleetKey).status,'returning');
+ assert.deepEqual(store.get(fleetKey),oldFleet);
+ assert.deepEqual(store.get(slotKey),oldSlot);
+});
 (async()=>{const old=Date.now;Date.now=()=>time;let bad=0;try{for(const [n,f] of tests){try{await f();console.log('PASS',n);}catch(e){bad++;console.error('FAIL',n,e.stack);}}}finally{Date.now=old;}console.log('M-RESIDUI ONLINE',tests.length-bad+'/'+tests.length);if(bad)process.exitCode=1;})();
