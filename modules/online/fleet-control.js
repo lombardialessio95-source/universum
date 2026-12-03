@@ -35,6 +35,7 @@
   }
   function clearLiveFleetDocs(uniId, uid) {
     _liveFleetDocs.delete(_fleetCacheKey(uniId, uid));
+    G.clearOccupationReturnChecks?.(uniId,uid);
   }
 
 
@@ -826,7 +827,7 @@
 
 
   async function forceCleanupOnlineFleet(uniRef, fleet, fleetRef, reason) {
-    if (fleet.targetGalatticaId || fleet.originGalatticaKey || fleet.birthBacinoAt!==undefined || fleet.carrierHangars?.length) return false;
+    if (fleet.targetGalatticaId || fleet.originGalatticaKey || fleet.birthBacinoAt!==undefined || fleet.carrierHangars?.length || fleet.occupationTermsV2) return false;
     const db = getDB();
     const now = Date.now();
     const creditRef = await _resolveCreditRef(uniRef, fleet.attackerUid, fleet.originCoords);
@@ -838,6 +839,7 @@
         const freshSnap = await tx.get(fleetRef);
         if (!freshSnap.exists || freshSnap.data().resolved || freshSnap.data().status === 'completed') return;
         const fresh = freshSnap.data();
+        if (fresh.occupationTermsV2) return;
         const homeSnap = await tx.get(creditRef);
         if (!homeSnap.exists || homeSnap.data().ownerUid !== fresh.attackerUid) {
           throw Error('Colonia di rientro non disponibile.');

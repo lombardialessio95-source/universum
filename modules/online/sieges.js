@@ -38,7 +38,7 @@
       const uid = getAuth().currentUser?.uid;
       if (!uid || (fleet.attackerUid !== uid && fleet.defenderUid !== uid)) continue;
       if (fleet.resolved) continue;
-      if (fleet.status === 'embargo' || fleet.status === 'occupy') continue;
+      if (fleet.status === 'embargo' || fleet.status === 'occupy' || fleet.occupationTermsV2) continue;
       if (_fleetDueTime(fleet) <= now) {
         guard.check();
         await forceCleanupOnlineFleet(uniRef, fleet, d.ref, 'repair-button');
@@ -185,7 +185,7 @@
             const fresh = await tx.get(d.ref);
             if (!fresh.exists) return false;
             const current = normalizeOnlineFleet(fresh.data(), d.id);
-            if (current.resolved || current.status !== 'occupy' || current.targetKey !== targetKey) return false;
+            if (current.resolved || current.status !== 'occupy' || current.occupationTermsV2 || current.targetKey !== targetKey) return false;
             const slot = await tx.get(uniRef.collection('occupationSlots').doc(targetKey));
             if (slot.exists && slot.data().fleetId === d.id) return false;
             tx.update(d.ref, returnUpdate(current));

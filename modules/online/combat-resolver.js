@@ -42,6 +42,55 @@
     return ref;
   }
 
+  // Un tentativo per epoca alla sessione: nessuna query ai registri ad ogni
+  // tick. Al rientro nell'universo o al riavvio del listener si può riprovare.
+  const occupationReturnChecks = new Map();
+  const occupationSessionKey = (uniId,uid) => JSON.stringify([uniId,uid]);
+  function clearOccupationReturnChecks(uniId,uid) {
+    occupationReturnChecks.delete(occupationSessionKey(uniId,uid));
+  }
+  async function returnForfeitedOccupations(uniRef,uniId,uid,docs,now) {
+    const key=occupationSessionKey(uniId,uid);
+    const checked=occupationReturnChecks.get(key) || new Set();
+    let attempted=0;
+    for (const doc of docs) {
+      const data=doc.data(), terms=data.occupationTermsV2;
+      if (data.mission!=='occupy' || data.status!=='occupy' || data.resolved || data.attackerUid!==uid ||
+          !Number.isSafeInteger(terms?.endAt) || terms.endAt>now || typeof terms.epoch!=='string') continue;
+      const attempt=JSON.stringify([doc.id,terms.epoch]);
+      if (checked.has(attempt)) continue;
+      if (attempted++>=10) break;
+      checked.add(attempt);
+      occupationReturnChecks.set(key,checked);
+      try {
+        await getDB().runTransaction(async tx => {
+          if (getAuth().currentUser?.uid!==uid) return;
+          const fresh=await tx.get(doc.ref);
+          const f=fresh.data(), t=f?.occupationTermsV2;
+          if (!f || f.attackerUid!==uid || f.mission!=='occupy' || f.status!=='occupy' || f.resolved ||
+              terms.epoch!==t?.epoch || t.endAt!==terms.endAt || t.startedAt!==f.siegeStartedAt ||
+              typeof t.targetId!=='string' || typeof f.targetKey!=='string' || !f.targetKey) return;
+          const snap=await tx.get(uniRef.collection('occupationSlots').doc(f.targetKey));
+          const slot=snap.data();
+          if (!slot || slot.fleetId!==doc.id || slot.epoch!==t.epoch || slot.targetId!==t.targetId ||
+              slot.ownerUid!==(f.defenderUid ?? null) || slot.endAt!==t.endAt ||
+              typeof slot.forfeitedAt?.toMillis!=='function' || slot.forfeitedAt.toMillis()<t.endAt) return;
+          if (!Number.isSafeInteger(f.arrivalTime) || !Number.isSafeInteger(f.returnTime) ||
+              f.arrivalTime<=0 || f.returnTime<=f.arrivalTime || f.cargo?.deuterium!==t.reserveD) return;
+          const {remainingD}=window.UniversumOccupation.clock(t,t.endAt);
+          if (window.UniversumOccupation.fleetStats(f.ships).hourlyBurn!==t.hourlyBurn) return;
+          const eta=t.endAt+(f.returnTime-f.arrivalTime);
+          if (!Number.isSafeInteger(eta) || getAuth().currentUser?.uid!==uid) return;
+          tx.update(doc.ref,{status:'returning',phase:'IN RITORNO',arrivalTime:eta,returnTime:eta,
+            'cargo.deuterium':remainingD});
+        });
+      } catch (e) {
+        // Il nuovo accesso permette di riprovare; nessun polling aggiuntivo.
+        _mpNotifyError('rientro Occupazione V2 rinviato',e);
+      }
+    }
+  }
+
   const _resolutionInFlight = new Map();
   // Piano B solo quando i listener falliscono: una query per account e non
   // il vecchio scan globale eseguito ogni 3 secondi.
@@ -194,12 +243,13 @@
 
     // I tick dell'embargo vengono aggregati (non 2 scritture ogni 3 secondi).
     await processEmbargoFleets(uniRef, authorizedDocs, now, speed);
+    await returnForfeitedOccupations(uniRef,uniId,resolverUid,authorizedDocs,now);
 
     const arrivedDocs = authorizedDocs
       .map((d) => ({ doc: d, fleet: normalizeOnlineFleet(d.data(), d.id) }))
       .filter(({ fleet }) => !fleet.resolved && (fleet.status === 'outbound' || fleet.status === 'returning') && _fleetDueTime(fleet) <= now
         && !(fleet.mission==='expedition' && fleet.attackerUid!==resolverUid)
-        && !(fleet.status==='returning' && (fleet.originGalatticaKey || fleet.originPlanetId) && fleet.attackerUid!==resolverUid))
+        && !(fleet.status==='returning' && (fleet.originGalatticaKey || fleet.originPlanetId || fleet.occupationTermsV2) && fleet.attackerUid!==resolverUid))
       .sort((a, b) => _fleetDueTime(a.fleet) - _fleetDueTime(b.fleet))
       .slice(0, 10);
     if (arrivedDocs.length === 0) return;
@@ -888,6 +938,6 @@
     }
   }
 
-  Object.assign(G, { resolveArrivedOnlineFleets });
+  Object.assign(G, { resolveArrivedOnlineFleets, clearOccupationReturnChecks });
 
 })();

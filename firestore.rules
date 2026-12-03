@@ -555,7 +555,7 @@ service cloud.firestore {
     function validNewFleetCreate(uniId,fleetId) {
       let d=request.resource.data;
       let npc=d.attackerUid!=request.auth.uid;
-      return validFleetAlias(d) && validNewFleetCargo(d) && validNewFleetClock(d,npc)
+      return !('occupationTermsV2' in d) && validFleetAlias(d) && validNewFleetCargo(d) && validNewFleetClock(d,npc)
         && validFleetCoordinatePair(uniId,d,npc)
         && validExpeditionVersion(d)
         && (!('rewardRulesVersion' in d) || expeditionPilotMatches(uniId,d))
@@ -674,6 +674,44 @@ service cloud.firestore {
     }
     function occupationSlotPath(uniId,planetId) {
       return /databases/$(database)/documents/online_universes/$(uniId)/occupationSlots/$(planetId);
+    }
+    // I14: consegna senza bottino da un'epoca già rinunciata. I termini
+    // iniziali saranno scritti soltanto dalla futura attivazione accoppiata.
+    function occupationReserveAfterExpiry(t) {
+      let spentAtCap=t.hourlyBurn*168;
+      return t.endAt-t.startedAt==604800000 && t.reserveD>spentAtCap
+        ? t.reserveD-spentAtCap : 0;
+    }
+    function occupationExpiryTerms(t,old) {
+      let elapsed=t.endAt-t.startedAt;
+      return t.version==1 && t.epoch is string && t.targetId is string
+        && t.startedAt is int && t.startedAt==old.siegeStartedAt
+        && t.endAt is int && t.hourlyBurn is int && t.hourlyBurn>=40 && t.hourlyBurn<=9007199254740991
+        && t.reserveD is int && t.reserveD>=0 && t.reserveD<=9007199254740991 && t.reserveD==old.cargo.deuterium
+        && elapsed>=0 && elapsed<=604800000;
+    }
+    function validForfeitedOccupationReturn(uniId,fleetId,old,next) {
+      let t=old.occupationTermsV2;
+      let slot=get(occupationSlotPath(uniId,old.targetKey)).data;
+      return old.mission=='occupy' && old.status=='occupy' && old.resolved==false
+        && old.arrivalTime is int && old.returnTime is int && old.arrivalTime>0 && old.returnTime>old.arrivalTime
+        && occupationExpiryTerms(t,old) && slot.fleetId==fleetId && slot.epoch==t.epoch && slot.targetId==t.targetId
+        && slot.ownerUid==old.get('defenderUid',null) && slot.endAt==t.endAt
+        && slot.forfeitedAt is timestamp && slot.forfeitedAt.toMillis()>=t.endAt
+        && slot.forfeitedAt<=request.time
+        && next.status=='returning' && next.phase=='IN RITORNO'
+        && next.arrivalTime==t.endAt+(old.returnTime-old.arrivalTime) && next.returnTime==next.arrivalTime
+        && next.diff(old).affectedKeys().hasOnly(['status','phase','arrivalTime','returnTime','cargo'])
+        && next.cargo.diff(old.cargo).affectedKeys().hasOnly(['deuterium'])
+        && next.cargo.deuterium==occupationReserveAfterExpiry(t);
+    }
+    function validRegisteredOccupationFleetChange(uniId,fleetId,old,next) {
+      return request.auth.uid==old.attackerUid && (
+        (old.status=='occupy' && validForfeitedOccupationReturn(uniId,fleetId,old,next))
+        || (old.status=='returning' && next.status=='completed'
+          && next.diff(old).affectedKeys().hasOnly(['status','phase','resolved','completedAt','schemaVersion'])
+          && validFleetStructuralUpdate(old,next,fleetTimestampClock(request.time)))
+      );
     }
     function matchesExpiredOccupation(planet,slot) {
       let marker=planet.occupation;
@@ -973,8 +1011,11 @@ service cloud.firestore {
         // P-R3: aggiornamento consentito a chiunque autenticato, MA solo sui campi di risoluzione.
         // Questo impedisce a un client malevolo di cambiare attackerUid, targetCoords, originCoords,
         // o di riscrivere ships/cargo con valori inventati durante il volo.
+        allow update: if signedIn() && fleetParty() && ('occupationTermsV2' in resource.data)
+          && validRegisteredOccupationFleetChange(uniId,fleetId,resource.data,request.resource.data);
         allow update: if signedIn() && fleetParty() ? (
-          (resource.data.get('rewardRulesVersion',0)!=2 || resource.data.attackerUid==request.auth.uid)
+          !('occupationTermsV2' in resource.data)
+          && (resource.data.get('rewardRulesVersion',0)!=2 || resource.data.attackerUid==request.auth.uid)
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(fleetFieldsForUpdate())
           && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['crepuscoloDamaged'])
             || (resource.data.status == 'outbound' && request.resource.data.status in ['returning','embargo','occupy']
