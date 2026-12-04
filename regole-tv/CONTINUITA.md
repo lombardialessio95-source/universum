@@ -1,5 +1,5 @@
 # REGOLE TV — Documento di continuità
-Revisione 0.51 | 4 dicembre 2026 | Stato: studio preliminare, nessuna implementazione.
+Revisione 0.52 | 4 dicembre 2026 | Stato: studio preliminare, nessuna implementazione.
 
 ## 1. Mandato e metodo
 Progetto autonomo del proprietario, trasposizione di un suo gioco da tavolo, titolo di lavoro Un triste ritorno. PRELIMINARE raccoglie e valuta le regole, propone alternative e procede una domanda alla volta. Privilegiare semplicità di gioco e programmazione. Separare decisioni approvate, regole originali da adattare e proposte; non inventare approvazioni. Nessun codice, pubblicazione o intervento sul gioco UNIVERSUM autorizzato da questo mandato. Il presente archivio temporaneo è ospitato nel repository UNIVERSUM su branch separato regole-tv; non integrare in main. Migrare in repository autonomo quando disponibile. Repository pubblico: questo nome non garantisce riservatezza.
@@ -7,7 +7,7 @@ Progetto autonomo del proprietario, trasposizione di un suo gioco da tavolo, tit
 ## 2. Ambientazione e struttura
 Una nave spaziale entra accidentalmente in un tunnel e raggiunge una regione sconosciuta della galassia; l'equipaggio deve tornare a casa. Partita cooperativa con possibilità di traditore. Gruppo da almeno quattro partecipanti secondo idea iniziale, massimo da definire; GM facoltativo. Tablet centrale come plancia condivisa, telefoni come interfacce individuali. Ogni giocatore controlla il suo personaggio; comandante seleziona la squadra di missione fino a quattro persone, includendo se stesso se partecipa. I personaggi inviati compaiono sulla mappa, quelli ritirati non vi compaiono.
 
-## 3. Regole approvate (01–52); indagine 53–58 e ammutinamento 59–61 in definizione
+## 3. Regole approvate (01–52); indagine 53–58 e ammutinamento 59–62 in definizione
 ### 01 — Durata
 Libera, nessun limite temporale o massimo di turni. Salvataggio/ripresa tra sessioni consigliato, modalità da definire.
 ### 02 — Navigazione
@@ -185,6 +185,9 @@ Il proprietario conferma il diritto di voto dei membri operativi, comandante com
 ### 61 — Partecipazione del comandante all'ammutinamento
 Il comandante non partecipa alla richiesta iniziale automatica di ammutinamento. Nella votazione segreta successiva al dibattito può votare come gli altri membri operativi. Interpretazione operativa proposta: calcolare la maggioranza assoluta iniziale sui soli membri operativi diversi dal comandante, ossia sui giocatori aventi diritto alla richiesta iniziale; non includere GM o personaggi indisponibili. Regole di elezione, parità e mancata risposta ancora da definire.
 
+### 62 — Elezione del comandante dopo ammutinamento
+Dopo il dibattito ogni avente diritto esprime un solo voto segreto per un candidato. Vince chi riceve più voti; in caso di parità al primo posto rimane in carica il comandante attuale. Il proprietario desidera che gli ammutinamenti e i cambi di comando possano avvenire frequentemente e generare attriti tra i giocatori; non introdurre limitazioni artificiali alla frequenza senza approvazione. Restano da definire il nuovo incarico del comandante deposto, l'eventuale scambio di ruoli, le mancate risposte e gli effetti sugli incarichi temporanei.
+
 ## 8. Architettura preliminare
 
 ### Direttiva del proprietario — multiplayer fidato (rev. 0.51)
@@ -193,7 +196,7 @@ Gioco da tavolo digitalizzato per il proprietario e i suoi amici, non progettato
 Preferenza del proprietario: GitHub + Firebase, esperienza UNIVERSUM. GitHub Pages come ipotesi pubblicazione, browser/PWA, tablet plancia e smartphone individuali. Piano Spark come obiettivo, Firestore vs Realtime Database ancora da decidere dopo regolamento. Wi-Fi locale senza Internet escluso prima fase; separare logica, interfacce e sincronizzazione per eventuale futuro. Sicurezza per ruoli, dati segreti, concorrenza di azioni, riconnessione, salvataggi da progettare; assenza di GM richiede validazione e casualità affidabili, da verificare con limiti Spark. Non promettere sicurezza forte o fattibilità definitiva prima del prototipo.
 
 ## 9. Questioni aperte e prossimo passo
-Ultima decisione: interazioni esclusive e rendimento 3/2/1 per deposito; ricambi e scorte mediche tramite ricerca nei dungeon. Distribuzione carburante 50/50 approvata. Prossimo passo: definire maggioranza per elezione del comandante, una domanda alla volta; arrotondamento e momento penalità Universo dello specchio restano da confermare. Da definire: numero giocatori, assegnazione/cumulo ruoli, statistiche, azioni planetarie e combattimenti, risorse e commercio, effetti speciali, indizi automatici, votazioni, salvataggi, fine fase operativa, limiti GM, bilanciamento, architettura e sicurezza. 
+Ultima decisione: interazioni esclusive e rendimento 3/2/1 per deposito; ricambi e scorte mediche tramite ricerca nei dungeon. Distribuzione carburante 50/50 approvata. Prossimo passo: definire incarico del comandante deposto dopo l'elezione, una domanda alla volta; arrotondamento e momento penalità Universo dello specchio restano da confermare. Da definire: numero giocatori, assegnazione/cumulo ruoli, statistiche, azioni planetarie e combattimenti, risorse e commercio, effetti speciali, indizi automatici, votazioni, salvataggi, fine fase operativa, limiti GM, bilanciamento, architettura e sicurezza. 
 ## 10. Registro revisioni
 0.01: ambientazione e primi eventi.
 0.02–0.03: ruoli, guardiamarina e proposte abilità.
@@ -245,3 +248,4 @@ Ultima decisione: interazioni esclusive e rendimento 3/2/1 per deposito; ricambi
 0.49: confermato diritto di voto dei membri operativi e domanda automatica di ammutinamento a inizio di ogni turno.
 0.50: approvata esclusione del comandante dalla richiesta iniziale di ammutinamento e sua partecipazione all'elezione segreta.
 0.51: direttiva del proprietario di adottare multiplayer fidato per amici, rinunciando ad anti-cheat e segretezza resistente a ispezione tecnica; mantenere solo protezioni e controlli funzionali essenziali, segretezza nell'interfaccia normale.
+0.52: approvata elezione a voto segreto singolo, pluralità dei voti e permanenza del comandante in caso di parità; desiderata frequenza naturale degli ammutinamenti per creare attriti.
