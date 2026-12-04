@@ -1,5 +1,5 @@
 # REGOLE TV — Documento di continuità
-Revisione 0.29 | 4 dicembre 2026 | Stato: studio preliminare, nessuna implementazione.
+Revisione 0.30 | 4 dicembre 2026 | Stato: studio preliminare, nessuna implementazione.
 
 ## 1. Mandato e metodo
 Progetto autonomo del proprietario, trasposizione di un suo gioco da tavolo, titolo di lavoro Un triste ritorno. PRELIMINARE raccoglie e valuta le regole, propone alternative e procede una domanda alla volta. Privilegiare semplicità di gioco e programmazione. Separare decisioni approvate, regole originali da adattare e proposte; non inventare approvazioni. Nessun codice, pubblicazione o intervento sul gioco UNIVERSUM autorizzato da questo mandato. Il presente archivio temporaneo è ospitato nel repository UNIVERSUM su branch separato regole-tv; non integrare in main. Migrare in repository autonomo quando disponibile. Repository pubblico: questo nome non garantisce riservatezza.
@@ -7,7 +7,7 @@ Progetto autonomo del proprietario, trasposizione di un suo gioco da tavolo, tit
 ## 2. Ambientazione e struttura
 Una nave spaziale entra accidentalmente in un tunnel e raggiunge una regione sconosciuta della galassia; l'equipaggio deve tornare a casa. Partita cooperativa con possibilità di traditore. Gruppo da almeno quattro partecipanti secondo idea iniziale, massimo da definire; GM facoltativo. Tablet centrale come plancia condivisa, telefoni come interfacce individuali. Ogni giocatore controlla il suo personaggio; comandante seleziona la squadra di missione fino a quattro persone, includendo se stesso se partecipa. I personaggi inviati compaiono sulla mappa, quelli ritirati non vi compaiono.
 
-## 3. Regole approvate (01–39)
+## 3. Regole approvate (01–40)
 ### 01 — Durata
 Libera, nessun limite temporale o massimo di turni. Salvataggio/ripresa tra sessioni consigliato, modalità da definire.
 ### 02 — Navigazione
@@ -120,11 +120,14 @@ Medico: cura speciale +20 PV al costo di 1 scorta medica. Guardiamarina speciali
 ### 39 — Abilità speciali dei guardiamarina
 Ingegneria: riduce del 50% l'attacco di un nemico per un round (ufficiale impedisce l'attacco). Comunicazioni: riduce del 25% la difesa di un nemico per un round (ufficiale 50%). Sicurezza: aumenta del 50% il danno del proprio attacco normale (ufficiale 100%). Medicina: cura +10 PV, costo 2 scorte secondo regola 38. Operazioni: riduce del 25% i danni ricevuti da un compagno per un round (primo ufficiale 50%). Una sola abilità per personaggio per scontro; effetti temporanei di un round. Nessuna specializzazione comandante per i guardiamarina. Arrotondamenti e accumulo modificatori ancora da definire.
 
+### 40 — Categorie dei nemici
+Due categorie: debole e normale. Esclusi elite e boss per scelta del proprietario. La difficoltà degli incontri dipende soprattutto dal numero di nemici, non da singoli avversari eccessivamente potenti. Ogni nemico usa uno dei quattro comportamenti approvati; nessuna abilità speciale dei nemici ordinari secondo proposta accettata. Statistiche indicative da bilanciare (vita/attacco/difesa): debole 30/15/5, normale 60/25/10. Numero massimo di nemici per stanza, composizione dei gruppi e bilanciamento rispetto alla squadra ancora da definire.
+
 ## 8. Architettura preliminare
 Preferenza del proprietario: GitHub + Firebase, esperienza UNIVERSUM. GitHub Pages come ipotesi pubblicazione, browser/PWA, tablet plancia e smartphone individuali. Piano Spark come obiettivo, Firestore vs Realtime Database ancora da decidere dopo regolamento. Wi-Fi locale senza Internet escluso prima fase; separare logica, interfacce e sincronizzazione per eventuale futuro. Sicurezza per ruoli, dati segreti, concorrenza di azioni, riconnessione, salvataggi da progettare; assenza di GM richiede validazione e casualità affidabili, da verificare con limiti Spark. Non promettere sicurezza forte o fattibilità definitiva prima del prototipo.
 
 ## 9. Questioni aperte e prossimo passo
-Ultima decisione: interazioni esclusive e rendimento 3/2/1 per deposito; ricambi e scorte mediche tramite ricerca nei dungeon. Distribuzione carburante 50/50 approvata. Prossimo passo: definire tipologie e difficoltà dei nemici nei dungeon, una domanda alla volta. Da definire: numero giocatori, assegnazione/cumulo ruoli, statistiche, azioni planetarie e combattimenti, risorse e commercio, effetti speciali, indizi automatici, votazioni, salvataggi, fine fase operativa, limiti GM, bilanciamento, architettura e sicurezza. 
+Ultima decisione: interazioni esclusive e rendimento 3/2/1 per deposito; ricambi e scorte mediche tramite ricerca nei dungeon. Distribuzione carburante 50/50 approvata. Prossimo passo: definire quantità e composizione dei nemici per incontro, una domanda alla volta. Da definire: numero giocatori, assegnazione/cumulo ruoli, statistiche, azioni planetarie e combattimenti, risorse e commercio, effetti speciali, indizi automatici, votazioni, salvataggi, fine fase operativa, limiti GM, bilanciamento, architettura e sicurezza. 
 ## 10. Registro revisioni
 0.01: ambientazione e primi eventi.
 0.02–0.03: ruoli, guardiamarina e proposte abilità.
@@ -154,3 +157,4 @@ Ultima decisione: interazioni esclusive e rendimento 3/2/1 per deposito; ricambi
 0.27: approvate scorte mediche della spedizione, cure libere fuori combattimento a costo 1/2/3 e cura in combattimento riservata al medico; guardiamarina medico da chiarire.
 0.28: approvata cura in combattimento del guardiamarina medico (+10 PV, costo 2 scorte, una volta per scontro).
 0.29: approvate abilità speciali ridotte dei guardiamarina e assenza di specializzazione comandante.
+0.30: approvate due categorie nemiche, esclusi elite e boss; difficoltà basata prevalentemente sulla quantità.
