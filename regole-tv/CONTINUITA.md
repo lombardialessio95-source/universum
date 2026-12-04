@@ -1,5 +1,5 @@
 # REGOLE TV — Documento di continuità
-Revisione 0.12 | 4 dicembre 2026 | Stato: studio preliminare, nessuna implementazione.
+Revisione 0.13 | 4 dicembre 2026 | Stato: studio preliminare, nessuna implementazione.
 
 ## 1. Mandato e metodo
 Progetto autonomo del proprietario, trasposizione di un suo gioco da tavolo, titolo di lavoro Un triste ritorno. PRELIMINARE raccoglie e valuta le regole, propone alternative e procede una domanda alla volta. Privilegiare semplicità di gioco e programmazione. Separare decisioni approvate, regole originali da adattare e proposte; non inventare approvazioni. Nessun codice, pubblicazione o intervento sul gioco UNIVERSUM autorizzato da questo mandato. Il presente archivio temporaneo è ospitato nel repository UNIVERSUM su branch separato regole-tv; non integrare in main. Migrare in repository autonomo quando disponibile. Repository pubblico: questo nome non garantisce riservatezza.
@@ -7,7 +7,7 @@ Progetto autonomo del proprietario, trasposizione di un suo gioco da tavolo, tit
 ## 2. Ambientazione e struttura
 Una nave spaziale entra accidentalmente in un tunnel e raggiunge una regione sconosciuta della galassia; l'equipaggio deve tornare a casa. Partita cooperativa con possibilità di traditore. Gruppo da almeno quattro partecipanti secondo idea iniziale, massimo da definire; GM facoltativo. Tablet centrale come plancia condivisa, telefoni come interfacce individuali. Ogni giocatore controlla il suo personaggio; comandante seleziona la squadra di missione fino a quattro persone, includendo se stesso se partecipa. I personaggi inviati compaiono sulla mappa, quelli ritirati non vi compaiono.
 
-## 3. Regole approvate (01–22)
+## 3. Regole approvate (01–23)
 ### 01 — Durata
 Libera, nessun limite temporale o massimo di turni. Salvataggio/ripresa tra sessioni consigliato, modalità da definire.
 ### 02 — Navigazione
@@ -61,7 +61,7 @@ Altri eventi da comunicare dal proprietario.
 Nel tavolo originale mini percorso stile gioco dell'oca con domande di scienze/cultura generale. Versione digitale: dungeon a stanze con movimento libero, comunicazioni e raccolta secondo regole 13–16; combattimenti, enigmi e mercanti ancora da dettagliare. Max 4 membri per squadra. Necessario mantenere coinvolti i membri rimasti a bordo. Evitare complessità non necessaria.
 
 ### 19 — Combattimento
-Combattimento a round indipendenti dal turno galattico, attivato dall'incontro con ostili. Personaggi coinvolti scelgono una azione per round (attacco, difesa, abilità speciale, tentativo di fuga verso stanza collegata); poi agiscono i nemici. Vita, attacco e difesa sono le statistiche fondamentali del combattimento; evitare munizioni, gittata, precisione, critici e velocità d'attacco. Altri personaggi continuano l'esplorazione o raggiungono la stanza; ingresso dei rinforzi al round successivo proposto, ordine esatto, fuga e comportamento nemici da definire. Valori numerici degli esempi non approvati. Abilità speciali approvate: comandante +50% attacco di un compagno per un round; primo ufficiale -50% danni subiti da un compagno per un round; ingegnere impedisce attacco di un nemico per un round; comunicazioni dimezza difesa di un nemico per un round; sicurezza doppio danno normale; medico cura +20 PV sé/compagno nella stanza consumando una scorta medica (uso delle scorte durante missione da chiarire). Guardiamarina con versione ridotta della propria specializzazione; limite una volta per combattimento. Nessun mana o ricarica. Sistema approvato dal proprietario; da definire valori ridotti dei guardiamarina, arrotondamenti e ordine di risoluzione dei modificatori.
+Combattimento a round indipendenti dal turno galattico, attivato dall'incontro con ostili. Personaggi coinvolti scelgono una azione per round (attacco, difesa, abilità speciale, tentativo di fuga verso stanza collegata); poi agiscono i nemici. Vita, attacco e difesa sono le statistiche fondamentali del combattimento; evitare munizioni, gittata, precisione, critici e velocità d'attacco. Altri personaggi continuano l'esplorazione o raggiungono la stanza; ingresso dei rinforzi al round successivo proposto, ordine esatto e comportamento nemici da definire; fuga secondo regola 23. Valori numerici degli esempi non approvati. Abilità speciali approvate: comandante +50% attacco di un compagno per un round; primo ufficiale -50% danni subiti da un compagno per un round; ingegnere impedisce attacco di un nemico per un round; comunicazioni dimezza difesa di un nemico per un round; sicurezza doppio danno normale; medico cura +20 PV sé/compagno nella stanza consumando una scorta medica (uso delle scorte durante missione da chiarire). Guardiamarina con versione ridotta della propria specializzazione; limite una volta per combattimento. Nessun mana o ricarica. Sistema approvato dal proprietario; da definire valori ridotti dei guardiamarina, arrotondamenti e ordine di risoluzione dei modificatori.
 
 ### 21 — Danni deterministici
 Danno normale = max(1, attacco − difesa del bersaglio). Nessuna probabilità di mancare o variazione casuale dei danni. Applicazione dei modificatori delle abilità e arrotondamenti da definire; azione di difesa secondo regola 22.
@@ -69,11 +69,14 @@ Danno normale = max(1, attacco − difesa del bersaglio). Nessuna probabilità d
 ### 22 — Azione di difesa
 Il personaggio che sceglie di difendersi usa la propria azione del round e raddoppia la propria difesa per quel round. Danno minimo 1 secondo regola 21. Esempio: attacco nemico 30, difesa normale 10, difesa raddoppiata 20, danno subito 10 anziché 20. Interazione con altri modificatori da definire.
 
+### 23 — Fuga dal combattimento
+Fuga deterministica, usa l'azione del round. Il personaggio sceglie una stanza adiacente raggiungibile, subisce un ultimo attacco da parte dei nemici e, se sopravvive, vi si ritira. I nemici restano nella stanza originale e non inseguono; i compagni possono continuare a combattere. Dettaglio del numero di attacchi, ordine di risoluzione e interazione con la normale fase nemica da precisare, senza introdurre attacchi duplicati involontari.
+
 ## 8. Architettura preliminare
 Preferenza del proprietario: GitHub + Firebase, esperienza UNIVERSUM. GitHub Pages come ipotesi pubblicazione, browser/PWA, tablet plancia e smartphone individuali. Piano Spark come obiettivo, Firestore vs Realtime Database ancora da decidere dopo regolamento. Wi-Fi locale senza Internet escluso prima fase; separare logica, interfacce e sincronizzazione per eventuale futuro. Sicurezza per ruoli, dati segreti, concorrenza di azioni, riconnessione, salvataggi da progettare; assenza di GM richiede validazione e casualità affidabili, da verificare con limiti Spark. Non promettere sicurezza forte o fattibilità definitiva prima del prototipo.
 
 ## 9. Questioni aperte e prossimo passo
-Ultima decisione: interazioni esclusive e rendimento 3/2/1 per deposito; ricambi e scorte mediche tramite ricerca nei dungeon. Distribuzione carburante 50/50 approvata. Prossimo passo: definire fuga e altri dettagli del combattimento, una domanda alla volta. Da definire: numero giocatori, assegnazione/cumulo ruoli, statistiche, azioni planetarie e combattimenti, risorse e commercio, effetti speciali, indizi automatici, votazioni, salvataggi, fine fase operativa, limiti GM, bilanciamento, architettura e sicurezza. 
+Ultima decisione: interazioni esclusive e rendimento 3/2/1 per deposito; ricambi e scorte mediche tramite ricerca nei dungeon. Distribuzione carburante 50/50 approvata. Prossimo passo: definire comportamento e scelta bersagli dei nemici, poi altri dettagli del combattimento, una domanda alla volta. Da definire: numero giocatori, assegnazione/cumulo ruoli, statistiche, azioni planetarie e combattimenti, risorse e commercio, effetti speciali, indizi automatici, votazioni, salvataggi, fine fase operativa, limiti GM, bilanciamento, architettura e sicurezza. 
 ## 10. Registro revisioni
 0.01: ambientazione e primi eventi.
 0.02–0.03: ruoli, guardiamarina e proposte abilità.
@@ -86,3 +89,4 @@ Ultima decisione: interazioni esclusive e rendimento 3/2/1 per deposito; ricambi
 0.10: approvate le sei abilità speciali e il sistema semplice di utilizzo; dettagli guardiamarina e risoluzione da definire.
 0.11: approvato il calcolo deterministico dei danni con minimo 1.
 0.12: approvato il raddoppio della difesa per il round in cui si sceglie di difendersi.
+0.13: approvata fuga deterministica con ultimo attacco e nessun inseguimento.
