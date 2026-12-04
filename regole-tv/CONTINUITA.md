@@ -1,5 +1,5 @@
 # REGOLE TV — Documento di continuità
-Revisione 0.65 | 4 dicembre 2026 | Stato: studio preliminare, nessuna implementazione.
+Revisione 0.66 | 4 dicembre 2026 | Stato: studio preliminare, nessuna implementazione.
 
 ## 1. Mandato e metodo
 Progetto autonomo del proprietario, trasposizione di un suo gioco da tavolo, titolo di lavoro Un triste ritorno. PRELIMINARE raccoglie e valuta le regole, propone alternative e procede una domanda alla volta. Privilegiare semplicità di gioco e programmazione. Separare decisioni approvate, regole originali da adattare e proposte; non inventare approvazioni. Nessun codice, pubblicazione o intervento sul gioco UNIVERSUM autorizzato da questo mandato. Il presente archivio temporaneo è ospitato nel repository UNIVERSUM su branch separato regole-tv; non integrare in main. Migrare in repository autonomo quando disponibile. Repository pubblico: questo nome non garantisce riservatezza.
@@ -221,6 +221,9 @@ Il proprietario approva il bilanciamento proposto: nessun limite numerico, purch
 ### 73 — Recupero del rapito
 Conferma e precisazione della regola 65 già stabilita: se liberato durante un inseguimento riuscito, il rapito ritorna immediatamente con i punti vita e l'equipaggiamento precedenti al rapimento. Se abbandonato, ritorna dopo cinque turni con metà dei punti vita massimi e senza equipaggiamento. Non perde una vita per il solo rapimento. Arrotondamento dei punti vita frazionari da uniformare alle regole generali. Non duplicare equipaggiamenti. Il proprietario conferma le due casistiche.
 
+### 74 — Voto consultivo per alzata di mano durante Attacco pirata
+A ogni decisione di inseguimento la plancia pubblica chiede «L'equipaggio suggerisce? Inseguire o arrendersi. Votate per alzata di mano». Il voto avviene fisicamente fra i partecipanti, non tramite votazioni individuali sui telefoni. Il primo ufficiale, o un sostituto se morto/indisponibile, registra nell'interfaccia l'esito collettivo. La plancia passa quindi alla decisione del comandante, che conserva l'ultima parola e può accettare o contraddire il suggerimento. Rendere esplicita pubblicamente la concordanza o il contrasto fra suggerimento e decisione; per esempio, se l'equipaggio suggerisce il ritiro, «Il capitano accetta il suggerimento dell'equipaggio e si ritira» oppure «Il capitano va contro l'equipaggio e insegue». Applicare simmetricamente la logica se il suggerimento è inseguire; questa simmetria è una precisazione operativa proposta coerente con la libertà di scelta già approvata. Non registrare voti individuali. Criterio di parità e identificazione del sostituto del primo ufficiale ancora da definire; voto di ammutinamento resta digitale e segreto.
+
 ## 8. Architettura preliminare
 
 ### Direttiva del proprietario — multiplayer fidato (rev. 0.51)
@@ -229,7 +232,7 @@ Gioco da tavolo digitalizzato per il proprietario e i suoi amici, non progettato
 Preferenza del proprietario: GitHub + Firebase, esperienza UNIVERSUM. GitHub Pages come ipotesi pubblicazione, browser/PWA, tablet plancia e smartphone individuali. Piano Spark come obiettivo, Firestore vs Realtime Database ancora da decidere dopo regolamento. Wi-Fi locale senza Internet escluso prima fase; separare logica, interfacce e sincronizzazione per eventuale futuro. Sicurezza per ruoli, dati segreti, concorrenza di azioni, riconnessione, salvataggi da progettare; assenza di GM richiede validazione e casualità affidabili, da verificare con limiti Spark. Non promettere sicurezza forte o fattibilità definitiva prima del prototipo.
 
 ## 9. Questioni aperte e prossimo passo
-Ultima decisione: interazioni esclusive e rendimento 3/2/1 per deposito; ricambi e scorte mediche tramite ricerca nei dungeon. Distribuzione carburante 50/50 approvata. Prossimo passo: definire visibilità del voto consultivo durante Attacco pirata, una domanda alla volta; gestione dei punti vita massimi nello scambio dei ruoli ancora aperta; arrotondamento e momento penalità Universo dello specchio restano da confermare. Da definire: numero giocatori, assegnazione/cumulo ruoli, statistiche, azioni planetarie e combattimenti, risorse e commercio, effetti speciali, indizi automatici, votazioni, salvataggi, fine fase operativa, limiti GM, bilanciamento, architettura e sicurezza. 
+Ultima decisione: interazioni esclusive e rendimento 3/2/1 per deposito; ricambi e scorte mediche tramite ricerca nei dungeon. Distribuzione carburante 50/50 approvata. Prossimo passo: definire gestione della parità nel voto consultivo dell'attacco pirata, una domanda alla volta; gestione dei punti vita massimi nello scambio dei ruoli ancora aperta; arrotondamento e momento penalità Universo dello specchio restano da confermare. Da definire: numero giocatori, assegnazione/cumulo ruoli, statistiche, azioni planetarie e combattimenti, risorse e commercio, effetti speciali, indizi automatici, votazioni, salvataggi, fine fase operativa, limiti GM, bilanciamento, architettura e sicurezza. 
 ## 10. Registro revisioni
 0.01: ambientazione e primi eventi.
 0.02–0.03: ruoli, guardiamarina e proposte abilità.
@@ -295,3 +298,4 @@ Ultima decisione: interazioni esclusive e rendimento 3/2/1 per deposito; ricambi
 0.63: registrato assenso condizionato all'assenza di limite degli inseguimenti; proposta di mantenere il bottino fisso già approvato e riparazioni ordinarie senza rimborso garantito, in attesa di conferma.
 0.64: approvata integralmente regola 72: inseguimenti senza limite numerico, bottino invariato, riparazioni ordinarie senza rimborso automatico dei danni o delle spese di inseguimento.
 0.65: confermata e precisata regola 65 sul ritorno del rapito, distinguendo liberazione immediata e abbandono per cinque turni con metà vita massima e perdita equipaggiamento.
+0.66: approvato voto fisico per alzata di mano, registrazione del suggerimento collettivo da parte del primo ufficiale o sostituto e visualizzazione esplicita della decisione del capitano rispetto al suggerimento.
