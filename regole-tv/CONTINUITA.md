@@ -1,5 +1,5 @@
 # REGOLE TV — Documento di continuità
-Revisione 0.22 | 4 dicembre 2026 | Stato: studio preliminare, nessuna implementazione.
+Revisione 0.23 | 4 dicembre 2026 | Stato: studio preliminare, nessuna implementazione.
 
 ## 1. Mandato e metodo
 Progetto autonomo del proprietario, trasposizione di un suo gioco da tavolo, titolo di lavoro Un triste ritorno. PRELIMINARE raccoglie e valuta le regole, propone alternative e procede una domanda alla volta. Privilegiare semplicità di gioco e programmazione. Separare decisioni approvate, regole originali da adattare e proposte; non inventare approvazioni. Nessun codice, pubblicazione o intervento sul gioco UNIVERSUM autorizzato da questo mandato. Il presente archivio temporaneo è ospitato nel repository UNIVERSUM su branch separato regole-tv; non integrare in main. Migrare in repository autonomo quando disponibile. Repository pubblico: questo nome non garantisce riservatezza.
@@ -7,7 +7,7 @@ Progetto autonomo del proprietario, trasposizione di un suo gioco da tavolo, tit
 ## 2. Ambientazione e struttura
 Una nave spaziale entra accidentalmente in un tunnel e raggiunge una regione sconosciuta della galassia; l'equipaggio deve tornare a casa. Partita cooperativa con possibilità di traditore. Gruppo da almeno quattro partecipanti secondo idea iniziale, massimo da definire; GM facoltativo. Tablet centrale come plancia condivisa, telefoni come interfacce individuali. Ogni giocatore controlla il suo personaggio; comandante seleziona la squadra di missione fino a quattro persone, includendo se stesso se partecipa. I personaggi inviati compaiono sulla mappa, quelli ritirati non vi compaiono.
 
-## 3. Regole approvate (01–32)
+## 3. Regole approvate (01–33)
 ### 01 — Durata
 Libera, nessun limite temporale o massimo di turni. Salvataggio/ripresa tra sessioni consigliato, modalità da definire.
 ### 02 — Navigazione
@@ -97,13 +97,16 @@ Ogni personaggio in fuga subisce un attacco dal nemico superstite con attacco ma
 Statistiche di base fisse per classe, migliorabili durante la partita tramite equipaggiamenti trovati o acquistati. Nessun sistema di livelli o esperienza. Valori iniziali proposti, ancora da bilanciare (vita/attacco/difesa): comandante 100/25/10; primo ufficiale 110/20/15; ingegnere 90/15/10; comunicazioni 80/15/5; sicurezza 120/30/15; medico 90/10/10; guardiamarina 80/15/10. Il proprietario approva il sistema di progressione tramite equipaggiamenti, non necessariamente i singoli valori numerici. Slot secondo regola 32; bonus numerici, scambi e gestione alla morte da definire; privilegiare modificatori semplici.
 
 ### 32 — Equipaggiamenti
-Tre slot per personaggio: arma (bonus attacco), armatura (bonus difesa), accessorio (bonus vita massima). Un oggetto equipaggiato per slot, utilizzabile da ogni classe, inclusi guardiamarina; nessun requisito di classe. Oggetti senza deterioramento o munizioni, con modificatori semplici. Valori numerici degli esempi non definitivi. Gestione degli oggetti non equipaggiati, trasferimento, sostituzione e conseguenze della morte ancora da definire.
+Tre slot per personaggio: arma (bonus attacco), armatura (bonus difesa), accessorio (bonus vita massima). Un oggetto equipaggiato per slot, utilizzabile da ogni classe, inclusi guardiamarina; nessun requisito di classe. Oggetti senza deterioramento o munizioni, con modificatori semplici. Valori numerici degli esempi non definitivi. Gestione degli oggetti non equipaggiati e sostituzione secondo regola 33; conseguenze della morte e trasferimenti sul pianeta ancora da definire.
+
+### 33 — Armeria comune
+Ogni personaggio dispone dei tre slot personali; gli equipaggiamenti inutilizzati sono conservati nel magazzino comune della nave, senza limiti di capacità o peso e senza inventari personali aggiuntivi. Quando a bordo, il giocatore può cambiare equipaggiamento: il nuovo oggetto viene prelevato e il precedente restituito al magazzino in un'unica operazione. Nessun accesso all'armeria durante le missioni. Gli equipaggiamenti inutilizzati possono essere venduti ai mercanti in cambio di carburante. L'equipaggio concorda la distribuzione; in caso di disputa tra membri decide il comandante. Modalità tecnica per far rispettare tale decisione, raccolta di oggetti sul pianeta e gestione alla morte ancora da definire. Impedire prelievi concorrenti dello stesso oggetto.
 
 ## 8. Architettura preliminare
 Preferenza del proprietario: GitHub + Firebase, esperienza UNIVERSUM. GitHub Pages come ipotesi pubblicazione, browser/PWA, tablet plancia e smartphone individuali. Piano Spark come obiettivo, Firestore vs Realtime Database ancora da decidere dopo regolamento. Wi-Fi locale senza Internet escluso prima fase; separare logica, interfacce e sincronizzazione per eventuale futuro. Sicurezza per ruoli, dati segreti, concorrenza di azioni, riconnessione, salvataggi da progettare; assenza di GM richiede validazione e casualità affidabili, da verificare con limiti Spark. Non promettere sicurezza forte o fattibilità definitiva prima del prototipo.
 
 ## 9. Questioni aperte e prossimo passo
-Ultima decisione: interazioni esclusive e rendimento 3/2/1 per deposito; ricambi e scorte mediche tramite ricerca nei dungeon. Distribuzione carburante 50/50 approvata. Prossimo passo: definire gestione degli equipaggiamenti non utilizzati, una domanda alla volta. Da definire: numero giocatori, assegnazione/cumulo ruoli, statistiche, azioni planetarie e combattimenti, risorse e commercio, effetti speciali, indizi automatici, votazioni, salvataggi, fine fase operativa, limiti GM, bilanciamento, architettura e sicurezza. 
+Ultima decisione: interazioni esclusive e rendimento 3/2/1 per deposito; ricambi e scorte mediche tramite ricerca nei dungeon. Distribuzione carburante 50/50 approvata. Prossimo passo: definire recupero degli equipaggiamenti trovati sul pianeta, una domanda alla volta. Da definire: numero giocatori, assegnazione/cumulo ruoli, statistiche, azioni planetarie e combattimenti, risorse e commercio, effetti speciali, indizi automatici, votazioni, salvataggi, fine fase operativa, limiti GM, bilanciamento, architettura e sicurezza. 
 ## 10. Registro revisioni
 0.01: ambientazione e primi eventi.
 0.02–0.03: ruoli, guardiamarina e proposte abilità.
@@ -126,3 +129,4 @@ Ultima decisione: interazioni esclusive e rendimento 3/2/1 per deposito; ricambi
 0.20: approvato un attacco di fuga per ciascun fuggitivo, anche con un solo nemico; nessun attacco ordinario aggiuntivo da parte di quel nemico.
 0.21: approvate statistiche di base fisse e miglioramenti tramite equipaggiamenti, senza livelli né esperienza.
 0.22: approvati tre slot di equipaggiamento; accesso universale senza vincoli di classe.
+0.23: approvata armeria comune, accessibile a bordo, e decisione finale del comandante in caso di disputa.
