@@ -1,5 +1,5 @@
 # REGOLE TV — Documento di continuità
-Revisione 0.99 | 4 dicembre 2026 | Stato: studio preliminare, nessuna implementazione.
+Revisione 1.00 | 4 dicembre 2026 | Stato: studio preliminare, nessuna implementazione.
 
 ## 1. Mandato e metodo
 Progetto autonomo del proprietario, trasposizione di un suo gioco da tavolo, titolo di lavoro Un triste ritorno. PRELIMINARE raccoglie e valuta le regole, propone alternative e procede una domanda alla volta. Privilegiare semplicità di gioco e programmazione. Separare decisioni approvate, regole originali da adattare e proposte; non inventare approvazioni. Nessun codice, pubblicazione o intervento sul gioco UNIVERSUM autorizzato da questo mandato. Il presente archivio temporaneo è ospitato nel repository UNIVERSUM su branch separato regole-tv; non integrare in main. Migrare in repository autonomo quando disponibile. Repository pubblico: questo nome non garantisce riservatezza.
@@ -332,6 +332,12 @@ Un'entità contatta privatamente un membro operativo casuale diverso dal comanda
 ### 104 — La legge marziale (evento speciale, approvato)
 Il comandante riceve privatamente sul telefono la possibilità di proclamare la legge marziale, senza voto consultivo. Se accetta, consuma tre unità di carburante e sospende le richieste automatiche di ammutinamento per i tre turni successivi; la plancia comunica pubblicamente proclamazione, costo e durata. Se rifiuta, nessun costo o modifica. Alla scadenza si ripristina automaticamente la normale procedura di ammutinamento. Tutte le altre meccaniche restano invariate, comprese le successioni non derivanti da ammutinamento (es. traditore temporaneo); nessuna nuova facoltà di arresto o punizione. Non riattivare lo stesso evento mentre è attivo (regola 49). Il proprietario approva la proposta. Interpretazioni operative di PRELIMINARE da consolidare: se il carburante è insufficiente, proclamazione non disponibile; dopo il pagamento si applicano le ordinarie condizioni di esaurimento; la sospensione riguarda la nave anche in caso di successione temporanea del comandante. Conteggio e priorità delle scadenze da uniformare alle regole generali.
 
+### 105 — Il codice della discordia (RESPINTO)
+Il proprietario respinge l'evento proposto con ricostruzione di un codice e sabotatore segreto. Non includere nel catalogo giocabile.
+
+### 106 — Protocollo di emergenza (evento speciale, proposta)
+Per i tre turni successivi all'attivazione, un guasto ai sistemi di bordo consente di utilizzare alternativamente il sistema di riparazione dello scafo o l'infermeria, ma non entrambi nello stesso turno. All'inizio di ciascuno dei tre turni, dopo l'eventuale ammutinamento, l'equipaggio suggerisce per alzata di mano quale dei due servizi attivare; primo ufficiale registra e risolve la parità, comandante decide definitivamente. Mostrare sulla plancia scelta e accordo/disaccordo. Le normali azioni a bordo di cura o riparazione sono consentite solo per il servizio scelto, con costi ed effetti ordinari; le cure planetarie e gli effetti automatici degli eventi restano invariati. Nessun costo aggiuntivo, nessuna nuova risorsa o statistica; ripristino automatico dopo tre turni. Non ripetibile mentre attivo. Proposta da approvare, non implementare.
+
 ## 8. Architettura preliminare
 
 ### Direttiva del proprietario — multiplayer fidato (rev. 0.51)
@@ -340,7 +346,7 @@ Gioco da tavolo digitalizzato per il proprietario e i suoi amici, non progettato
 Preferenza del proprietario: GitHub + Firebase, esperienza UNIVERSUM. GitHub Pages come ipotesi pubblicazione, browser/PWA, tablet plancia e smartphone individuali. Piano Spark come obiettivo, Firestore vs Realtime Database ancora da decidere dopo regolamento. Wi-Fi locale senza Internet escluso prima fase; separare logica, interfacce e sincronizzazione per eventuale futuro. Sicurezza per ruoli, dati segreti, concorrenza di azioni, riconnessione, salvataggi da progettare; assenza di GM richiede validazione e casualità affidabili, da verificare con limiti Spark. Non promettere sicurezza forte o fattibilità definitiva prima del prototipo.
 
 ## 9. Questioni aperte e prossimo passo
-Ultima decisione: interazioni esclusive e rendimento 3/2/1 per deposito; ricambi e scorte mediche tramite ricerca nei dungeon. Distribuzione carburante 50/50 approvata. Prossimo passo: progettare Il codice della discordia come decimo evento speciale, una domanda alla volta; gestione dei punti vita massimi nello scambio dei ruoli ancora aperta; arrotondamento e momento penalità Universo dello specchio restano da confermare. Da definire: numero giocatori, assegnazione/cumulo ruoli, statistiche, azioni planetarie e combattimenti, risorse e commercio, effetti speciali, indizi automatici, votazioni, salvataggi, fine fase operativa, limiti GM, bilanciamento, architettura e sicurezza. 
+Ultima decisione: interazioni esclusive e rendimento 3/2/1 per deposito; ricambi e scorte mediche tramite ricerca nei dungeon. Distribuzione carburante 50/50 approvata. Prossimo passo: valutare Protocollo di emergenza come decimo evento speciale, una domanda alla volta; gestione dei punti vita massimi nello scambio dei ruoli ancora aperta; arrotondamento e momento penalità Universo dello specchio restano da confermare. Da definire: numero giocatori, assegnazione/cumulo ruoli, statistiche, azioni planetarie e combattimenti, risorse e commercio, effetti speciali, indizi automatici, votazioni, salvataggi, fine fase operativa, limiti GM, bilanciamento, architettura e sicurezza. 
 ## 10. Registro revisioni
 0.01: ambientazione e primi eventi.
 0.02–0.03: ruoli, guardiamarina e proposte abilità.
@@ -440,3 +446,4 @@ Ultima decisione: interazioni esclusive e rendimento 3/2/1 per deposito; ricambi
 0.97: approvata La nave maledetta, cinque turni con danno del 5–10% dello scafo residuo a ogni salto e possibilità di interrompere l'anomalia spendendo cinque materiali di riparazione previa decisione del comandante; dettagli di risoluzione da consolidare.
 0.98: approvato Il custode del segreto, indizio decifrato privato con scelta tra registro comune e ricompensa personale; identità nascosta sulla plancia in caso di custodia, libera condivisione verbale.
 0.99: approvata La legge marziale, sospensione degli ammutinamenti per tre turni al costo di tre carburante, decisione esclusiva del comandante; casi operativi da consolidare.
+1.00: respinto Il codice della discordia; proposta alternativa Protocollo di emergenza, non ancora approvata. Nessuna implementazione.
