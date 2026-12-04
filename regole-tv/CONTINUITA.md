@@ -1,5 +1,5 @@
 # REGOLE TV — Documento di continuità
-Revisione 0.27 | 4 dicembre 2026 | Stato: studio preliminare, nessuna implementazione.
+Revisione 0.28 | 4 dicembre 2026 | Stato: studio preliminare, nessuna implementazione.
 
 ## 1. Mandato e metodo
 Progetto autonomo del proprietario, trasposizione di un suo gioco da tavolo, titolo di lavoro Un triste ritorno. PRELIMINARE raccoglie e valuta le regole, propone alternative e procede una domanda alla volta. Privilegiare semplicità di gioco e programmazione. Separare decisioni approvate, regole originali da adattare e proposte; non inventare approvazioni. Nessun codice, pubblicazione o intervento sul gioco UNIVERSUM autorizzato da questo mandato. Il presente archivio temporaneo è ospitato nel repository UNIVERSUM su branch separato regole-tv; non integrare in main. Migrare in repository autonomo quando disponibile. Repository pubblico: questo nome non garantisce riservatezza.
@@ -7,7 +7,7 @@ Progetto autonomo del proprietario, trasposizione di un suo gioco da tavolo, tit
 ## 2. Ambientazione e struttura
 Una nave spaziale entra accidentalmente in un tunnel e raggiunge una regione sconosciuta della galassia; l'equipaggio deve tornare a casa. Partita cooperativa con possibilità di traditore. Gruppo da almeno quattro partecipanti secondo idea iniziale, massimo da definire; GM facoltativo. Tablet centrale come plancia condivisa, telefoni come interfacce individuali. Ogni giocatore controlla il suo personaggio; comandante seleziona la squadra di missione fino a quattro persone, includendo se stesso se partecipa. I personaggi inviati compaiono sulla mappa, quelli ritirati non vi compaiono.
 
-## 3. Regole approvate (01–37)
+## 3. Regole approvate (01–38)
 ### 01 — Durata
 Libera, nessun limite temporale o massimo di turni. Salvataggio/ripresa tra sessioni consigliato, modalità da definire.
 ### 02 — Navigazione
@@ -112,13 +112,16 @@ Quando un personaggio muore sul pianeta, tutti gli equipaggiamenti dei suoi tre 
 Carburante, materiali di riparazione, scorte mediche ed equipaggiamenti non equipaggiati raccolti sul pianeta confluiscono nel bottino comune della missione, indisponibile a bordo finché almeno un membro della squadra non rientra. A ogni rientro di un membro si trasferisce alla nave il bottino comune accumulato fino a quel momento; ulteriori raccolte richiedono un successivo rientro. Se tutti i membri muoiono prima di consegnare il bottino, il bottino non ancora trasferito è perso e non recuperabile; quanto già consegnato resta a bordo. Gli equipaggiamenti personali dei caduti seguono la regola 35. Nessun peso o inventario personale aggiuntivo; trasferimenti atomici senza duplicazioni. Uso delle scorte mediche durante l'esplorazione secondo regola 37.
 
 ### 37 — Cure durante le missioni
-Prima della partenza il comandante può assegnare scorte mediche alla spedizione, sottraendole alla nave. Contatore comune della squadra, senza inventari individuali. Le scorte mediche trovate sul pianeta sono subito utilizzabili dalla spedizione, ma non dalla nave prima del rientro. Le scorte inutilizzate tornano a bordo al rientro; quelle non consegnate si perdono se tutta la squadra muore. Fuori combattimento ogni personaggio può curare sé o altri nella stessa stanza senza limite di azioni di cura, purché vi siano scorte: +20 PV, costo 1 medico, 2 guardiamarina medico, 3 non specializzato. Durante il combattimento solo il medico può curare, con la propria abilità speciale una volta per scontro, consumando 1 scorta; esplicita decisione ancora necessaria sull'abilitazione del guardiamarina medico in combattimento e relativa efficacia. Non introdurre cure gratuite. Precisare gestione del contatore comune in caso di rientri parziali e sostituzioni.
+Prima della partenza il comandante può assegnare scorte mediche alla spedizione, sottraendole alla nave. Contatore comune della squadra, senza inventari individuali. Le scorte mediche trovate sul pianeta sono subito utilizzabili dalla spedizione, ma non dalla nave prima del rientro. Le scorte inutilizzate tornano a bordo al rientro; quelle non consegnate si perdono se tutta la squadra muore. Fuori combattimento ogni personaggio può curare sé o altri nella stessa stanza senza limite di azioni di cura, purché vi siano scorte: +20 PV, costo 1 medico, 2 guardiamarina medico, 3 non specializzato. Durante il combattimento solo il personale medico può curare, con la propria abilità speciale una volta per scontro, consumando 1 scorta; anche il guardiamarina medico può curare in combattimento secondo regola 38. Non introdurre cure gratuite. Precisare gestione del contatore comune in caso di rientri parziali e sostituzioni.
+
+### 38 — Guardiamarina medico in combattimento
+Medico: cura speciale +20 PV al costo di 1 scorta medica. Guardiamarina specializzato in medicina: cura speciale +10 PV al costo di 2 scorte mediche. Entrambi possono curare se stessi o un compagno nella medesima stanza, una sola volta per personaggio per scontro; gli altri non possono curare durante il combattimento. Fuori combattimento rimane la cura +20 PV a costo 1/2/3 secondo regola 37. Nessuna cura gratuita.
 
 ## 8. Architettura preliminare
 Preferenza del proprietario: GitHub + Firebase, esperienza UNIVERSUM. GitHub Pages come ipotesi pubblicazione, browser/PWA, tablet plancia e smartphone individuali. Piano Spark come obiettivo, Firestore vs Realtime Database ancora da decidere dopo regolamento. Wi-Fi locale senza Internet escluso prima fase; separare logica, interfacce e sincronizzazione per eventuale futuro. Sicurezza per ruoli, dati segreti, concorrenza di azioni, riconnessione, salvataggi da progettare; assenza di GM richiede validazione e casualità affidabili, da verificare con limiti Spark. Non promettere sicurezza forte o fattibilità definitiva prima del prototipo.
 
 ## 9. Questioni aperte e prossimo passo
-Ultima decisione: interazioni esclusive e rendimento 3/2/1 per deposito; ricambi e scorte mediche tramite ricerca nei dungeon. Distribuzione carburante 50/50 approvata. Prossimo passo: chiarire se il guardiamarina medico può curare in combattimento; poi proseguire una domanda alla volta. Da definire: numero giocatori, assegnazione/cumulo ruoli, statistiche, azioni planetarie e combattimenti, risorse e commercio, effetti speciali, indizi automatici, votazioni, salvataggi, fine fase operativa, limiti GM, bilanciamento, architettura e sicurezza. 
+Ultima decisione: interazioni esclusive e rendimento 3/2/1 per deposito; ricambi e scorte mediche tramite ricerca nei dungeon. Distribuzione carburante 50/50 approvata. Prossimo passo: definire le abilità di combattimento ridotte delle altre specializzazioni dei guardiamarina, una domanda alla volta. Da definire: numero giocatori, assegnazione/cumulo ruoli, statistiche, azioni planetarie e combattimenti, risorse e commercio, effetti speciali, indizi automatici, votazioni, salvataggi, fine fase operativa, limiti GM, bilanciamento, architettura e sicurezza. 
 ## 10. Registro revisioni
 0.01: ambientazione e primi eventi.
 0.02–0.03: ruoli, guardiamarina e proposte abilità.
@@ -146,3 +149,4 @@ Ultima decisione: interazioni esclusive e rendimento 3/2/1 per deposito; ricambi
 0.25: approvato il recupero degli equipaggiamenti dei caduti sul pianeta e perdita definitiva se non recuperati prima della partenza.
 0.26: approvato trasferimento del bottino al rientro e perdita del bottino non consegnato in caso di morte dell'intera squadra.
 0.27: approvate scorte mediche della spedizione, cure libere fuori combattimento a costo 1/2/3 e cura in combattimento riservata al medico; guardiamarina medico da chiarire.
+0.28: approvata cura in combattimento del guardiamarina medico (+10 PV, costo 2 scorte, una volta per scontro).
