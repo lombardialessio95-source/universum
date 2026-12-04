@@ -1,5 +1,5 @@
 # REGOLE TV — Documento di continuità
-Revisione 0.17 | 4 dicembre 2026 | Stato: studio preliminare, nessuna implementazione.
+Revisione 0.18 | 4 dicembre 2026 | Stato: studio preliminare, nessuna implementazione.
 
 ## 1. Mandato e metodo
 Progetto autonomo del proprietario, trasposizione di un suo gioco da tavolo, titolo di lavoro Un triste ritorno. PRELIMINARE raccoglie e valuta le regole, propone alternative e procede una domanda alla volta. Privilegiare semplicità di gioco e programmazione. Separare decisioni approvate, regole originali da adattare e proposte; non inventare approvazioni. Nessun codice, pubblicazione o intervento sul gioco UNIVERSUM autorizzato da questo mandato. Il presente archivio temporaneo è ospitato nel repository UNIVERSUM su branch separato regole-tv; non integrare in main. Migrare in repository autonomo quando disponibile. Repository pubblico: questo nome non garantisce riservatezza.
@@ -7,7 +7,7 @@ Progetto autonomo del proprietario, trasposizione di un suo gioco da tavolo, tit
 ## 2. Ambientazione e struttura
 Una nave spaziale entra accidentalmente in un tunnel e raggiunge una regione sconosciuta della galassia; l'equipaggio deve tornare a casa. Partita cooperativa con possibilità di traditore. Gruppo da almeno quattro partecipanti secondo idea iniziale, massimo da definire; GM facoltativo. Tablet centrale come plancia condivisa, telefoni come interfacce individuali. Ogni giocatore controlla il suo personaggio; comandante seleziona la squadra di missione fino a quattro persone, includendo se stesso se partecipa. I personaggi inviati compaiono sulla mappa, quelli ritirati non vi compaiono.
 
-## 3. Regole approvate (01–27)
+## 3. Regole approvate (01–28)
 ### 01 — Durata
 Libera, nessun limite temporale o massimo di turni. Salvataggio/ripresa tra sessioni consigliato, modalità da definire.
 ### 02 — Navigazione
@@ -82,13 +82,16 @@ Se tutti i personaggi si ritirano dalla stanza, i nemici conservano i punti vita
 Ogni personaggio può usare la propria abilità speciale una sola volta per scontro. La ritirata anche totale e il rientro contro lo stesso gruppo di nemici superstiti non ripristinano l'abilità. Un nuovo gruppo di nemici costituisce un nuovo scontro e rende nuovamente disponibile l'abilità; un rinforzo che partecipa per la prima volta allo scontro dispone della propria abilità. Registrare l'utilizzo per personaggio e identificativo dello scontro, non per ingresso nella stanza.
 
 ### 27 — Ordine delle azioni del round
-Ordine fisso, indipendente dall'ordine di invio dei comandi: 1) tutti i partecipanti scelgono una azione; 2) attivazione difese e abilità di supporto; 3) cure; 4) attacchi giocatori; 5) attacchi dei nemici superstiti; 6) ritirata dei personaggi che hanno scelto la fuga e sono sopravvissuti all'attacco previsto. Poi round successivo. Nessuna statistica di velocità o iniziativa. Restano da definire risoluzione di più attacchi, bersagli non più validi, gestione dei giocatori disconnessi e attacchi contro chi fugge senza duplicazioni.
+Ordine fisso, indipendente dall'ordine di invio dei comandi: 1) tutti i partecipanti scelgono una azione; 2) attivazione difese e abilità di supporto; 3) cure; 4) attacchi giocatori; 5) attacchi dei nemici superstiti; 6) ritirata dei personaggi che hanno scelto la fuga e sono sopravvissuti all'attacco previsto. Poi round successivo. Nessuna statistica di velocità o iniziativa. Attacchi multipli secondo regola 28; restano da definire bersagli non più validi, gestione dei giocatori disconnessi e attacchi contro chi fugge senza duplicazioni.
+
+### 28 — Attacchi multipli
+Gli attacchi dei giocatori sono risolti contemporaneamente nella relativa fase. Per ogni singolo attacco si calcola separatamente il danno effettivo secondo la difesa del bersaglio e la regola 21, poi si sommano i danni diretti al medesimo nemico. I nemici uccisi non attaccano nella fase nemica. I danni eccedenti la vita residua sono persi, senza trasferimento ad altri bersagli. Esempio: difesa 10, attacchi 30/25/15, danni 20/15/5, totale 40. Applicazione dei modificatori speciali e arrotondamenti da dettagliare.
 
 ## 8. Architettura preliminare
 Preferenza del proprietario: GitHub + Firebase, esperienza UNIVERSUM. GitHub Pages come ipotesi pubblicazione, browser/PWA, tablet plancia e smartphone individuali. Piano Spark come obiettivo, Firestore vs Realtime Database ancora da decidere dopo regolamento. Wi-Fi locale senza Internet escluso prima fase; separare logica, interfacce e sincronizzazione per eventuale futuro. Sicurezza per ruoli, dati segreti, concorrenza di azioni, riconnessione, salvataggi da progettare; assenza di GM richiede validazione e casualità affidabili, da verificare con limiti Spark. Non promettere sicurezza forte o fattibilità definitiva prima del prototipo.
 
 ## 9. Questioni aperte e prossimo passo
-Ultima decisione: interazioni esclusive e rendimento 3/2/1 per deposito; ricambi e scorte mediche tramite ricerca nei dungeon. Distribuzione carburante 50/50 approvata. Prossimo passo: definire risoluzione degli attacchi multipli contro lo stesso bersaglio, poi altri dettagli del combattimento, una domanda alla volta. Da definire: numero giocatori, assegnazione/cumulo ruoli, statistiche, azioni planetarie e combattimenti, risorse e commercio, effetti speciali, indizi automatici, votazioni, salvataggi, fine fase operativa, limiti GM, bilanciamento, architettura e sicurezza. 
+Ultima decisione: interazioni esclusive e rendimento 3/2/1 per deposito; ricambi e scorte mediche tramite ricerca nei dungeon. Distribuzione carburante 50/50 approvata. Prossimo passo: definire risoluzione degli attacchi nemici durante la fuga, poi altri dettagli del combattimento, una domanda alla volta. Da definire: numero giocatori, assegnazione/cumulo ruoli, statistiche, azioni planetarie e combattimenti, risorse e commercio, effetti speciali, indizi automatici, votazioni, salvataggi, fine fase operativa, limiti GM, bilanciamento, architettura e sicurezza. 
 ## 10. Registro revisioni
 0.01: ambientazione e primi eventi.
 0.02–0.03: ruoli, guardiamarina e proposte abilità.
@@ -106,3 +109,4 @@ Ultima decisione: interazioni esclusive e rendimento 3/2/1 per deposito; ricambi
 0.15: approvata la persistenza della vita residua dei nemici dopo la ritirata.
 0.16: approvato il mancato ripristino delle abilità speciali dopo la ritirata dallo stesso scontro.
 0.17: approvato ordine fisso delle azioni nel round di combattimento.
+0.18: approvata risoluzione simultanea degli attacchi dei giocatori con difesa applicata separatamente a ciascun attacco e perdita dei danni eccedenti.
