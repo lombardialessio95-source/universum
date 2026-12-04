@@ -1,5 +1,5 @@
 # REGOLE TV — Documento di continuità
-Revisione 0.41 | 4 dicembre 2026 | Stato: studio preliminare, nessuna implementazione.
+Revisione 0.42 | 4 dicembre 2026 | Stato: studio preliminare, nessuna implementazione.
 
 ## 1. Mandato e metodo
 Progetto autonomo del proprietario, trasposizione di un suo gioco da tavolo, titolo di lavoro Un triste ritorno. PRELIMINARE raccoglie e valuta le regole, propone alternative e procede una domanda alla volta. Privilegiare semplicità di gioco e programmazione. Separare decisioni approvate, regole originali da adattare e proposte; non inventare approvazioni. Nessun codice, pubblicazione o intervento sul gioco UNIVERSUM autorizzato da questo mandato. Il presente archivio temporaneo è ospitato nel repository UNIVERSUM su branch separato regole-tv; non integrare in main. Migrare in repository autonomo quando disponibile. Repository pubblico: questo nome non garantisce riservatezza.
@@ -7,7 +7,7 @@ Progetto autonomo del proprietario, trasposizione di un suo gioco da tavolo, tit
 ## 2. Ambientazione e struttura
 Una nave spaziale entra accidentalmente in un tunnel e raggiunge una regione sconosciuta della galassia; l'equipaggio deve tornare a casa. Partita cooperativa con possibilità di traditore. Gruppo da almeno quattro partecipanti secondo idea iniziale, massimo da definire; GM facoltativo. Tablet centrale come plancia condivisa, telefoni come interfacce individuali. Ogni giocatore controlla il suo personaggio; comandante seleziona la squadra di missione fino a quattro persone, includendo se stesso se partecipa. I personaggi inviati compaiono sulla mappa, quelli ritirati non vi compaiono.
 
-## 3. Regole approvate (01–51)
+## 3. Regole approvate (01–52)
 ### 01 — Durata
 Libera, nessun limite temporale o massimo di turni. Salvataggio/ripresa tra sessioni consigliato, modalità da definire.
 ### 02 — Navigazione
@@ -156,11 +156,14 @@ Evento speciale: il comandante deve scegliere un membro dell'equipaggio da sacri
 ### 51 — Comando temporaneo durante Una triste scelta
 Se il comandante si sacrifica, il primo ufficiale assume temporaneamente tutti i poteri di comando secondo la gerarchia militare. Al termine dell'assenza il comandante originale riprende automaticamente l'incarico, salvo deposizione definitiva votata dall'equipaggio durante la sua assenza. Gestire l'incarico temporaneo senza duplicare i poteri di comando. Resta da definire la successione se anche il primo ufficiale è indisponibile o morto e il dettaglio del voto durante l'assenza.
 
+### 52 — Universo dello specchio
+Evento speciale: per massimo cinque salti successivi all'attivazione, il comandante seleziona normalmente una coordinata ma la nave raggiunge una coordinata casuale non ancora visitata, esclusa la destinazione vincente. Solo la coordinata effettivamente raggiunta viene marcata visitata; ogni salto costa una unità di carburante e la destinazione viene risolta normalmente. Se la coordinata raggiunta è palindroma (prima cifra uguale alla terza), l'evento termina senza penalità aggiuntiva, anche al quinto salto. Altrimenti, dopo il quinto salto l'evento termina obbligatoriamente e applica una perdita del 10% delle scorte di carburante, scelta da PRELIMINARE su delega del proprietario tra 10% e 50%. Proposta operativa da confermare: arrotondare la perdita per eccesso all'unità intera, calcolandola sulle scorte effettivamente disponibili a fine risoluzione del quinto salto, senza scendere sotto zero; applicare poi la verifica di sconfitta e le eventuali eccezioni. Gestione delle destinazioni esaurite e conflitti con altri eventi da definire.
+
 ## 8. Architettura preliminare
 Preferenza del proprietario: GitHub + Firebase, esperienza UNIVERSUM. GitHub Pages come ipotesi pubblicazione, browser/PWA, tablet plancia e smartphone individuali. Piano Spark come obiettivo, Firestore vs Realtime Database ancora da decidere dopo regolamento. Wi-Fi locale senza Internet escluso prima fase; separare logica, interfacce e sincronizzazione per eventuale futuro. Sicurezza per ruoli, dati segreti, concorrenza di azioni, riconnessione, salvataggi da progettare; assenza di GM richiede validazione e casualità affidabili, da verificare con limiti Spark. Non promettere sicurezza forte o fattibilità definitiva prima del prototipo.
 
 ## 9. Questioni aperte e prossimo passo
-Ultima decisione: interazioni esclusive e rendimento 3/2/1 per deposito; ricambi e scorte mediche tramite ricerca nei dungeon. Distribuzione carburante 50/50 approvata. Prossimo passo: definire Universo dello specchio e relativa condizione di uscita, una domanda alla volta. Da definire: numero giocatori, assegnazione/cumulo ruoli, statistiche, azioni planetarie e combattimenti, risorse e commercio, effetti speciali, indizi automatici, votazioni, salvataggi, fine fase operativa, limiti GM, bilanciamento, architettura e sicurezza. 
+Ultima decisione: interazioni esclusive e rendimento 3/2/1 per deposito; ricambi e scorte mediche tramite ricerca nei dungeon. Distribuzione carburante 50/50 approvata. Prossimo passo: confermare arrotondamento e momento della penalità di Universo dello specchio, poi Un traditore è tra di noi, una domanda alla volta. Da definire: numero giocatori, assegnazione/cumulo ruoli, statistiche, azioni planetarie e combattimenti, risorse e commercio, effetti speciali, indizi automatici, votazioni, salvataggi, fine fase operativa, limiti GM, bilanciamento, architettura e sicurezza. 
 ## 10. Registro revisioni
 0.01: ambientazione e primi eventi.
 0.02–0.03: ruoli, guardiamarina e proposte abilità.
@@ -202,3 +205,4 @@ Ultima decisione: interazioni esclusive e rendimento 3/2/1 per deposito; ricambi
 0.39: approvata la sovrapposizione di eventi differenti e l'esclusione temporanea di eventi già attivi.
 0.40: definita possibilità di autosacrificio del comandante con durata doppia; successione temporanea da chiarire.
 0.41: approvato comando temporaneo al primo ufficiale e restituzione automatica del comando salvo deposizione definitiva.
+0.42: approvato Universo dello specchio con uscita per palindromo o limite cinque salti; penalità del 10% alla scadenza scelta su delega del proprietario, dettagli operativi proposti.
