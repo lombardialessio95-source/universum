@@ -1,5 +1,5 @@
 # REGOLE TV — Documento di continuità
-Revisione 1.38 | 4 dicembre 2026 | Stato: studio preliminare, nessuna implementazione.
+Revisione 1.39 | 4 dicembre 2026 | Stato: studio preliminare, nessuna implementazione.
 
 ## 1. Mandato e metodo
 Progetto autonomo del proprietario, trasposizione di un suo gioco da tavolo, titolo di lavoro Un triste ritorno. PRELIMINARE raccoglie e valuta le regole, propone alternative e procede una domanda alla volta. Privilegiare semplicità di gioco e programmazione. Separare decisioni approvate, regole originali da adattare e proposte; non inventare approvazioni. Nessun codice, pubblicazione o intervento sul gioco UNIVERSUM autorizzato da questo mandato. Il presente archivio temporaneo è ospitato nel repository UNIVERSUM su branch separato regole-tv; non integrare in main. Migrare in repository autonomo quando disponibile. Repository pubblico: questo nome non garantisce riservatezza.
@@ -27,7 +27,7 @@ Il proprietario elimina definitivamente il ruolo del Game Master. Il software ge
 ### 09 — Nave
 Quattro soli parametri: integrità scafo, carburante, materiali di riparazione, scorte mediche. Niente cibo, ossigeno, temperatura, energia o sistemi separati, neppure come espansioni previste ora. 
 ### 10 — Azioni a bordo
-Una azione per personaggio rimasto a bordo per turno. Costo per cura/riparazione: 1 unità per ufficiale specializzato, 2 per guardiamarina specializzato, 3 per non specializzato. Cura consuma scorte mediche, riparazione materiali di riparazione. Tutti possono svolgere entrambe. Numeri interi.
+Una azione operativa di cura, riparazione o decifrazione per personaggio rimasto a bordo per turno, secondo regola 148. Costo per cura/riparazione: 1 unità per ufficiale specializzato, 2 per guardiamarina specializzato, 3 per non specializzato. Cura consuma scorte mediche, riparazione materiali di riparazione. Tutti possono svolgere entrambe. Numeri interi.
 ### 11 — Efficacia
 Una cura +20 punti vita; una riparazione +20 scafo, uguale efficacia indipendentemente dalla specializzazione, cambia solo il costo. Scafo max 100; vita di riferimento 100 variabile per classe. Non superare il massimo (interpretazione operativa naturale). 
 ### 12 — Dotazione iniziale
@@ -462,6 +462,9 @@ Il proprietario esclude la possibilità di far partire la nave lasciando volonta
 ### 147 — Ritirata generale durante i combattimenti
 Il proprietario approva il mantenimento dell'ultimo attacco nemico anche quando il comandante ordina la ritirata generale. Con comunicazioni attive, l'ordine obbliga tutti i personaggi della spedizione a rientrare; quelli non impegnati in combattimento rientrano automaticamente, mentre quelli impegnati devono prima risolvere la fuga secondo le regole 23, 27, 29 e 30. L'ordine di ritirata non costituisce un'immunità dai danni e non permette di aggirare i combattimenti. Soltanto i superstiti rientrano, mentre eventuali morti seguono le regole ordinarie. Dettaglio operativo: nessuna duplicazione degli attacchi, nessuna ulteriore azione offensiva gratuita, risoluzione coerente con lo stato del round corrente. Senza comunicazioni rimane il rientro individuale autonomo, soggetto alle stesse regole di fuga in combattimento. La missione termina soltanto quando tutti i personaggi sono rientrati o deceduti. Nessuna programmazione.
 
+### 148 — Attività a bordo e limite delle azioni operative
+Il proprietario ritiene sufficienti le attività a bordo già previste, senza aggiungerne altre. Le attività comprendono cura di sé o altri personaggi, riparazione dello scafo, decifrazione degli indizi, gestione degli equipaggiamenti e coordinamento della spedizione. Una sola azione operativa per personaggio per turno, scegliendo tra cura, riparazione e tentativo di decifrazione; costi, efficacia e requisiti secondo le regole esistenti. Coordinamento e gestione degli equipaggiamenti non consumano tale azione, nel rispetto delle autorizzazioni e dei limiti già stabiliti. Commercio e votazioni seguono le rispettive regole. Il controllo multiplo non consente di ripetere l'azione dello stesso personaggio mediante trasferimento del controllo o sostituzioni; dettagli di conteggio e decifrazione da consolidare. Nessuna nuova attività o statistica. Nessuna programmazione.
+
 ## 8. Architettura preliminare
 
 ### Direttiva del proprietario — multiplayer fidato (rev. 0.51)
@@ -470,7 +473,7 @@ Gioco da tavolo digitalizzato per il proprietario e i suoi amici, non progettato
 Preferenza del proprietario: GitHub + Firebase, esperienza UNIVERSUM. GitHub Pages come ipotesi pubblicazione, browser/PWA, tablet plancia e smartphone individuali. Piano Spark come obiettivo, Firestore vs Realtime Database ancora da decidere dopo regolamento. Wi-Fi locale senza Internet escluso prima fase; separare logica, interfacce e sincronizzazione per eventuale futuro. Sicurezza per ruoli, dati segreti, concorrenza di azioni, riconnessione, salvataggi da progettare; automazione integrale richiede validazione e casualità affidabili, da verificare con limiti Spark. Non promettere sicurezza forte o fattibilità definitiva prima del prototipo.
 
 ## 9. Questioni aperte e prossimo passo
-Ultima decisione: interazioni esclusive e rendimento 3/2/1 per deposito; ricambi e scorte mediche tramite ricerca nei dungeon. Distribuzione carburante aggiornata a 80/20 su delega (regola 143). Prossimo passo: consolidare le azioni a bordo e la chiusura del turno; catalogo planetario e bilanciamento preliminare definiti su delega; grafica definitiva rinviata a una fase dedicata; dettagli commerciali consolidati su delega; gestione proporzionale dei punti vita nello scambio approvata; arrotondamento e momento penalità Universo dello specchio restano da confermare. Da definire: assegnazione esatta dei personaggi, votazioni e morti con controllo multiplo, statistiche, azioni planetarie e combattimenti, risorse e commercio, effetti speciali, indizi automatici, votazioni, salvataggi, fine fase operativa, bilanciamento, architettura e sicurezza. 
+Ultima decisione: interazioni esclusive e rendimento 3/2/1 per deposito; ricambi e scorte mediche tramite ricerca nei dungeon. Distribuzione carburante aggiornata a 80/20 su delega (regola 143). Prossimo passo: definire la chiusura della fase operativa a bordo e il passaggio al turno successivo; catalogo planetario e bilanciamento preliminare definiti su delega; grafica definitiva rinviata a una fase dedicata; dettagli commerciali consolidati su delega; gestione proporzionale dei punti vita nello scambio approvata; arrotondamento e momento penalità Universo dello specchio restano da confermare. Da definire: assegnazione esatta dei personaggi, votazioni e morti con controllo multiplo, statistiche, azioni planetarie e combattimenti, risorse e commercio, effetti speciali, indizi automatici, votazioni, salvataggi, fine fase operativa, bilanciamento, architettura e sicurezza. 
 ## 10. Registro revisioni
 0.01: ambientazione e primi eventi.
 0.02–0.03: ruoli, guardiamarina e proposte abilità.
@@ -609,3 +612,4 @@ Ultima decisione: interazioni esclusive e rendimento 3/2/1 per deposito; ricambi
 1.36: approvati ostacoli aggirabili/esclusivi e delegato bilanciamento planetario; carburante accessibile 80/20, catalogo di dieci interazioni collaborative e parametri iniziali di incontri, rarità e comunicazioni. Nessun collaudo o programmazione.
 1.37: il proprietario stabilisce ordini ordinari facoltativi, ritirata generale obbligatoria e automatica con comunicazioni, rientro autonomo senza comunicazioni e divieto di avanzare il turno lasciando personaggi vivi sul pianeta; interazione con combattimenti da chiarire.
 1.38: approvato ultimo attacco nemico durante la ritirata generale; preservate le regole di fuga e il divieto di abbandono dei superstiti.
+1.39: confermate attività a bordo sufficienti e limite di un'azione operativa per personaggio per turno, senza limitare coordinamento ed equipaggiamenti; conclusione fase operativa da definire.
