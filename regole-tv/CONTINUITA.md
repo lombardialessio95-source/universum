@@ -1,5 +1,5 @@
 # REGOLE TV — Documento di continuità
-Revisione 0.91 | 4 dicembre 2026 | Stato: studio preliminare, nessuna implementazione.
+Revisione 0.92 | 4 dicembre 2026 | Stato: studio preliminare, nessuna implementazione.
 
 ## 1. Mandato e metodo
 Progetto autonomo del proprietario, trasposizione di un suo gioco da tavolo, titolo di lavoro Un triste ritorno. PRELIMINARE raccoglie e valuta le regole, propone alternative e procede una domanda alla volta. Privilegiare semplicità di gioco e programmazione. Separare decisioni approvate, regole originali da adattare e proposte; non inventare approvazioni. Nessun codice, pubblicazione o intervento sul gioco UNIVERSUM autorizzato da questo mandato. Il presente archivio temporaneo è ospitato nel repository UNIVERSUM su branch separato regole-tv; non integrare in main. Migrare in repository autonomo quando disponibile. Repository pubblico: questo nome non garantisce riservatezza.
@@ -287,8 +287,35 @@ Direttiva del proprietario: non concentrare tutte le ricompense sul carburante; 
 ### 95 — Un carico alla deriva (evento positivo approvato)
 La nave intercetta un container di rifornimenti abbandonato, recuperato automaticamente senza rischi o costi aggiuntivi. Estrarre un solo esito: 25% 3–5 unità di carburante; 35% 4–6 materiali di riparazione; 35% 4–6 scorte mediche; 5% 2–3 unità di ciascuna delle tre risorse. Quantità intere casuali inclusive; nel caso misto estrazioni indipendenti per le tre risorse. Accredito immediato alle riserve comuni e riepilogo pubblico sulla plancia. Nessuna votazione, scelta, equipaggiamento, avanzamento extra del turno, costo o evento persistente. Categoria positiva secondo regola 47; le percentuali interne all'evento non modificano le probabilità generali delle categorie. Parametri scelti da PRELIMINARE su delega e approvati dal proprietario.
 
-### 96 — Tempesta ionica (nuovo evento negativo, proposta completa)
-La nave attraversa una tempesta ionica imprevista. Estrazione di un solo esito: 50% danno allo scafo del 5–15% dell'integrità residua immediatamente precedente, percentuale intera casuale inclusiva e arrotondamento del danno per eccesso; 25% perdita di 2–3 materiali di riparazione; 25% perdita di 2–3 scorte mediche. Perdite limitate alla disponibilità, senza valori negativi; se la risorsa estratta è già a zero, applicare il ramo danno allo scafo anziché un furto nullo. Con scafo azzerato si applica la sconfitta generale. Nessuna perdita di carburante, nessuna votazione, nessun intervento del comandante, nessuna azione aggiuntiva, nessun effetto persistente o avanzamento extra del turno. Riepilogo immediato sulla plancia. Categoria negativa secondo regola 47; le percentuali interne non modificano le probabilità generali delle categorie. Parametri scelti da PRELIMINARE su delega, in attesa di approvazione.
+### 96 — Tempesta ionica (evento negativo approvato)
+La nave attraversa una tempesta ionica imprevista. Estrazione di un solo esito: 50% danno allo scafo del 5–15% dell'integrità residua immediatamente precedente, percentuale intera casuale inclusiva e arrotondamento del danno per eccesso; 25% perdita di 2–3 materiali di riparazione; 25% perdita di 2–3 scorte mediche. Perdite limitate alla disponibilità, senza valori negativi; se la risorsa estratta è già a zero, applicare il ramo danno allo scafo anziché un furto nullo. Con scafo azzerato si applica la sconfitta generale. Nessuna perdita di carburante, nessuna votazione, nessun intervento del comandante, nessuna azione aggiuntiva, nessun effetto persistente o avanzamento extra del turno. Riepilogo immediato sulla plancia. Categoria negativa secondo regola 47; le percentuali interne non modificano le probabilità generali delle categorie. Parametri scelti da PRELIMINARE su delega e approvati dal proprietario.
+
+### 97 — Catalogo di dieci eventi positivi
+Il proprietario delega a PRELIMINARE la creazione in blocco di dieci eventi positivi e dieci negativi semplici, senza approvazione individuale. Il catalogo positivo contiene P01 Un carico alla deriva (regola 95, invariata) e i seguenti nove nuovi eventi. Tutti gli effetti sono automatici e immediati.
+- P02 Corrente favorevole: recupero di 2–4 unità di carburante tramite una corrente di particelle energetiche.
+- P03 Riparazioni di fortuna: recupero gratuito di 20–30 punti di integrità dello scafo, fino al massimo.
+- P04 Impulso rigenerante: tutti i membri operativi recuperano 10 punti vita ciascuno, fino al proprio massimo.
+- P05 Una cura inattesa: un membro operativo ferito, scelto casualmente fra quelli feriti, recupera 25 punti vita, fino al massimo.
+- P06 Relitto militare: un equipaggiamento casuale non di base dal catalogo ordinario viene depositato nell'armeria comune; nessuna assegnazione automatica.
+- P07 Magazzino abbandonato: 3–5 materiali di riparazione e 2–3 scorte mediche.
+- P08 Trasmissione dimenticata: un indizio vero cifrato sulla coordinata vincente, consegnato tramite sistema esistente (regola 05, con GM o modalità automatica); evitare duplicati se possibile.
+- P09 Deposito di emergenza: 2–3 carburante e 2–3 scorte mediche.
+- P10 Stazione di manutenzione automatica: riparazione gratuita di 15 punti di scafo e recupero di 2–3 materiali di riparazione; riparazione limitata al massimo, materiali sempre accreditati.
+
+### 98 — Catalogo di dieci eventi negativi
+Il catalogo negativo contiene N01 Tempesta ionica (regola 96, invariata) e i seguenti nove nuovi eventi. Tutti gli effetti sono automatici e immediati.
+- N02 Perdita di carburante: perdita di 1–2 unità, limitata alle scorte disponibili oltre una unità; evento ammissibile soltanto con almeno due unità, per evitare esaurimento forzato da questo evento.
+- N03 Cortocircuito: perdita di 2–4 materiali di riparazione.
+- N04 Guasto al refrigeratore medico: perdita di 2–4 scorte mediche.
+- N05 Microframmenti spaziali: danno del 5–10% dell'integrità residua dello scafo, arrotondato per eccesso.
+- N06 Scarica energetica: un membro operativo casuale perde 10–20 punti vita, con minimo residuo di un punto.
+- N07 Radiazione cosmica: ogni membro operativo perde cinque punti vita, con minimo residuo di un punto.
+- N08 Equipaggiamento danneggiato: un oggetto non di base, cedibile e attualmente indossato da un membro operativo casuale, scelto uniformemente fra tutti gli oggetti ammissibili, è perso definitivamente; ricalcolo ordinario delle caratteristiche, senza duplicazione. Applicare regole generali dei massimi di vita, ancora da consolidare.
+- N09 Incendio nel magazzino: perdita di due materiali di riparazione e due scorte mediche, limitata alle scorte esistenti.
+- N10 Cedimento strutturale: danno del 10–15% dell'integrità residua dello scafo, arrotondato per eccesso, più perdita di 1–2 materiali di riparazione.
+
+### 99 — Regole comuni per eventi positivi e negativi
+Nessun voto, decisione del comandante, minigioco, combattimento, nuovo parametro, costo aggiuntivo per i positivi, avanzamento extra del turno o effetto persistente. Tutti gli intervalli numerici sono inclusivi, con estrazione uniforme di interi; estrazioni separate indipendenti. Applicare i limiti ordinari di scafo e punti vita; nessun saldo negativo; perdite di risorse limitate alle scorte effettive. I danni allo scafo possono portare a sconfitta secondo le regole generali, ma gli eventi N06 e N07 non uccidono direttamente. Non selezionare eventi privi di effetto possibile all'attivazione (es. P03 con scafo integro, P04/P05 senza operativi feriti, P06 senza oggetti disponibili nel catalogo, P08 senza nuovi indizi utili, N03/N04 con risorsa assente, N06/N07 senza operativi sopra un PV, N08 senza oggetti cedibili, N09 senza entrambe le risorse ossia entrambe a zero). Per N06 selezionare soltanto operativi sopra un PV. P10/N10 mantengono l'altro effetto se uno non è applicabile. Estrarre uniformemente fra gli eventi ammissibili della categoria, dopo l'estrazione della categoria; non modificare le probabilità generali 10% positivi, 15% negativi, 40% decisionali, 35% speciali. Eccezioni interne specifiche P01/N01 restano invariate. Mostrare sulla plancia nome, breve narrazione ed effetti effettivi; gli indizi cifrati seguono le normali regole di visibilità. Catalogo e quantità decisi da PRELIMINARE su mandato, sottoposti a riepilogo unico per eventuali correzioni; bilanciamento non collaudato. Nessuna implementazione.
 
 ## 8. Architettura preliminare
 
@@ -298,7 +325,7 @@ Gioco da tavolo digitalizzato per il proprietario e i suoi amici, non progettato
 Preferenza del proprietario: GitHub + Firebase, esperienza UNIVERSUM. GitHub Pages come ipotesi pubblicazione, browser/PWA, tablet plancia e smartphone individuali. Piano Spark come obiettivo, Firestore vs Realtime Database ancora da decidere dopo regolamento. Wi-Fi locale senza Internet escluso prima fase; separare logica, interfacce e sincronizzazione per eventuale futuro. Sicurezza per ruoli, dati segreti, concorrenza di azioni, riconnessione, salvataggi da progettare; assenza di GM richiede validazione e casualità affidabili, da verificare con limiti Spark. Non promettere sicurezza forte o fattibilità definitiva prima del prototipo.
 
 ## 9. Questioni aperte e prossimo passo
-Ultima decisione: interazioni esclusive e rendimento 3/2/1 per deposito; ricambi e scorte mediche tramite ricerca nei dungeon. Distribuzione carburante 50/50 approvata. Prossimo passo: presentare Tempesta ionica per approvazione, poi ampliare il catalogo positivo e negativo; gestione dei punti vita massimi nello scambio dei ruoli ancora aperta; arrotondamento e momento penalità Universo dello specchio restano da confermare. Da definire: numero giocatori, assegnazione/cumulo ruoli, statistiche, azioni planetarie e combattimenti, risorse e commercio, effetti speciali, indizi automatici, votazioni, salvataggi, fine fase operativa, limiti GM, bilanciamento, architettura e sicurezza. 
+Ultima decisione: interazioni esclusive e rendimento 3/2/1 per deposito; ricambi e scorte mediche tramite ricerca nei dungeon. Distribuzione carburante 50/50 approvata. Prossimo passo: riepilogare il catalogo completo di dieci eventi positivi e dieci negativi e raccogliere eventuali correzioni, poi riprendere le altre regole; gestione dei punti vita massimi nello scambio dei ruoli ancora aperta; arrotondamento e momento penalità Universo dello specchio restano da confermare. Da definire: numero giocatori, assegnazione/cumulo ruoli, statistiche, azioni planetarie e combattimenti, risorse e commercio, effetti speciali, indizi automatici, votazioni, salvataggi, fine fase operativa, limiti GM, bilanciamento, architettura e sicurezza. 
 ## 10. Registro revisioni
 0.01: ambientazione e primi eventi.
 0.02–0.03: ruoli, guardiamarina e proposte abilità.
@@ -390,3 +417,4 @@ Ultima decisione: interazioni esclusive e rendimento 3/2/1 per deposito; ricambi
 0.89: approvato L'ordine impossibile con richiesta di diversificazione delle risorse; aggiornate regole 81, 84, 85, 86, 90 e 93, quantità scelte da PRELIMINARE su mandato del proprietario.
 0.90: accettato riepilogo di diversificazione delle risorse; proposta completa del primo nuovo evento puramente positivo, Un carico alla deriva, in attesa di approvazione.
 0.91: approvato integralmente Un carico alla deriva; proposta completa del nuovo evento negativo Tempesta ionica, in attesa di approvazione.
+0.92: approvata Tempesta ionica; completati su delega i cataloghi di dieci positivi e dieci negativi (inclusi i due già approvati), con regole comuni, quantità da verificare al collaudo.
