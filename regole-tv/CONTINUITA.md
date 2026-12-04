@@ -1,5 +1,5 @@
 # REGOLE TV — Documento di continuità
-Revisione 0.18 | 4 dicembre 2026 | Stato: studio preliminare, nessuna implementazione.
+Revisione 0.19 | 4 dicembre 2026 | Stato: studio preliminare, nessuna implementazione.
 
 ## 1. Mandato e metodo
 Progetto autonomo del proprietario, trasposizione di un suo gioco da tavolo, titolo di lavoro Un triste ritorno. PRELIMINARE raccoglie e valuta le regole, propone alternative e procede una domanda alla volta. Privilegiare semplicità di gioco e programmazione. Separare decisioni approvate, regole originali da adattare e proposte; non inventare approvazioni. Nessun codice, pubblicazione o intervento sul gioco UNIVERSUM autorizzato da questo mandato. Il presente archivio temporaneo è ospitato nel repository UNIVERSUM su branch separato regole-tv; non integrare in main. Migrare in repository autonomo quando disponibile. Repository pubblico: questo nome non garantisce riservatezza.
@@ -7,7 +7,7 @@ Progetto autonomo del proprietario, trasposizione di un suo gioco da tavolo, tit
 ## 2. Ambientazione e struttura
 Una nave spaziale entra accidentalmente in un tunnel e raggiunge una regione sconosciuta della galassia; l'equipaggio deve tornare a casa. Partita cooperativa con possibilità di traditore. Gruppo da almeno quattro partecipanti secondo idea iniziale, massimo da definire; GM facoltativo. Tablet centrale come plancia condivisa, telefoni come interfacce individuali. Ogni giocatore controlla il suo personaggio; comandante seleziona la squadra di missione fino a quattro persone, includendo se stesso se partecipa. I personaggi inviati compaiono sulla mappa, quelli ritirati non vi compaiono.
 
-## 3. Regole approvate (01–28)
+## 3. Regole approvate (01–29)
 ### 01 — Durata
 Libera, nessun limite temporale o massimo di turni. Salvataggio/ripresa tra sessioni consigliato, modalità da definire.
 ### 02 — Navigazione
@@ -70,7 +70,7 @@ Danno normale = max(1, attacco − difesa del bersaglio). Nessuna probabilità d
 Il personaggio che sceglie di difendersi usa la propria azione del round e raddoppia la propria difesa per quel round. Danno minimo 1 secondo regola 21. Esempio: attacco nemico 30, difesa normale 10, difesa raddoppiata 20, danno subito 10 anziché 20. Interazione con altri modificatori da definire.
 
 ### 23 — Fuga dal combattimento
-Fuga deterministica, usa l'azione del round. Il personaggio sceglie una stanza adiacente raggiungibile, subisce un ultimo attacco da parte dei nemici e, se sopravvive, vi si ritira. I nemici restano nella stanza originale e non inseguono; i compagni possono continuare a combattere. Dettaglio del numero di attacchi, ordine di risoluzione e interazione con la normale fase nemica da precisare, senza introdurre attacchi duplicati involontari.
+Fuga deterministica, usa l'azione del round. Il personaggio sceglie una stanza adiacente raggiungibile, subisce un ultimo attacco da parte dei nemici e, se sopravvive, vi si ritira. I nemici restano nella stanza originale e non inseguono; i compagni possono continuare a combattere. Attacchi durante la fuga secondo regola 29; ordine secondo regola 27.
 
 ### 24 — Comportamento dei nemici
 Quattro comportamenti prestabiliti per la selezione del bersaglio: aggressivo (personaggio con attacco maggiore), opportunista (personaggio con meno vita residua), istintivo (personaggio scelto casualmente), vendicativo (ultimo personaggio che lo ha danneggiato). Ogni tipologia di nemico ha un comportamento assegnato; la casualità dell'istintivo riguarda soltanto la scelta del bersaglio, non i danni deterministici. Parità, assenza o indisponibilità dell'ultimo aggressore e priorità rispetto alla fuga da definire. Nessuna IA complessa necessaria.
@@ -87,11 +87,14 @@ Ordine fisso, indipendente dall'ordine di invio dei comandi: 1) tutti i partecip
 ### 28 — Attacchi multipli
 Gli attacchi dei giocatori sono risolti contemporaneamente nella relativa fase. Per ogni singolo attacco si calcola separatamente il danno effettivo secondo la difesa del bersaglio e la regola 21, poi si sommano i danni diretti al medesimo nemico. I nemici uccisi non attaccano nella fase nemica. I danni eccedenti la vita residua sono persi, senza trasferimento ad altri bersagli. Esempio: difesa 10, attacchi 30/25/15, danni 20/15/5, totale 40. Applicazione dei modificatori speciali e arrotondamenti da dettagliare.
 
+### 29 — Attacco nemico durante la fuga
+Il personaggio che sceglie la fuga subisce un solo attacco di un nemico superstite, quello con attacco maggiore, al posto della normale azione di quel nemico. Gli altri nemici attaccano i personaggi rimasti, se presenti. Nessuna duplicazione degli attacchi. Se tutti i nemici sono eliminati nella fase dei giocatori, non vi è attacco di fuga. Da definire il caso di più personaggi in fuga simultanea e la disponibilità degli attacchi nemici, oltre alle parità e agli effetti di immobilizzazione.
+
 ## 8. Architettura preliminare
 Preferenza del proprietario: GitHub + Firebase, esperienza UNIVERSUM. GitHub Pages come ipotesi pubblicazione, browser/PWA, tablet plancia e smartphone individuali. Piano Spark come obiettivo, Firestore vs Realtime Database ancora da decidere dopo regolamento. Wi-Fi locale senza Internet escluso prima fase; separare logica, interfacce e sincronizzazione per eventuale futuro. Sicurezza per ruoli, dati segreti, concorrenza di azioni, riconnessione, salvataggi da progettare; assenza di GM richiede validazione e casualità affidabili, da verificare con limiti Spark. Non promettere sicurezza forte o fattibilità definitiva prima del prototipo.
 
 ## 9. Questioni aperte e prossimo passo
-Ultima decisione: interazioni esclusive e rendimento 3/2/1 per deposito; ricambi e scorte mediche tramite ricerca nei dungeon. Distribuzione carburante 50/50 approvata. Prossimo passo: definire risoluzione degli attacchi nemici durante la fuga, poi altri dettagli del combattimento, una domanda alla volta. Da definire: numero giocatori, assegnazione/cumulo ruoli, statistiche, azioni planetarie e combattimenti, risorse e commercio, effetti speciali, indizi automatici, votazioni, salvataggi, fine fase operativa, limiti GM, bilanciamento, architettura e sicurezza. 
+Ultima decisione: interazioni esclusive e rendimento 3/2/1 per deposito; ricambi e scorte mediche tramite ricerca nei dungeon. Distribuzione carburante 50/50 approvata. Prossimo passo: definire fuga simultanea di più personaggi, poi altri dettagli del combattimento, una domanda alla volta. Da definire: numero giocatori, assegnazione/cumulo ruoli, statistiche, azioni planetarie e combattimenti, risorse e commercio, effetti speciali, indizi automatici, votazioni, salvataggi, fine fase operativa, limiti GM, bilanciamento, architettura e sicurezza. 
 ## 10. Registro revisioni
 0.01: ambientazione e primi eventi.
 0.02–0.03: ruoli, guardiamarina e proposte abilità.
@@ -110,3 +113,4 @@ Ultima decisione: interazioni esclusive e rendimento 3/2/1 per deposito; ricambi
 0.16: approvato il mancato ripristino delle abilità speciali dopo la ritirata dallo stesso scontro.
 0.17: approvato ordine fisso delle azioni nel round di combattimento.
 0.18: approvata risoluzione simultanea degli attacchi dei giocatori con difesa applicata separatamente a ciascun attacco e perdita dei danni eccedenti.
+0.19: approvato un solo attacco nemico durante la fuga, in sostituzione dell'azione ordinaria del nemico.
