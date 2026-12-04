@@ -1,5 +1,5 @@
 # REGOLE TV — Documento di continuità
-Revisione 0.54 | 4 dicembre 2026 | Stato: studio preliminare, nessuna implementazione.
+Revisione 0.55 | 4 dicembre 2026 | Stato: studio preliminare, nessuna implementazione.
 
 ## 1. Mandato e metodo
 Progetto autonomo del proprietario, trasposizione di un suo gioco da tavolo, titolo di lavoro Un triste ritorno. PRELIMINARE raccoglie e valuta le regole, propone alternative e procede una domanda alla volta. Privilegiare semplicità di gioco e programmazione. Separare decisioni approvate, regole originali da adattare e proposte; non inventare approvazioni. Nessun codice, pubblicazione o intervento sul gioco UNIVERSUM autorizzato da questo mandato. Il presente archivio temporaneo è ospitato nel repository UNIVERSUM su branch separato regole-tv; non integrare in main. Migrare in repository autonomo quando disponibile. Repository pubblico: questo nome non garantisce riservatezza.
@@ -194,6 +194,9 @@ Il proprietario conferma lo scambio diretto di ruolo tra comandante deposto e nu
 ### 64 — Equipaggiamenti nello scambio dei ruoli
 Il proprietario conferma che nello scambio tra comandante deposto e nuovo comandante passano insieme agli incarichi anche armi, armature e accessori. I punti vita personali sono conservati secondo regola 63; resta da chiarire il trattamento del massimo di punti vita legato al nuovo ruolo e agli accessori. Il conteggio delle morti resta personale. Non duplicare gli equipaggiamenti.
 
+### 65 — Attacco pirata (evento originale, in definizione)
+I pirati attaccano e sottraggono una quantità di risorse oppure rapiscono un membro dell'equipaggio diverso dal comandante. Dopo l'attacco l'equipaggio vota se inseguire o abbandonare; la scelta definitiva spetta comunque al comandante, che può assecondare o ignorare il voto. In caso di inseguimento, possibili esiti: (1) recupero del maltolto; (2) ulteriore furto di risorse, con nuova possibilità di inseguire; (3) danni allo scafo, con nuova possibilità di inseguire; (4) recupero del maltolto e guadagno aggiuntivo. A ogni nuova decisione di inseguimento l'equipaggio vota nuovamente e il comandante decide. Se il rapito viene abbandonato, torna dopo cinque turni con metà vita e senza gli eventuali equipaggiamenti precedenti (persi, non duplicati nell'armeria). La meccanica mira a creare dissapori e possibili ammutinamenti attraverso le decisioni del comandante, senza parametri automatici di morale. Da definire: probabilità degli esiti e tipo/quantità del bottino, eventuale costo e limite degli inseguimenti, risoluzione e tempi del recupero del rapito, arrotondamento e base dei punti vita al ritorno, aventi diritto al voto consultivo e visibilità dei voti. Non ancora stabiliti nuovi costi o limiti.
+ 
 ## 8. Architettura preliminare
 
 ### Direttiva del proprietario — multiplayer fidato (rev. 0.51)
@@ -202,7 +205,7 @@ Gioco da tavolo digitalizzato per il proprietario e i suoi amici, non progettato
 Preferenza del proprietario: GitHub + Firebase, esperienza UNIVERSUM. GitHub Pages come ipotesi pubblicazione, browser/PWA, tablet plancia e smartphone individuali. Piano Spark come obiettivo, Firestore vs Realtime Database ancora da decidere dopo regolamento. Wi-Fi locale senza Internet escluso prima fase; separare logica, interfacce e sincronizzazione per eventuale futuro. Sicurezza per ruoli, dati segreti, concorrenza di azioni, riconnessione, salvataggi da progettare; assenza di GM richiede validazione e casualità affidabili, da verificare con limiti Spark. Non promettere sicurezza forte o fattibilità definitiva prima del prototipo.
 
 ## 9. Questioni aperte e prossimo passo
-Ultima decisione: interazioni esclusive e rendimento 3/2/1 per deposito; ricambi e scorte mediche tramite ricerca nei dungeon. Distribuzione carburante 50/50 approvata. Prossimo passo: chiarire gestione dei punti vita massimi nello scambio dei ruoli e riprendere le altre regole, una domanda alla volta; arrotondamento e momento penalità Universo dello specchio restano da confermare. Da definire: numero giocatori, assegnazione/cumulo ruoli, statistiche, azioni planetarie e combattimenti, risorse e commercio, effetti speciali, indizi automatici, votazioni, salvataggi, fine fase operativa, limiti GM, bilanciamento, architettura e sicurezza. 
+Ultima decisione: interazioni esclusive e rendimento 3/2/1 per deposito; ricambi e scorte mediche tramite ricerca nei dungeon. Distribuzione carburante 50/50 approvata. Prossimo passo: definire Attacco pirata, a partire dal costo/tempo di ogni inseguimento, una domanda alla volta; gestione dei punti vita massimi nello scambio dei ruoli ancora aperta; arrotondamento e momento penalità Universo dello specchio restano da confermare. Da definire: numero giocatori, assegnazione/cumulo ruoli, statistiche, azioni planetarie e combattimenti, risorse e commercio, effetti speciali, indizi automatici, votazioni, salvataggi, fine fase operativa, limiti GM, bilanciamento, architettura e sicurezza. 
 ## 10. Registro revisioni
 0.01: ambientazione e primi eventi.
 0.02–0.03: ruoli, guardiamarina e proposte abilità.
@@ -257,3 +260,4 @@ Ultima decisione: interazioni esclusive e rendimento 3/2/1 per deposito; ricambi
 0.52: approvata elezione a voto segreto singolo, pluralità dei voti e permanenza del comandante in caso di parità; desiderata frequenza naturale degli ammutinamenti per creare attriti.
 0.53: approvato scambio diretto dei ruoli con conservazione dei punti vita; dettagli di equipaggiamento e massimi da chiarire.
 0.54: confermato scambio di armi, armature e accessori insieme ai ruoli; nessuna modifica alle risorse consumabili.
+0.55: acquisito evento originale Attacco pirata con voti consultivi a ogni decisione, scelta finale del comandante, quattro esiti e ritorno del rapito abbandonato dopo cinque turni a metà vita senza equipaggiamento; parametri da definire.
