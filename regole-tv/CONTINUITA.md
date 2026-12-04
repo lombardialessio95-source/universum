@@ -1,5 +1,5 @@
 # REGOLE TV — Documento di continuità
-Revisione 0.28 | 4 dicembre 2026 | Stato: studio preliminare, nessuna implementazione.
+Revisione 0.29 | 4 dicembre 2026 | Stato: studio preliminare, nessuna implementazione.
 
 ## 1. Mandato e metodo
 Progetto autonomo del proprietario, trasposizione di un suo gioco da tavolo, titolo di lavoro Un triste ritorno. PRELIMINARE raccoglie e valuta le regole, propone alternative e procede una domanda alla volta. Privilegiare semplicità di gioco e programmazione. Separare decisioni approvate, regole originali da adattare e proposte; non inventare approvazioni. Nessun codice, pubblicazione o intervento sul gioco UNIVERSUM autorizzato da questo mandato. Il presente archivio temporaneo è ospitato nel repository UNIVERSUM su branch separato regole-tv; non integrare in main. Migrare in repository autonomo quando disponibile. Repository pubblico: questo nome non garantisce riservatezza.
@@ -7,7 +7,7 @@ Progetto autonomo del proprietario, trasposizione di un suo gioco da tavolo, tit
 ## 2. Ambientazione e struttura
 Una nave spaziale entra accidentalmente in un tunnel e raggiunge una regione sconosciuta della galassia; l'equipaggio deve tornare a casa. Partita cooperativa con possibilità di traditore. Gruppo da almeno quattro partecipanti secondo idea iniziale, massimo da definire; GM facoltativo. Tablet centrale come plancia condivisa, telefoni come interfacce individuali. Ogni giocatore controlla il suo personaggio; comandante seleziona la squadra di missione fino a quattro persone, includendo se stesso se partecipa. I personaggi inviati compaiono sulla mappa, quelli ritirati non vi compaiono.
 
-## 3. Regole approvate (01–38)
+## 3. Regole approvate (01–39)
 ### 01 — Durata
 Libera, nessun limite temporale o massimo di turni. Salvataggio/ripresa tra sessioni consigliato, modalità da definire.
 ### 02 — Navigazione
@@ -61,7 +61,7 @@ Altri eventi da comunicare dal proprietario.
 Nel tavolo originale mini percorso stile gioco dell'oca con domande di scienze/cultura generale. Versione digitale: dungeon a stanze con movimento libero, comunicazioni e raccolta secondo regole 13–16; combattimenti, enigmi e mercanti ancora da dettagliare. Max 4 membri per squadra. Necessario mantenere coinvolti i membri rimasti a bordo. Evitare complessità non necessaria.
 
 ### 19 — Combattimento
-Combattimento a round indipendenti dal turno galattico, attivato dall'incontro con ostili. Personaggi coinvolti scelgono una azione per round (attacco, difesa, abilità speciale, tentativo di fuga verso stanza collegata); poi agiscono i nemici. Vita, attacco e difesa sono le statistiche fondamentali del combattimento; evitare munizioni, gittata, precisione, critici e velocità d'attacco. Altri personaggi continuano l'esplorazione o raggiungono la stanza; ingresso dei rinforzi al round successivo proposto, ordine esatto da definire; fuga secondo regola 23, comportamento nemici secondo regola 24. Valori numerici degli esempi non approvati. Abilità speciali approvate: comandante +50% attacco di un compagno per un round; primo ufficiale -50% danni subiti da un compagno per un round; ingegnere impedisce attacco di un nemico per un round; comunicazioni dimezza difesa di un nemico per un round; sicurezza doppio danno normale; medico cura +20 PV sé/compagno nella stanza consumando una scorta medica (uso delle scorte durante missione da chiarire). Guardiamarina con versione ridotta della propria specializzazione; limite una volta per combattimento. Nessun mana o ricarica. Sistema approvato dal proprietario; da definire valori ridotti dei guardiamarina, arrotondamenti e ordine di risoluzione dei modificatori.
+Combattimento a round indipendenti dal turno galattico, attivato dall'incontro con ostili. Personaggi coinvolti scelgono una azione per round (attacco, difesa, abilità speciale, tentativo di fuga verso stanza collegata); poi agiscono i nemici. Vita, attacco e difesa sono le statistiche fondamentali del combattimento; evitare munizioni, gittata, precisione, critici e velocità d'attacco. Altri personaggi continuano l'esplorazione o raggiungono la stanza; ingresso dei rinforzi al round successivo proposto, ordine esatto da definire; fuga secondo regola 23, comportamento nemici secondo regola 24. Valori numerici degli esempi non approvati. Abilità speciali approvate: comandante +50% attacco di un compagno per un round; primo ufficiale -50% danni subiti da un compagno per un round; ingegnere impedisce attacco di un nemico per un round; comunicazioni dimezza difesa di un nemico per un round; sicurezza doppio danno normale; medico cura +20 PV sé/compagno nella stanza consumando una scorta medica (uso delle scorte durante missione da chiarire). Guardiamarina con versione ridotta della propria specializzazione; limite una volta per combattimento. Nessun mana o ricarica. Sistema approvato dal proprietario; valori ridotti dei guardiamarina secondo regole 38–39; arrotondamenti e risoluzione dei modificatori da definire.
 
 ### 21 — Danni deterministici
 Danno normale = max(1, attacco − difesa del bersaglio). Nessuna probabilità di mancare o variazione casuale dei danni. Applicazione dei modificatori delle abilità e arrotondamenti da definire; azione di difesa secondo regola 22.
@@ -117,11 +117,14 @@ Prima della partenza il comandante può assegnare scorte mediche alla spedizione
 ### 38 — Guardiamarina medico in combattimento
 Medico: cura speciale +20 PV al costo di 1 scorta medica. Guardiamarina specializzato in medicina: cura speciale +10 PV al costo di 2 scorte mediche. Entrambi possono curare se stessi o un compagno nella medesima stanza, una sola volta per personaggio per scontro; gli altri non possono curare durante il combattimento. Fuori combattimento rimane la cura +20 PV a costo 1/2/3 secondo regola 37. Nessuna cura gratuita.
 
+### 39 — Abilità speciali dei guardiamarina
+Ingegneria: riduce del 50% l'attacco di un nemico per un round (ufficiale impedisce l'attacco). Comunicazioni: riduce del 25% la difesa di un nemico per un round (ufficiale 50%). Sicurezza: aumenta del 50% il danno del proprio attacco normale (ufficiale 100%). Medicina: cura +10 PV, costo 2 scorte secondo regola 38. Operazioni: riduce del 25% i danni ricevuti da un compagno per un round (primo ufficiale 50%). Una sola abilità per personaggio per scontro; effetti temporanei di un round. Nessuna specializzazione comandante per i guardiamarina. Arrotondamenti e accumulo modificatori ancora da definire.
+
 ## 8. Architettura preliminare
 Preferenza del proprietario: GitHub + Firebase, esperienza UNIVERSUM. GitHub Pages come ipotesi pubblicazione, browser/PWA, tablet plancia e smartphone individuali. Piano Spark come obiettivo, Firestore vs Realtime Database ancora da decidere dopo regolamento. Wi-Fi locale senza Internet escluso prima fase; separare logica, interfacce e sincronizzazione per eventuale futuro. Sicurezza per ruoli, dati segreti, concorrenza di azioni, riconnessione, salvataggi da progettare; assenza di GM richiede validazione e casualità affidabili, da verificare con limiti Spark. Non promettere sicurezza forte o fattibilità definitiva prima del prototipo.
 
 ## 9. Questioni aperte e prossimo passo
-Ultima decisione: interazioni esclusive e rendimento 3/2/1 per deposito; ricambi e scorte mediche tramite ricerca nei dungeon. Distribuzione carburante 50/50 approvata. Prossimo passo: definire le abilità di combattimento ridotte delle altre specializzazioni dei guardiamarina, una domanda alla volta. Da definire: numero giocatori, assegnazione/cumulo ruoli, statistiche, azioni planetarie e combattimenti, risorse e commercio, effetti speciali, indizi automatici, votazioni, salvataggi, fine fase operativa, limiti GM, bilanciamento, architettura e sicurezza. 
+Ultima decisione: interazioni esclusive e rendimento 3/2/1 per deposito; ricambi e scorte mediche tramite ricerca nei dungeon. Distribuzione carburante 50/50 approvata. Prossimo passo: definire tipologie e difficoltà dei nemici nei dungeon, una domanda alla volta. Da definire: numero giocatori, assegnazione/cumulo ruoli, statistiche, azioni planetarie e combattimenti, risorse e commercio, effetti speciali, indizi automatici, votazioni, salvataggi, fine fase operativa, limiti GM, bilanciamento, architettura e sicurezza. 
 ## 10. Registro revisioni
 0.01: ambientazione e primi eventi.
 0.02–0.03: ruoli, guardiamarina e proposte abilità.
@@ -150,3 +153,4 @@ Ultima decisione: interazioni esclusive e rendimento 3/2/1 per deposito; ricambi
 0.26: approvato trasferimento del bottino al rientro e perdita del bottino non consegnato in caso di morte dell'intera squadra.
 0.27: approvate scorte mediche della spedizione, cure libere fuori combattimento a costo 1/2/3 e cura in combattimento riservata al medico; guardiamarina medico da chiarire.
 0.28: approvata cura in combattimento del guardiamarina medico (+10 PV, costo 2 scorte, una volta per scontro).
+0.29: approvate abilità speciali ridotte dei guardiamarina e assenza di specializzazione comandante.
