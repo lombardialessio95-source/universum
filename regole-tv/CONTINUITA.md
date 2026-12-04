@@ -1,0 +1,63 @@
+# REGOLE TV — Documento di continuità
+Revisione 0.05 | 4 dicembre 2026 | Stato: studio preliminare, nessuna implementazione.
+
+## 1. Mandato e metodo
+Progetto autonomo del proprietario, trasposizione di un suo gioco da tavolo, titolo di lavoro Un triste ritorno. PRELIMINARE raccoglie e valuta le regole, propone alternative e procede una domanda alla volta. Privilegiare semplicità di gioco e programmazione. Separare decisioni approvate, regole originali da adattare e proposte; non inventare approvazioni. Nessun codice, pubblicazione o intervento sul gioco UNIVERSUM autorizzato da questo mandato. Il presente archivio temporaneo è ospitato nel repository UNIVERSUM su branch separato regole-tv; non integrare in main. Migrare in repository autonomo quando disponibile. Repository pubblico: questo nome non garantisce riservatezza.
+
+## 2. Ambientazione e struttura
+Una nave spaziale entra accidentalmente in un tunnel e raggiunge una regione sconosciuta della galassia; l'equipaggio deve tornare a casa. Partita cooperativa con possibilità di traditore. Gruppo da almeno quattro partecipanti secondo idea iniziale, massimo da definire; GM facoltativo. Tablet centrale come plancia condivisa, telefoni come interfacce individuali. Ogni giocatore controlla il suo personaggio; comandante seleziona la squadra di missione fino a quattro persone, includendo se stesso se partecipa. I personaggi inviati compaiono sulla mappa, quelli ritirati non vi compaiono.
+
+## 3. Regole approvate (01–12)
+### 01 — Durata
+Libera, nessun limite temporale o massimo di turni. Salvataggio/ripresa tra sessioni consigliato, modalità da definire.
+### 02 — Navigazione
+729 coordinate a tre cifre da 1 a 9 (111–999, senza zeri). Tutte rappresentate sulla plancia. Comandante sceglie liberamente qualsiasi coordinata non ancora visitata; quelle visitate non sono più selezionabili. Una sola coordinata vincente, non riconoscibile a priori. Rappresentazione in nove settori è una proposta grafica, non vincolo.
+### 03 — Carburante
+10 unità iniziali, ogni salto costa 1 indipendentemente da distanza. Esplorazioni/dungeon/eventi possono fornire 1–5 unità secondo il contenuto. Carburante scambiabile per altre risorse presso mercanti planetari o eventi speciali. Capacità massima e prezzi da definire.
+### 04 — Galassia
+Distribuzione casuale di pianeti, mercanti ed eventi alla creazione. GM, se presente, sceglie segretamente la destinazione vincente; senza GM il gioco la assegna. Possibilità di intervento del GM nei limiti del regolamento, non poteri arbitrari. Nessun buco nero di sconfitta immediata. Catalogo e proporzioni da definire.
+### 05 — Indizi
+Indizi centellinati, ottenibili da esplorazioni, eventi e comunicazioni. GM controlla frequenza e precisione quando presente; automatismi equivalenti da definire se assente. Minigiochi di decifrazione: abilità effettiva del giocatore con difficoltà facile per ufficiale comunicazioni, media per guardiamarina specializzato, difficile per altri. Sequenze logiche e memoria visiva come tipi iniziali; un tentativo per turno, ripetibile dopo fallimento; indizi decifrati in registro. Esempi di indizi: prima cifra dispari, seconda tra 7 e 9, terza diversa da 7. Valori minigiochi da bilanciare. Conservazione degli indizi alla morte dello specialista e coordinata vincente immutata sono raccomandazioni, non decisioni esplicite definitive.
+### 06 — Sconfitta
+Esaurimento carburante senza possibilità di recupero, scafo a zero o morte definitiva di tutto l'equipaggio; eccezioni da eventi speciali. Verifica carburante dopo risoluzione della destinazione per consentire rifornimento con ultimo salto (interpretazione operativa da confermare se necessario). Nessun limite turni.
+### 07 — GM
+Facoltativo alla creazione partita. Giudice/arbitro vincolato dal regolamento, non onnipotente. Se assente, automatizzare eventi, nemici, indizi, destinazione e tradimenti secondo regole prestabilite; tutti i partecipanti giocano come equipaggio. Stesso motore per entrambe le modalità. Poteri arbitrali esatti ancora aperti.
+### 08 — Turno
+1) Navigazione: comandante seleziona destinazione, spende 1 carburante. 2) Arrivo: rivelazione pianeta/evento/vittoria. 3) Fase operativa: squadra esplora, membri a bordo svolgono attività contemporaneamente. 4) Fine turno: rientro, verifiche, eventuale voto, aggiornamento eventi. Modalità esatta di chiusura e azioni planetarie da definire.
+### 09 — Nave
+Quattro soli parametri: integrità scafo, carburante, materiali di riparazione, scorte mediche. Niente cibo, ossigeno, temperatura, energia o sistemi separati, neppure come espansioni previste ora. 
+### 10 — Azioni a bordo
+Una azione per personaggio rimasto a bordo per turno. Costo per cura/riparazione: 1 unità per ufficiale specializzato, 2 per guardiamarina specializzato, 3 per non specializzato. Cura consuma scorte mediche, riparazione materiali di riparazione. Tutti possono svolgere entrambe. Numeri interi.
+### 11 — Efficacia
+Una cura +20 punti vita; una riparazione +20 scafo, uguale efficacia indipendentemente dalla specializzazione, cambia solo il costo. Scafo max 100; vita di riferimento 100 variabile per classe. Non superare il massimo (interpretazione operativa naturale). 
+### 12 — Dotazione iniziale
+Scafo 100/100, carburante 10, materiali riparazione 10, scorte mediche 10, fissi indipendentemente dal numero giocatori; da verificare nei collaudi di bilanciamento.
+
+## 4. Personaggi, morte e gerarchia
+Ruoli obbligatori: comandante, primo ufficiale, ingegnere capo, addetto alle comunicazioni, responsabile della sicurezza, medico. Un giocatore eccetto il comandante può ricoprire più incarichi. Con più giocatori, guardiamarina con specializzazione a scelta, meno efficaci dei titolari; subordinazione dettagliata da definire. Statistiche individuali diverse (attacco, difesa, vita ecc.) e abilità speciali. Medico cura sé e altri; ingegnere ripara nave ed estrae risorse. Nessun ruolo indispensabile: attività possibili anche a non specialisti con svantaggio.
+Morte: prima morte, inattività per resto turno; all'inizio del successivo, nuovo personaggio in ruolo principale vacante, altrimenti guardiamarina specializzato nel campo del morto. Seconda morte, eliminazione definitiva del giocatore. Cambi ruolo non azzerano morti. Successione del comandante, scelta fra vacanze e gestione multiruolo ancora da dettagliare.
+Proposte per classi, da convalidare: comandante guida rotta/squadra/indagini e morale; primo ufficiale sostituzione, coordinamento, recupero; ingegnere riparazioni, estrazione, macchinari e trappole; comunicazioni segnali, decifrazione e indizi; sicurezza combattimento, protezione, arresti; medico cure e trattamento condizioni; guardiamarina ingegneria, medicina, sicurezza, comunicazioni o operazioni. Statistiche e bonus numerici delle classi NON approvati. Gerarchia proposta: guardiamarina risponde a comandante, primo ufficiale e specialista di riferimento.
+
+## 5. Comando e tradimenti — regole originali
+Votazione segreta possibile a fine turno per deporre il comandante e assegnare comando ad altro giocatore. Maggioranza, candidature, parità, eventuale passaggio dei ruoli e successione da definire.
+Traditore permanente: opzione alla creazione della partita; obiettivo segreto comunicato al telefono (es. eliminare equipaggio, sabotare nave, deporre comandante). Senza GM, assegnazione automatica; condizioni esatte di vittoria personale da definire. Separato da traditore temporaneo degli eventi. Nessuna informazione segreta deve essere esposta nei dati accessibili agli altri.
+
+## 6. Eventi speciali del gioco originale (da completare)
+- Una triste scelta: comandante deve sacrificare un giocatore per 3–10 turni. Definire cosa comporta il sacrificio temporaneo, scelta durata e rientro; distinto dalla morte definitiva finché non chiarito.
+- Universo dello specchio: le coordinate richieste sono randomizzate verso un altro pianeta, mai quello vincente. Nel tavolo uscita quando i dadi producevano coordinata palindroma (222, 212, 323 ecc.). Adattamento digitale, destinazioni non visitate e gestione coordinate scelte da definire.
+- Un traditore è tra di noi: un membro sottrae metà carburante. Comandante indaga; se scoperto, prigione 2 turni e recupero scorte; se non scoperto, perdita metà delle scorte; se nei successivi 10 turni il carburante si esaurisce, il traditore temporaneo assume comando e restituisce scorte. Definire arrotondamento, indagini, durata, identità, interazioni con traditore permanente, casi limite e priorità rispetto a sconfitta.
+Altri eventi da comunicare dal proprietario.
+
+## 7. Esplorazioni — ancora in progettazione
+Nel tavolo originale mini percorso stile gioco dell'oca con domande di scienze/cultura generale. Versione digitale può includere dungeon, combattimenti, estrazione, enigmi, mercanti; non ancora definito il sistema. Max 4 membri per squadra. Necessario mantenere coinvolti i membri rimasti a bordo. Evitare complessità non necessaria.
+
+## 8. Architettura preliminare
+Preferenza del proprietario: GitHub + Firebase, esperienza UNIVERSUM. GitHub Pages come ipotesi pubblicazione, browser/PWA, tablet plancia e smartphone individuali. Piano Spark come obiettivo, Firestore vs Realtime Database ancora da decidere dopo regolamento. Wi-Fi locale senza Internet escluso prima fase; separare logica, interfacce e sincronizzazione per eventuale futuro. Sicurezza per ruoli, dati segreti, concorrenza di azioni, riconnessione, salvataggi da progettare; assenza di GM richiede validazione e casualità affidabili, da verificare con limiti Spark. Non promettere sicurezza forte o fattibilità definitiva prima del prototipo.
+
+## 9. Questioni aperte e prossimo passo
+Ultima decisione: 10 scorte iniziali per entrambe le categorie. Proseguire con una sola domanda alla volta, preferibilmente su esplorazione/dungeon e combattimento (scelta della prossima domanda non vincolante). Da definire: numero giocatori, assegnazione/cumulo ruoli, statistiche, azioni planetarie e combattimenti, risorse e commercio, effetti speciali, indizi automatici, votazioni, salvataggi, fine fase operativa, limiti GM, bilanciamento, architettura e sicurezza. 
+## 10. Registro revisioni
+0.01: ambientazione e primi eventi.
+0.02–0.03: ruoli, guardiamarina e proposte abilità.
+0.04: morte e sostituzione a turno successivo.
+0.05: consolidamento regole 01–12, prima archiviazione su GitHub; nessuna modifica al gioco UNIVERSUM.
