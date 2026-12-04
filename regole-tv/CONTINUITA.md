@@ -1,5 +1,5 @@
 # REGOLE TV — Documento di continuità
-Revisione 0.24 | 4 dicembre 2026 | Stato: studio preliminare, nessuna implementazione.
+Revisione 0.25 | 4 dicembre 2026 | Stato: studio preliminare, nessuna implementazione.
 
 ## 1. Mandato e metodo
 Progetto autonomo del proprietario, trasposizione di un suo gioco da tavolo, titolo di lavoro Un triste ritorno. PRELIMINARE raccoglie e valuta le regole, propone alternative e procede una domanda alla volta. Privilegiare semplicità di gioco e programmazione. Separare decisioni approvate, regole originali da adattare e proposte; non inventare approvazioni. Nessun codice, pubblicazione o intervento sul gioco UNIVERSUM autorizzato da questo mandato. Il presente archivio temporaneo è ospitato nel repository UNIVERSUM su branch separato regole-tv; non integrare in main. Migrare in repository autonomo quando disponibile. Repository pubblico: questo nome non garantisce riservatezza.
@@ -7,7 +7,7 @@ Progetto autonomo del proprietario, trasposizione di un suo gioco da tavolo, tit
 ## 2. Ambientazione e struttura
 Una nave spaziale entra accidentalmente in un tunnel e raggiunge una regione sconosciuta della galassia; l'equipaggio deve tornare a casa. Partita cooperativa con possibilità di traditore. Gruppo da almeno quattro partecipanti secondo idea iniziale, massimo da definire; GM facoltativo. Tablet centrale come plancia condivisa, telefoni come interfacce individuali. Ogni giocatore controlla il suo personaggio; comandante seleziona la squadra di missione fino a quattro persone, includendo se stesso se partecipa. I personaggi inviati compaiono sulla mappa, quelli ritirati non vi compaiono.
 
-## 3. Regole approvate (01–34)
+## 3. Regole approvate (01–35)
 ### 01 — Durata
 Libera, nessun limite temporale o massimo di turni. Salvataggio/ripresa tra sessioni consigliato, modalità da definire.
 ### 02 — Navigazione
@@ -105,11 +105,14 @@ Ogni personaggio dispone dei tre slot personali; gli equipaggiamenti inutilizzat
 ### 34 — Ritrovamento degli equipaggiamenti
 Quando un personaggio trova un equipaggiamento durante l'esplorazione può equipaggiarlo immediatamente oppure recuperarlo nel bottino comune della missione, da trasferire nell'armeria al rientro sulla nave. Se equipaggia il nuovo oggetto, quello sostituito confluisce nel bottino comune. Nessun inventario personale aggiuntivo; nessun accesso all'armeria della nave da terra. Resta da definire la sorte del bottino in caso di morte o abbandono della squadra, i cambi in combattimento e il momento esatto del trasferimento durante rientri parziali.
 
+### 35 — Equipaggiamenti alla morte
+Quando un personaggio muore sul pianeta, tutti gli equipaggiamenti dei suoi tre slot sono lasciati nella stanza della morte e possono essere recuperati dai compagni. Se il pianeta viene abbandonato senza recuperarli, sono persi definitivamente. Il personaggio sostitutivo entra a inizio turno successivo senza equipaggiamenti speciali e può utilizzare quelli disponibili nell'armeria. Evitare duplicazioni degli oggetti. Sorte degli equipaggiamenti in caso di morte a bordo, del bottino comune e delle risorse non ancora trasferite da definire.
+
 ## 8. Architettura preliminare
 Preferenza del proprietario: GitHub + Firebase, esperienza UNIVERSUM. GitHub Pages come ipotesi pubblicazione, browser/PWA, tablet plancia e smartphone individuali. Piano Spark come obiettivo, Firestore vs Realtime Database ancora da decidere dopo regolamento. Wi-Fi locale senza Internet escluso prima fase; separare logica, interfacce e sincronizzazione per eventuale futuro. Sicurezza per ruoli, dati segreti, concorrenza di azioni, riconnessione, salvataggi da progettare; assenza di GM richiede validazione e casualità affidabili, da verificare con limiti Spark. Non promettere sicurezza forte o fattibilità definitiva prima del prototipo.
 
 ## 9. Questioni aperte e prossimo passo
-Ultima decisione: interazioni esclusive e rendimento 3/2/1 per deposito; ricambi e scorte mediche tramite ricerca nei dungeon. Distribuzione carburante 50/50 approvata. Prossimo passo: definire sorte degli equipaggiamenti alla morte di un personaggio, una domanda alla volta. Da definire: numero giocatori, assegnazione/cumulo ruoli, statistiche, azioni planetarie e combattimenti, risorse e commercio, effetti speciali, indizi automatici, votazioni, salvataggi, fine fase operativa, limiti GM, bilanciamento, architettura e sicurezza. 
+Ultima decisione: interazioni esclusive e rendimento 3/2/1 per deposito; ricambi e scorte mediche tramite ricerca nei dungeon. Distribuzione carburante 50/50 approvata. Prossimo passo: definire consegna di risorse e bottino della missione, una domanda alla volta. Da definire: numero giocatori, assegnazione/cumulo ruoli, statistiche, azioni planetarie e combattimenti, risorse e commercio, effetti speciali, indizi automatici, votazioni, salvataggi, fine fase operativa, limiti GM, bilanciamento, architettura e sicurezza. 
 ## 10. Registro revisioni
 0.01: ambientazione e primi eventi.
 0.02–0.03: ruoli, guardiamarina e proposte abilità.
@@ -134,3 +137,4 @@ Ultima decisione: interazioni esclusive e rendimento 3/2/1 per deposito; ricambi
 0.22: approvati tre slot di equipaggiamento; accesso universale senza vincoli di classe.
 0.23: approvata armeria comune, accessibile a bordo, e decisione finale del comandante in caso di disputa.
 0.24: approvata la scelta tra equipaggiare immediatamente un oggetto trovato e recuperarlo nel bottino comune della missione.
+0.25: approvato il recupero degli equipaggiamenti dei caduti sul pianeta e perdita definitiva se non recuperati prima della partenza.
