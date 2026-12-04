@@ -1,5 +1,5 @@
 # REGOLE TV — Documento di continuità
-Revisione 0.69 | 4 dicembre 2026 | Stato: studio preliminare, nessuna implementazione.
+Revisione 0.70 | 4 dicembre 2026 | Stato: studio preliminare, nessuna implementazione.
 
 ## 1. Mandato e metodo
 Progetto autonomo del proprietario, trasposizione di un suo gioco da tavolo, titolo di lavoro Un triste ritorno. PRELIMINARE raccoglie e valuta le regole, propone alternative e procede una domanda alla volta. Privilegiare semplicità di gioco e programmazione. Separare decisioni approvate, regole originali da adattare e proposte; non inventare approvazioni. Nessun codice, pubblicazione o intervento sul gioco UNIVERSUM autorizzato da questo mandato. Il presente archivio temporaneo è ospitato nel repository UNIVERSUM su branch separato regole-tv; non integrare in main. Migrare in repository autonomo quando disponibile. Repository pubblico: questo nome non garantisce riservatezza.
@@ -230,6 +230,9 @@ Il proprietario esclude esplicitamente un esito neutrale di parità durante Atta
 ### 76 — Sostituzione temporanea del primo ufficiale
 Se il primo ufficiale è morto, rapito, imprigionato o temporaneamente assente, il comandante sceglie il sostituto temporaneo fra i membri operativi disponibili. Il sostituto esercita le funzioni del primo ufficiale necessarie durante l'assenza, inclusa la registrazione del suggerimento dell'equipaggio durante Attacco pirata e la decisione in caso di parità. Non attribuire automaticamente una seconda specializzazione o duplicare equipaggiamenti. Durata e gestione di eventuali incarichi concorrenti da consolidare con le regole generali della gerarchia; scelta del sostituto approvata dal proprietario.
 
+### 77 — Un segnale disperato
+Nuovo evento approvato dal proprietario: la nave intercetta un segnale di soccorso da una nave alla deriva. Voto consultivo dell'equipaggio per alzata di mano, registrato dal primo ufficiale o sostituto, che decide in caso di parità; il comandante prende la decisione definitiva e la plancia indica esplicitamente se asseconda o contraddice il suggerimento, riutilizzando il meccanismo 74–76. Ignorare il segnale non causa penalità automatica. Intervenire costa due unità di carburante. Esiti proposti e approvati in linea generale: 30% ricompensa generosa in risorse, 30% salvataggio senza ricompensa, 25% trappola con danni allo scafo, 15% informazione utile sulla coordinata vincente. Quantità delle ricompense e danni, caratteristiche dell'indizio e caso con carburante insufficiente ancora da definire. Nessuna nuova statistica di morale.
+
 ## 8. Architettura preliminare
 
 ### Direttiva del proprietario — multiplayer fidato (rev. 0.51)
@@ -238,7 +241,7 @@ Gioco da tavolo digitalizzato per il proprietario e i suoi amici, non progettato
 Preferenza del proprietario: GitHub + Firebase, esperienza UNIVERSUM. GitHub Pages come ipotesi pubblicazione, browser/PWA, tablet plancia e smartphone individuali. Piano Spark come obiettivo, Firestore vs Realtime Database ancora da decidere dopo regolamento. Wi-Fi locale senza Internet escluso prima fase; separare logica, interfacce e sincronizzazione per eventuale futuro. Sicurezza per ruoli, dati segreti, concorrenza di azioni, riconnessione, salvataggi da progettare; assenza di GM richiede validazione e casualità affidabili, da verificare con limiti Spark. Non promettere sicurezza forte o fattibilità definitiva prima del prototipo.
 
 ## 9. Questioni aperte e prossimo passo
-Ultima decisione: interazioni esclusive e rendimento 3/2/1 per deposito; ricambi e scorte mediche tramite ricerca nei dungeon. Distribuzione carburante 50/50 approvata. Prossimo passo: definire un nuovo evento originale o aggiuntivo, una domanda alla volta; gestione dei punti vita massimi nello scambio dei ruoli ancora aperta; arrotondamento e momento penalità Universo dello specchio restano da confermare. Da definire: numero giocatori, assegnazione/cumulo ruoli, statistiche, azioni planetarie e combattimenti, risorse e commercio, effetti speciali, indizi automatici, votazioni, salvataggi, fine fase operativa, limiti GM, bilanciamento, architettura e sicurezza. 
+Ultima decisione: interazioni esclusive e rendimento 3/2/1 per deposito; ricambi e scorte mediche tramite ricerca nei dungeon. Distribuzione carburante 50/50 approvata. Prossimo passo: definire ricompensa di Un segnale disperato, una domanda alla volta; gestione dei punti vita massimi nello scambio dei ruoli ancora aperta; arrotondamento e momento penalità Universo dello specchio restano da confermare. Da definire: numero giocatori, assegnazione/cumulo ruoli, statistiche, azioni planetarie e combattimenti, risorse e commercio, effetti speciali, indizi automatici, votazioni, salvataggi, fine fase operativa, limiti GM, bilanciamento, architettura e sicurezza. 
 ## 10. Registro revisioni
 0.01: ambientazione e primi eventi.
 0.02–0.03: ruoli, guardiamarina e proposte abilità.
@@ -308,3 +311,4 @@ Ultima decisione: interazioni esclusive e rendimento 3/2/1 per deposito; ricambi
 0.67: esclusa terza scelta neutrale durante il voto consultivo dei pirati; proposta di affidare la risoluzione della parità al primo ufficiale, da confermare.
 0.68: confermata regola 75, parità risolta dal primo ufficiale o sostituto, con istruzione esplicita nella schermata pubblica del voto.
 0.69: approvata scelta del sostituto temporaneo del primo ufficiale da parte del comandante fra i membri disponibili.
+0.70: approvato Un segnale disperato, con voto consultivo fisico e decisione finale del comandante; quantità degli esiti ancora da definire.
