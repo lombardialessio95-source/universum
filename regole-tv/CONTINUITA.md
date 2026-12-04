@@ -1,5 +1,5 @@
 # REGOLE TV — Documento di continuità
-Revisione 0.50 | 4 dicembre 2026 | Stato: studio preliminare, nessuna implementazione.
+Revisione 0.51 | 4 dicembre 2026 | Stato: studio preliminare, nessuna implementazione.
 
 ## 1. Mandato e metodo
 Progetto autonomo del proprietario, trasposizione di un suo gioco da tavolo, titolo di lavoro Un triste ritorno. PRELIMINARE raccoglie e valuta le regole, propone alternative e procede una domanda alla volta. Privilegiare semplicità di gioco e programmazione. Separare decisioni approvate, regole originali da adattare e proposte; non inventare approvazioni. Nessun codice, pubblicazione o intervento sul gioco UNIVERSUM autorizzato da questo mandato. Il presente archivio temporaneo è ospitato nel repository UNIVERSUM su branch separato regole-tv; non integrare in main. Migrare in repository autonomo quando disponibile. Repository pubblico: questo nome non garantisce riservatezza.
@@ -186,6 +186,10 @@ Il proprietario conferma il diritto di voto dei membri operativi, comandante com
 Il comandante non partecipa alla richiesta iniziale automatica di ammutinamento. Nella votazione segreta successiva al dibattito può votare come gli altri membri operativi. Interpretazione operativa proposta: calcolare la maggioranza assoluta iniziale sui soli membri operativi diversi dal comandante, ossia sui giocatori aventi diritto alla richiesta iniziale; non includere GM o personaggi indisponibili. Regole di elezione, parità e mancata risposta ancora da definire.
 
 ## 8. Architettura preliminare
+
+### Direttiva del proprietario — multiplayer fidato (rev. 0.51)
+Gioco da tavolo digitalizzato per il proprietario e i suoi amici, non progettato come multiplayer competitivo pubblico. Priorità assoluta a funzionamento, semplicità e sincronizzazione corretta; non sviluppare sistemi anti-cheat, autorità server complessa o protezione avanzata dei segreti contro ispezione del codice o dei dati da parte dei partecipanti fidati. Gli alibi, obiettivi, coordinate vincenti, voti e altre informazioni riservate devono comunque restare nascosti nell'interfaccia dei giocatori non destinatari, per rispettare il regolamento durante l'uso normale. È accettato che un partecipante tecnicamente esperto possa aggirare questa segretezza. Conservare il minimo indispensabile di autenticazione/autorizzazione e isolamento delle partite per evitare accesso indiscriminato dall'esterno, nonché controlli funzionali contro azioni accidentali, conflitti, duplicazioni e desincronizzazione. Non rendere il database pubblicamente scrivibile. Non introdurre servizi a pagamento o complessità server per motivi anti-cheat; preferire Firebase Spark se fattibile, con architettura da definire nello studio tecnico. Questa direttiva prevale su eventuali precedenti proposte di sicurezza multiplayer avanzata; non costituisce autorizzazione alla programmazione.
+
 Preferenza del proprietario: GitHub + Firebase, esperienza UNIVERSUM. GitHub Pages come ipotesi pubblicazione, browser/PWA, tablet plancia e smartphone individuali. Piano Spark come obiettivo, Firestore vs Realtime Database ancora da decidere dopo regolamento. Wi-Fi locale senza Internet escluso prima fase; separare logica, interfacce e sincronizzazione per eventuale futuro. Sicurezza per ruoli, dati segreti, concorrenza di azioni, riconnessione, salvataggi da progettare; assenza di GM richiede validazione e casualità affidabili, da verificare con limiti Spark. Non promettere sicurezza forte o fattibilità definitiva prima del prototipo.
 
 ## 9. Questioni aperte e prossimo passo
@@ -240,3 +244,4 @@ Ultima decisione: interazioni esclusive e rendimento 3/2/1 per deposito; ricambi
 0.48: approvata condanna dell'innocente per due turni; introdotto ammutinamento a inizio turno con maggioranza assoluta per aprire il dibattito e successiva elezione segreta.
 0.49: confermato diritto di voto dei membri operativi e domanda automatica di ammutinamento a inizio di ogni turno.
 0.50: approvata esclusione del comandante dalla richiesta iniziale di ammutinamento e sua partecipazione all'elezione segreta.
+0.51: direttiva del proprietario di adottare multiplayer fidato per amici, rinunciando ad anti-cheat e segretezza resistente a ispezione tecnica; mantenere solo protezioni e controlli funzionali essenziali, segretezza nell'interfaccia normale.
