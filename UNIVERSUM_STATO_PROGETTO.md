@@ -1,6 +1,6 @@
 # UNIVERSUM — STATO DEL PROGETTO E PASSAGGIO DI CONSEGNE
 
-**Revisione:** 2.87 — 4 dicembre 2026  
+**Revisione:** 2.88 — 4 dicembre 2026  
 **Tipo:** documento di continuità per ChatGPT, Codex e il proprietario del progetto  
 **Repository:** https://github.com/lombardialessio95-source/universum  
 **Riferimento verificato:** branch `main`, commit `67f71b7f2662ad2c345b0e3e8f2ba4ab4202c099` (25 novembre 2026, 21:24 UTC)  
@@ -1126,3 +1126,10 @@ Decisione del proprietario: per ora giocare e osservare il funzionamento di UNIV
 | M06 | Solo offline: rendere Turbo e Scansione evento opzionali alla creazione del salvataggio, con due scelte indipendenti; le funzioni non abilitate non devono comparire né essere utilizzabili. Nessun effetto online. | 3/10 | Sospesa |
 
 Ordine preliminare proposto da CONTROLLO, da confermare dal proprietario quando riprenderà la programmazione: M02, M04, M05/M06, poi M01 e M03. Per M01 valutare percentuali, persistenza per pianeta, parità offline/online e assenza di accrediti retroattivi; per M03 valutare prerequisiti, code, depositi, campi planetari/lunari e punti; per M06 decidere esplicitamente i default e la compatibilità dei salvataggi preesistenti. Le stime sono orientative, non collaudi. Nessun nuovo intervento tecnico autorizzato da questa registrazione. Aggiornamento esclusivamente documentale richiesto dal proprietario, revisione 2.87.
+
+### MIGLIORIA FUTURA M07 — riepilogo produzione al rientro online (4 dicembre 2026)
+| ID | Richiesta del proprietario | Difficoltà indicativa (non validata) | Stato |
+|---|---|---|---|
+| M07 | Mostrare anche nella modalità online quante risorse sono state prodotte dall'ultimo accesso, al rientro nell'universo, analogamente all'offline. | Da verificare (preliminarmente 3–5/10) | Sospesa |
+
+Proposta di CONTROLLO da discutere: riepilogo informativo di metallo, cristallo e deuterio prodotti durante l'assenza, distinguendo la produzione effettivamente maturata dalla semplice differenza delle giacenze (trasporti, spese, attacchi, capienza depositi e consumo di deuterio). Verificare il significato di ultimo accesso rispetto alle sincronizzazioni e i dati già disponibili senza introdurre letture o scritture superflue. Il riepilogo non deve accreditare nuovamente risorse né modificare la produzione o indebolire AT05. Eventuale dettaglio per pianeta e trattamento delle riconnessioni da concordare. Nessuna implementazione autorizzata; resta valida la decisione di giocare e raccogliere osservazioni, affrontando le migliorie semplici per prime. Aggiornamento esclusivamente documentale, revisione 2.88.
