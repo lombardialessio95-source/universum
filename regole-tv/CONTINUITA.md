@@ -1,5 +1,5 @@
 # REGOLE TV — Documento di continuità
-Revisione 1.14 | 4 dicembre 2026 | Stato: studio preliminare, nessuna implementazione.
+Revisione 1.15 | 4 dicembre 2026 | Stato: studio preliminare, nessuna implementazione.
 
 ## 1. Mandato e metodo
 Progetto autonomo del proprietario, trasposizione di un suo gioco da tavolo, titolo di lavoro Un triste ritorno. PRELIMINARE raccoglie e valuta le regole, propone alternative e procede una domanda alla volta. Privilegiare semplicità di gioco e programmazione. Separare decisioni approvate, regole originali da adattare e proposte; non inventare approvazioni. Nessun codice, pubblicazione o intervento sul gioco UNIVERSUM autorizzato da questo mandato. Il presente archivio temporaneo è ospitato nel repository UNIVERSUM su branch separato regole-tv; non integrare in main. Migrare in repository autonomo quando disponibile. Repository pubblico: questo nome non garantisce riservatezza.
@@ -389,6 +389,9 @@ Il proprietario approva la regola delle due vite applicata separatamente a ciasc
 ### 123 — Libera scelta iniziale dei personaggi
 Il proprietario approva la libera scelta dei personaggi alla creazione della partita, senza sorteggio né abbinamenti prestabiliti. Vincoli: un solo giocatore per il comandante, che controlla esclusivamente tale personaggio; tutti e sei i ruoli principali inizialmente assegnati una sola volta; distribuzione numericamente equilibrata secondo regola 119; oltre sei giocatori, un personaggio ciascuno e guardiamarina aggiuntivi con specializzazione a scelta. La partita può iniziare soltanto quando le assegnazioni rispettano i vincoli. Le modalità di interfaccia e risoluzione delle richieste concorrenti sono dettagli operativi da definire, senza introdurre nuove meccaniche. Nessuna programmazione.
 
+### 124 — Successione militare al comando
+Il proprietario approva la successione militare automatica: alla morte definitiva del comandante, il primo ufficiale disponibile assume il comando senza elezione preventiva. L'equipaggio conserva il diritto di ammutinarsi all'inizio del turno successivo secondo regole 59–62 e 118, salvo eventuali impedimenti già previsti dagli eventi. Non introdurre votazioni straordinarie per la successione ordinaria. Restano da definire l'ordine di successione in assenza del primo ufficiale, la gestione della prima morte del comandante e il trasferimento degli altri personaggi controllati dal successore qualora il giocatore del comandante deceduto sia definitivamente eliminato, nel rispetto delle regole 119 e 122. Nessuna programmazione.
+
 ## 8. Architettura preliminare
 
 ### Direttiva del proprietario — multiplayer fidato (rev. 0.51)
@@ -397,7 +400,7 @@ Gioco da tavolo digitalizzato per il proprietario e i suoi amici, non progettato
 Preferenza del proprietario: GitHub + Firebase, esperienza UNIVERSUM. GitHub Pages come ipotesi pubblicazione, browser/PWA, tablet plancia e smartphone individuali. Piano Spark come obiettivo, Firestore vs Realtime Database ancora da decidere dopo regolamento. Wi-Fi locale senza Internet escluso prima fase; separare logica, interfacce e sincronizzazione per eventuale futuro. Sicurezza per ruoli, dati segreti, concorrenza di azioni, riconnessione, salvataggi da progettare; automazione integrale richiede validazione e casualità affidabili, da verificare con limiti Spark. Non promettere sicurezza forte o fattibilità definitiva prima del prototipo.
 
 ## 9. Questioni aperte e prossimo passo
-Ultima decisione: interazioni esclusive e rendimento 3/2/1 per deposito; ricambi e scorte mediche tramite ricerca nei dungeon. Distribuzione carburante 50/50 approvata. Prossimo passo: consolidare successione del comandante in caso di indisponibilità e cambio di controllo; dettagli commerciali consolidati su delega; gestione dei punti vita massimi nello scambio dei ruoli ancora aperta; arrotondamento e momento penalità Universo dello specchio restano da confermare. Da definire: assegnazione esatta dei personaggi, votazioni e morti con controllo multiplo, statistiche, azioni planetarie e combattimenti, risorse e commercio, effetti speciali, indizi automatici, votazioni, salvataggi, fine fase operativa, bilanciamento, architettura e sicurezza. 
+Ultima decisione: interazioni esclusive e rendimento 3/2/1 per deposito; ricambi e scorte mediche tramite ricerca nei dungeon. Distribuzione carburante 50/50 approvata. Prossimo passo: definire la successione in assenza del primo ufficiale e la gestione del controllo dei personaggi in caso di morte definitiva del comandante; dettagli commerciali consolidati su delega; gestione dei punti vita massimi nello scambio dei ruoli ancora aperta; arrotondamento e momento penalità Universo dello specchio restano da confermare. Da definire: assegnazione esatta dei personaggi, votazioni e morti con controllo multiplo, statistiche, azioni planetarie e combattimenti, risorse e commercio, effetti speciali, indizi automatici, votazioni, salvataggi, fine fase operativa, bilanciamento, architettura e sicurezza. 
 ## 10. Registro revisioni
 0.01: ambientazione e primi eventi.
 0.02–0.03: ruoli, guardiamarina e proposte abilità.
@@ -512,3 +515,4 @@ Ultima decisione: interazioni esclusive e rendimento 3/2/1 per deposito; ricambi
 1.12: approvata selezione di giocatori umani distinti negli eventi segreti e applicazione delle conseguenze ai personaggi coinvolti; nessuna ponderazione dei voti.
 1.13: approvate due vite per posto-personaggio e eliminazione del giocatore solo alla perdita definitiva di tutti i personaggi controllati.
 1.14: approvata libera scelta iniziale dei personaggi entro i vincoli di esclusività del comandante e distribuzione equilibrata.
+1.15: approvata successione militare automatica del primo ufficiale alla morte definitiva del comandante, senza elezione preventiva; casi residuali da definire.
