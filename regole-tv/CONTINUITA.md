@@ -1,5 +1,5 @@
 # REGOLE TV — Documento di continuità
-Revisione 0.53 | 4 dicembre 2026 | Stato: studio preliminare, nessuna implementazione.
+Revisione 0.54 | 4 dicembre 2026 | Stato: studio preliminare, nessuna implementazione.
 
 ## 1. Mandato e metodo
 Progetto autonomo del proprietario, trasposizione di un suo gioco da tavolo, titolo di lavoro Un triste ritorno. PRELIMINARE raccoglie e valuta le regole, propone alternative e procede una domanda alla volta. Privilegiare semplicità di gioco e programmazione. Separare decisioni approvate, regole originali da adattare e proposte; non inventare approvazioni. Nessun codice, pubblicazione o intervento sul gioco UNIVERSUM autorizzato da questo mandato. Il presente archivio temporaneo è ospitato nel repository UNIVERSUM su branch separato regole-tv; non integrare in main. Migrare in repository autonomo quando disponibile. Repository pubblico: questo nome non garantisce riservatezza.
@@ -7,7 +7,7 @@ Progetto autonomo del proprietario, trasposizione di un suo gioco da tavolo, tit
 ## 2. Ambientazione e struttura
 Una nave spaziale entra accidentalmente in un tunnel e raggiunge una regione sconosciuta della galassia; l'equipaggio deve tornare a casa. Partita cooperativa con possibilità di traditore. Gruppo da almeno quattro partecipanti secondo idea iniziale, massimo da definire; GM facoltativo. Tablet centrale come plancia condivisa, telefoni come interfacce individuali. Ogni giocatore controlla il suo personaggio; comandante seleziona la squadra di missione fino a quattro persone, includendo se stesso se partecipa. I personaggi inviati compaiono sulla mappa, quelli ritirati non vi compaiono.
 
-## 3. Regole approvate (01–52); indagine 53–58 e ammutinamento 59–63 in definizione
+## 3. Regole approvate (01–52); indagine 53–58 e ammutinamento 59–64 in definizione
 ### 01 — Durata
 Libera, nessun limite temporale o massimo di turni. Salvataggio/ripresa tra sessioni consigliato, modalità da definire.
 ### 02 — Navigazione
@@ -189,7 +189,10 @@ Il comandante non partecipa alla richiesta iniziale automatica di ammutinamento.
 Dopo il dibattito ogni avente diritto esprime un solo voto segreto per un candidato. Vince chi riceve più voti; in caso di parità al primo posto rimane in carica il comandante attuale. Il proprietario desidera che gli ammutinamenti e i cambi di comando possano avvenire frequentemente e generare attriti tra i giocatori; non introdurre limitazioni artificiali alla frequenza senza approvazione. Scambio dei ruoli secondo regola 63; restano da definire mancate risposte ed effetti sugli incarichi temporanei.
 
 ### 63 — Scambio dei ruoli dopo elezione
-Il proprietario conferma lo scambio diretto di ruolo tra comandante deposto e nuovo comandante; precisa che nel gioco originale l'unica caratteristica mantenuta erano i punti vita. Le caratteristiche legate al ruolo cambiano con l'incarico. Non assumere che gli equipaggiamenti personali restino al giocatore: chiarire se passano insieme al ruolo. Da chiarire inoltre la gestione di punti vita attuali e massimi quando il nuovo ruolo ha un massimo differente. Il conteggio delle morti resta personale secondo le regole già approvate, senza azzeramento per cambio di ruolo.
+Il proprietario conferma lo scambio diretto di ruolo tra comandante deposto e nuovo comandante; precisa che nel gioco originale l'unica caratteristica mantenuta erano i punti vita. Le caratteristiche legate al ruolo cambiano con l'incarico. Gli equipaggiamenti seguono il ruolo secondo regola 64. Da chiarire inoltre la gestione di punti vita attuali e massimi quando il nuovo ruolo ha un massimo differente. Il conteggio delle morti resta personale secondo le regole già approvate, senza azzeramento per cambio di ruolo.
+
+### 64 — Equipaggiamenti nello scambio dei ruoli
+Il proprietario conferma che nello scambio tra comandante deposto e nuovo comandante passano insieme agli incarichi anche armi, armature e accessori. I punti vita personali sono conservati secondo regola 63; resta da chiarire il trattamento del massimo di punti vita legato al nuovo ruolo e agli accessori. Il conteggio delle morti resta personale. Non duplicare gli equipaggiamenti.
 
 ## 8. Architettura preliminare
 
@@ -199,7 +202,7 @@ Gioco da tavolo digitalizzato per il proprietario e i suoi amici, non progettato
 Preferenza del proprietario: GitHub + Firebase, esperienza UNIVERSUM. GitHub Pages come ipotesi pubblicazione, browser/PWA, tablet plancia e smartphone individuali. Piano Spark come obiettivo, Firestore vs Realtime Database ancora da decidere dopo regolamento. Wi-Fi locale senza Internet escluso prima fase; separare logica, interfacce e sincronizzazione per eventuale futuro. Sicurezza per ruoli, dati segreti, concorrenza di azioni, riconnessione, salvataggi da progettare; assenza di GM richiede validazione e casualità affidabili, da verificare con limiti Spark. Non promettere sicurezza forte o fattibilità definitiva prima del prototipo.
 
 ## 9. Questioni aperte e prossimo passo
-Ultima decisione: interazioni esclusive e rendimento 3/2/1 per deposito; ricambi e scorte mediche tramite ricerca nei dungeon. Distribuzione carburante 50/50 approvata. Prossimo passo: chiarire se gli equipaggiamenti seguono il ruolo nello scambio, una domanda alla volta; arrotondamento e momento penalità Universo dello specchio restano da confermare. Da definire: numero giocatori, assegnazione/cumulo ruoli, statistiche, azioni planetarie e combattimenti, risorse e commercio, effetti speciali, indizi automatici, votazioni, salvataggi, fine fase operativa, limiti GM, bilanciamento, architettura e sicurezza. 
+Ultima decisione: interazioni esclusive e rendimento 3/2/1 per deposito; ricambi e scorte mediche tramite ricerca nei dungeon. Distribuzione carburante 50/50 approvata. Prossimo passo: chiarire gestione dei punti vita massimi nello scambio dei ruoli e riprendere le altre regole, una domanda alla volta; arrotondamento e momento penalità Universo dello specchio restano da confermare. Da definire: numero giocatori, assegnazione/cumulo ruoli, statistiche, azioni planetarie e combattimenti, risorse e commercio, effetti speciali, indizi automatici, votazioni, salvataggi, fine fase operativa, limiti GM, bilanciamento, architettura e sicurezza. 
 ## 10. Registro revisioni
 0.01: ambientazione e primi eventi.
 0.02–0.03: ruoli, guardiamarina e proposte abilità.
@@ -253,3 +256,4 @@ Ultima decisione: interazioni esclusive e rendimento 3/2/1 per deposito; ricambi
 0.51: direttiva del proprietario di adottare multiplayer fidato per amici, rinunciando ad anti-cheat e segretezza resistente a ispezione tecnica; mantenere solo protezioni e controlli funzionali essenziali, segretezza nell'interfaccia normale.
 0.52: approvata elezione a voto segreto singolo, pluralità dei voti e permanenza del comandante in caso di parità; desiderata frequenza naturale degli ammutinamenti per creare attriti.
 0.53: approvato scambio diretto dei ruoli con conservazione dei punti vita; dettagli di equipaggiamento e massimi da chiarire.
+0.54: confermato scambio di armi, armature e accessori insieme ai ruoli; nessuna modifica alle risorse consumabili.
