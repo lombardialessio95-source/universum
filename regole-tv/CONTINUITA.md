@@ -1,5 +1,5 @@
 # REGOLE TV — Documento di continuità
-Revisione 0.57 | 4 dicembre 2026 | Stato: studio preliminare, nessuna implementazione.
+Revisione 0.58 | 4 dicembre 2026 | Stato: studio preliminare, nessuna implementazione.
 
 ## 1. Mandato e metodo
 Progetto autonomo del proprietario, trasposizione di un suo gioco da tavolo, titolo di lavoro Un triste ritorno. PRELIMINARE raccoglie e valuta le regole, propone alternative e procede una domanda alla volta. Privilegiare semplicità di gioco e programmazione. Separare decisioni approvate, regole originali da adattare e proposte; non inventare approvazioni. Nessun codice, pubblicazione o intervento sul gioco UNIVERSUM autorizzato da questo mandato. Il presente archivio temporaneo è ospitato nel repository UNIVERSUM su branch separato regole-tv; non integrare in main. Migrare in repository autonomo quando disponibile. Repository pubblico: questo nome non garantisce riservatezza.
@@ -203,6 +203,9 @@ Ogni tentativo di inseguimento autorizzato dal comandante consuma una unità di 
 ### 67 — Probabilità degli esiti dell'inseguimento
 Il proprietario indica 15% di recupero con bottino aggiuntivo e 25% di danneggiamento dello scafo. Completamento proposto da PRELIMINARE: 30% recupero semplice, 30% ulteriore furto di risorse, 25% danno allo scafo, 15% recupero con bottino aggiuntivo. Totale 100%, esiti favorevoli 45%, sfavorevoli 55%; si trasferiscono cinque punti percentuali dal recupero semplice al recupero con bottino rispetto alla proposta precedente. I due valori restanti sono una scelta di bilanciamento proposta, non esplicitamente confermata dal proprietario. Estrazione a ogni tentativo, quantità e limiti ancora da definire.
 
+### 68 — Probabilità dell'attacco pirata iniziale
+Il proprietario approva la distribuzione iniziale: 70% furto di risorse e 30% rapimento di un membro dell'equipaggio, escluso il comandante. Le due alternative sono mutuamente esclusive all'attacco iniziale. Quantità e tipologia delle risorse sottratte, selezione del rapito e gestione dei casi senza bersagli ammissibili ancora da definire.
+
 ## 8. Architettura preliminare
 
 ### Direttiva del proprietario — multiplayer fidato (rev. 0.51)
@@ -211,7 +214,7 @@ Gioco da tavolo digitalizzato per il proprietario e i suoi amici, non progettato
 Preferenza del proprietario: GitHub + Firebase, esperienza UNIVERSUM. GitHub Pages come ipotesi pubblicazione, browser/PWA, tablet plancia e smartphone individuali. Piano Spark come obiettivo, Firestore vs Realtime Database ancora da decidere dopo regolamento. Wi-Fi locale senza Internet escluso prima fase; separare logica, interfacce e sincronizzazione per eventuale futuro. Sicurezza per ruoli, dati segreti, concorrenza di azioni, riconnessione, salvataggi da progettare; assenza di GM richiede validazione e casualità affidabili, da verificare con limiti Spark. Non promettere sicurezza forte o fattibilità definitiva prima del prototipo.
 
 ## 9. Questioni aperte e prossimo passo
-Ultima decisione: interazioni esclusive e rendimento 3/2/1 per deposito; ricambi e scorte mediche tramite ricerca nei dungeon. Distribuzione carburante 50/50 approvata. Prossimo passo: definire probabilità di furto iniziale rispetto al rapimento in Attacco pirata, una domanda alla volta; gestione dei punti vita massimi nello scambio dei ruoli ancora aperta; arrotondamento e momento penalità Universo dello specchio restano da confermare. Da definire: numero giocatori, assegnazione/cumulo ruoli, statistiche, azioni planetarie e combattimenti, risorse e commercio, effetti speciali, indizi automatici, votazioni, salvataggi, fine fase operativa, limiti GM, bilanciamento, architettura e sicurezza. 
+Ultima decisione: interazioni esclusive e rendimento 3/2/1 per deposito; ricambi e scorte mediche tramite ricerca nei dungeon. Distribuzione carburante 50/50 approvata. Prossimo passo: definire quantità e tipologia delle risorse sottratte dai pirati, una domanda alla volta; gestione dei punti vita massimi nello scambio dei ruoli ancora aperta; arrotondamento e momento penalità Universo dello specchio restano da confermare. Da definire: numero giocatori, assegnazione/cumulo ruoli, statistiche, azioni planetarie e combattimenti, risorse e commercio, effetti speciali, indizi automatici, votazioni, salvataggi, fine fase operativa, limiti GM, bilanciamento, architettura e sicurezza. 
 ## 10. Registro revisioni
 0.01: ambientazione e primi eventi.
 0.02–0.03: ruoli, guardiamarina e proposte abilità.
@@ -269,3 +272,4 @@ Ultima decisione: interazioni esclusive e rendimento 3/2/1 per deposito; ricambi
 0.55: acquisito evento originale Attacco pirata con voti consultivi a ogni decisione, scelta finale del comandante, quattro esiti e ritorno del rapito abbandonato dopo cinque turni a metà vita senza equipaggiamento; parametri da definire.
 0.56: approvato costo di una unità di carburante per ogni inseguimento dei pirati senza avanzamento del turno.
 0.57: fissati dal proprietario 15% recupero con bottino e 25% danneggiamento; proposta di completamento 30% recupero semplice e 30% ulteriore furto, da confermare.
+0.58: approvate probabilità dell'attacco iniziale, 70% furto e 30% rapimento.
