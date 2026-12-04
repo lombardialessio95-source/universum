@@ -1,5 +1,5 @@
 # REGOLE TV — Documento di continuità
-Revisione 0.05 | 4 dicembre 2026 | Stato: studio preliminare, nessuna implementazione.
+Revisione 0.06 | 4 dicembre 2026 | Stato: studio preliminare, nessuna implementazione.
 
 ## 1. Mandato e metodo
 Progetto autonomo del proprietario, trasposizione di un suo gioco da tavolo, titolo di lavoro Un triste ritorno. PRELIMINARE raccoglie e valuta le regole, propone alternative e procede una domanda alla volta. Privilegiare semplicità di gioco e programmazione. Separare decisioni approvate, regole originali da adattare e proposte; non inventare approvazioni. Nessun codice, pubblicazione o intervento sul gioco UNIVERSUM autorizzato da questo mandato. Il presente archivio temporaneo è ospitato nel repository UNIVERSUM su branch separato regole-tv; non integrare in main. Migrare in repository autonomo quando disponibile. Repository pubblico: questo nome non garantisce riservatezza.
@@ -7,7 +7,7 @@ Progetto autonomo del proprietario, trasposizione di un suo gioco da tavolo, tit
 ## 2. Ambientazione e struttura
 Una nave spaziale entra accidentalmente in un tunnel e raggiunge una regione sconosciuta della galassia; l'equipaggio deve tornare a casa. Partita cooperativa con possibilità di traditore. Gruppo da almeno quattro partecipanti secondo idea iniziale, massimo da definire; GM facoltativo. Tablet centrale come plancia condivisa, telefoni come interfacce individuali. Ogni giocatore controlla il suo personaggio; comandante seleziona la squadra di missione fino a quattro persone, includendo se stesso se partecipa. I personaggi inviati compaiono sulla mappa, quelli ritirati non vi compaiono.
 
-## 3. Regole approvate (01–12)
+## 3. Regole approvate (01–16)
 ### 01 — Durata
 Libera, nessun limite temporale o massimo di turni. Salvataggio/ripresa tra sessioni consigliato, modalità da definire.
 ### 02 — Navigazione
@@ -33,6 +33,15 @@ Una cura +20 punti vita; una riparazione +20 scafo, uguale efficacia indipendent
 ### 12 — Dotazione iniziale
 Scafo 100/100, carburante 10, materiali riparazione 10, scorte mediche 10, fissi indipendentemente dal numero giocatori; da verificare nei collaudi di bilanciamento.
 
+### 13 — Esplorazione progressiva e comunicazioni
+Dungeon a stanze; inizialmente ingresso, percorsi alternativi rivelati quando un personaggio entra nelle stanze. Personaggi possono dividersi. Comunicazioni tra squadra e nave e tra stanze normalmente attive; su alcuni pianeti interruzione casuale, impedendo ordini a distanza, richieste d'aiuto e scambio di informazioni tra stanze. Chi si trova nella stessa stanza comunica normalmente e vede i dettagli delle risorse sul telefono. Plancia pubblica mostra posizioni, percorsi scoperti e indicatori generici delle risorse, non tipologia/quantità/requisiti. Per chiedere aiuto senza comunicazioni occorre raggiungere fisicamente il compagno. Regola di comportamento al tavolo necessaria per rispettare l'isolamento; frequenza e durata delle interruzioni da definire.
+### 14 — Movimento
+Individuale e libero tra stanze collegate, inclusi ritorni, separazioni e ricongiungimenti. Nessun dado, punto movimento o limite di distanza. Combattimento soggetto a regole distinte ancora da approvare.
+### 15 — Generazione dungeon
+Casuale, 10–20 stanze, bivi e passaggi interconnessi anche circolari, scoperta progressiva. Comandante coordina squadra, separazione, unione e ritiro quando comunicazioni consentono. Catalogo di stanze ed effetti riutilizzabili, contenuti da definire.
+### 16 — Sostituzioni e raccolta
+Con comunicazioni attive il comandante può richiamare un personaggio e inviarne un altro anche durante la missione; massimo 4 contemporaneamente sul pianeta. Il sostituto entra dall'ingresso. Impedire duplicazioni delle azioni a bordo durante sostituzioni; dettagli del conteggio da definire. Tutti possono raccogliere risorse ordinarie: ufficiale specializzato 3 unità, guardiamarina specializzato 2, non specializzato 1. Ingegnere specializzato in carburante e materiali di riparazione, medico nelle scorte mediche. Deposito utilizzabile una sola volta. Resta il precedente intervallo 1–5 unità di carburante per dungeon/evento: relazione fra singoli depositi, limite complessivo e ricompense da precisare. Approvato il principio di alcune interazioni riservate agli specialisti; elenco esatto da approvare. Proposta: porte elettroniche, macchinari, teletrasporti e celle elettroniche (ingegneria); terminali criptati e segnali (comunicazioni); contenitori contaminati (medicina); trappole esplosive (sicurezza). Guardiamarina corrispondenti abilitati secondo proposta. Non rendere indispensabili tali interazioni per uscire o ottenere carburante essenziale (raccomandazione, non ancora approvata).
+
 ## 4. Personaggi, morte e gerarchia
 Ruoli obbligatori: comandante, primo ufficiale, ingegnere capo, addetto alle comunicazioni, responsabile della sicurezza, medico. Un giocatore eccetto il comandante può ricoprire più incarichi. Con più giocatori, guardiamarina con specializzazione a scelta, meno efficaci dei titolari; subordinazione dettagliata da definire. Statistiche individuali diverse (attacco, difesa, vita ecc.) e abilità speciali. Medico cura sé e altri; ingegnere ripara nave ed estrae risorse. Nessun ruolo indispensabile: attività possibili anche a non specialisti con svantaggio.
 Morte: prima morte, inattività per resto turno; all'inizio del successivo, nuovo personaggio in ruolo principale vacante, altrimenti guardiamarina specializzato nel campo del morto. Seconda morte, eliminazione definitiva del giocatore. Cambi ruolo non azzerano morti. Successione del comandante, scelta fra vacanze e gestione multiruolo ancora da dettagliare.
@@ -49,15 +58,16 @@ Traditore permanente: opzione alla creazione della partita; obiettivo segreto co
 Altri eventi da comunicare dal proprietario.
 
 ## 7. Esplorazioni — ancora in progettazione
-Nel tavolo originale mini percorso stile gioco dell'oca con domande di scienze/cultura generale. Versione digitale può includere dungeon, combattimenti, estrazione, enigmi, mercanti; non ancora definito il sistema. Max 4 membri per squadra. Necessario mantenere coinvolti i membri rimasti a bordo. Evitare complessità non necessaria.
+Nel tavolo originale mini percorso stile gioco dell'oca con domande di scienze/cultura generale. Versione digitale: dungeon a stanze con movimento libero, comunicazioni e raccolta secondo regole 13–16; combattimenti, enigmi e mercanti ancora da dettagliare. Max 4 membri per squadra. Necessario mantenere coinvolti i membri rimasti a bordo. Evitare complessità non necessaria.
 
 ## 8. Architettura preliminare
 Preferenza del proprietario: GitHub + Firebase, esperienza UNIVERSUM. GitHub Pages come ipotesi pubblicazione, browser/PWA, tablet plancia e smartphone individuali. Piano Spark come obiettivo, Firestore vs Realtime Database ancora da decidere dopo regolamento. Wi-Fi locale senza Internet escluso prima fase; separare logica, interfacce e sincronizzazione per eventuale futuro. Sicurezza per ruoli, dati segreti, concorrenza di azioni, riconnessione, salvataggi da progettare; assenza di GM richiede validazione e casualità affidabili, da verificare con limiti Spark. Non promettere sicurezza forte o fattibilità definitiva prima del prototipo.
 
 ## 9. Questioni aperte e prossimo passo
-Ultima decisione: 10 scorte iniziali per entrambe le categorie. Proseguire con una sola domanda alla volta, preferibilmente su esplorazione/dungeon e combattimento (scelta della prossima domanda non vincolante). Da definire: numero giocatori, assegnazione/cumulo ruoli, statistiche, azioni planetarie e combattimenti, risorse e commercio, effetti speciali, indizi automatici, votazioni, salvataggi, fine fase operativa, limiti GM, bilanciamento, architettura e sicurezza. 
+Ultima decisione: sostituzioni in missione e raccolta 3/2/1 approvate. Prossimo passo: definire interazioni esclusive e poi combattimento, una domanda alla volta. Da definire: numero giocatori, assegnazione/cumulo ruoli, statistiche, azioni planetarie e combattimenti, risorse e commercio, effetti speciali, indizi automatici, votazioni, salvataggi, fine fase operativa, limiti GM, bilanciamento, architettura e sicurezza. 
 ## 10. Registro revisioni
 0.01: ambientazione e primi eventi.
 0.02–0.03: ruoli, guardiamarina e proposte abilità.
 0.04: morte e sostituzione a turno successivo.
 0.05: consolidamento regole 01–12, prima archiviazione su GitHub; nessuna modifica al gioco UNIVERSUM.
+0.06: consolidamento esplorazione, comunicazioni, movimento, generazione, sostituzioni e raccolta; interazioni esclusive ancora da approvare.
