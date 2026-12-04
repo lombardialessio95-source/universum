@@ -1,5 +1,5 @@
 # REGOLE TV — Documento di continuità
-Revisione 0.58 | 4 dicembre 2026 | Stato: studio preliminare, nessuna implementazione.
+Revisione 0.59 | 4 dicembre 2026 | Stato: studio preliminare, nessuna implementazione.
 
 ## 1. Mandato e metodo
 Progetto autonomo del proprietario, trasposizione di un suo gioco da tavolo, titolo di lavoro Un triste ritorno. PRELIMINARE raccoglie e valuta le regole, propone alternative e procede una domanda alla volta. Privilegiare semplicità di gioco e programmazione. Separare decisioni approvate, regole originali da adattare e proposte; non inventare approvazioni. Nessun codice, pubblicazione o intervento sul gioco UNIVERSUM autorizzato da questo mandato. Il presente archivio temporaneo è ospitato nel repository UNIVERSUM su branch separato regole-tv; non integrare in main. Migrare in repository autonomo quando disponibile. Repository pubblico: questo nome non garantisce riservatezza.
@@ -206,6 +206,9 @@ Il proprietario indica 15% di recupero con bottino aggiuntivo e 25% di danneggia
 ### 68 — Probabilità dell'attacco pirata iniziale
 Il proprietario approva la distribuzione iniziale: 70% furto di risorse e 30% rapimento di un membro dell'equipaggio, escluso il comandante. Le due alternative sono mutuamente esclusive all'attacco iniziale. Quantità e tipologia delle risorse sottratte, selezione del rapito e gestione dei casi senza bersagli ammissibili ancora da definire.
 
+### 69 — Risorse sottratte dai pirati e incentivo all'inseguimento
+Il proprietario approva in linea di principio il furto di risorse ma richiede che il carburante sia sottratto in quantità ridotta e che gli esiti siano calibrati per rendere allettante l'inseguimento, anche contro il parere dell'equipaggio. Proposta PRELIMINARE da confermare: carburante sottratto pari a due unità, limitato alle scorte eccedenti una unità (una sola unità sottratta se disponibili due, nessuna se disponibile una o zero); per materiali di riparazione e scorte mediche mantenere il 10–30% della riserva, arrotondato per eccesso e senza superare la riserva disponibile. Scegliere solo risorse effettivamente sottraibili; evitare furti nulli quando esistono alternative, con gestione del caso senza risorse ancora da definire. Applicare la stessa logica ai furti successivi. Non alterare le probabilità degli esiti 67–68. L'eventuale bottino aggiuntivo deve contribuire all'attrattiva dell'inseguimento; quantità ancora da definire. Tutti i valori operativi nuovi sono proposte, non ancora approvati.
+ 
 ## 8. Architettura preliminare
 
 ### Direttiva del proprietario — multiplayer fidato (rev. 0.51)
@@ -214,7 +217,7 @@ Gioco da tavolo digitalizzato per il proprietario e i suoi amici, non progettato
 Preferenza del proprietario: GitHub + Firebase, esperienza UNIVERSUM. GitHub Pages come ipotesi pubblicazione, browser/PWA, tablet plancia e smartphone individuali. Piano Spark come obiettivo, Firestore vs Realtime Database ancora da decidere dopo regolamento. Wi-Fi locale senza Internet escluso prima fase; separare logica, interfacce e sincronizzazione per eventuale futuro. Sicurezza per ruoli, dati segreti, concorrenza di azioni, riconnessione, salvataggi da progettare; assenza di GM richiede validazione e casualità affidabili, da verificare con limiti Spark. Non promettere sicurezza forte o fattibilità definitiva prima del prototipo.
 
 ## 9. Questioni aperte e prossimo passo
-Ultima decisione: interazioni esclusive e rendimento 3/2/1 per deposito; ricambi e scorte mediche tramite ricerca nei dungeon. Distribuzione carburante 50/50 approvata. Prossimo passo: definire quantità e tipologia delle risorse sottratte dai pirati, una domanda alla volta; gestione dei punti vita massimi nello scambio dei ruoli ancora aperta; arrotondamento e momento penalità Universo dello specchio restano da confermare. Da definire: numero giocatori, assegnazione/cumulo ruoli, statistiche, azioni planetarie e combattimenti, risorse e commercio, effetti speciali, indizi automatici, votazioni, salvataggi, fine fase operativa, limiti GM, bilanciamento, architettura e sicurezza. 
+Ultima decisione: interazioni esclusive e rendimento 3/2/1 per deposito; ricambi e scorte mediche tramite ricerca nei dungeon. Distribuzione carburante 50/50 approvata. Prossimo passo: confermare quantità ridotta di carburante sottratto dai pirati, poi definire bottino aggiuntivo, una domanda alla volta; gestione dei punti vita massimi nello scambio dei ruoli ancora aperta; arrotondamento e momento penalità Universo dello specchio restano da confermare. Da definire: numero giocatori, assegnazione/cumulo ruoli, statistiche, azioni planetarie e combattimenti, risorse e commercio, effetti speciali, indizi automatici, votazioni, salvataggi, fine fase operativa, limiti GM, bilanciamento, architettura e sicurezza. 
 ## 10. Registro revisioni
 0.01: ambientazione e primi eventi.
 0.02–0.03: ruoli, guardiamarina e proposte abilità.
@@ -273,3 +276,4 @@ Ultima decisione: interazioni esclusive e rendimento 3/2/1 per deposito; ricambi
 0.56: approvato costo di una unità di carburante per ogni inseguimento dei pirati senza avanzamento del turno.
 0.57: fissati dal proprietario 15% recupero con bottino e 25% danneggiamento; proposta di completamento 30% recupero semplice e 30% ulteriore furto, da confermare.
 0.58: approvate probabilità dell'attacco iniziale, 70% furto e 30% rapimento.
+0.59: acquisita direttiva di limitare il furto di carburante e rendere allettante l'inseguimento; proposta di massimo due unità lasciandone almeno una, altri furti 10–30%, in attesa di conferma.
