@@ -1,5 +1,5 @@
 # REGOLE TV — Documento di continuità
-Revisione 0.47 | 4 dicembre 2026 | Stato: studio preliminare, nessuna implementazione.
+Revisione 0.48 | 4 dicembre 2026 | Stato: studio preliminare, nessuna implementazione.
 
 ## 1. Mandato e metodo
 Progetto autonomo del proprietario, trasposizione di un suo gioco da tavolo, titolo di lavoro Un triste ritorno. PRELIMINARE raccoglie e valuta le regole, propone alternative e procede una domanda alla volta. Privilegiare semplicità di gioco e programmazione. Separare decisioni approvate, regole originali da adattare e proposte; non inventare approvazioni. Nessun codice, pubblicazione o intervento sul gioco UNIVERSUM autorizzato da questo mandato. Il presente archivio temporaneo è ospitato nel repository UNIVERSUM su branch separato regole-tv; non integrare in main. Migrare in repository autonomo quando disponibile. Repository pubblico: questo nome non garantisce riservatezza.
@@ -7,7 +7,7 @@ Progetto autonomo del proprietario, trasposizione di un suo gioco da tavolo, tit
 ## 2. Ambientazione e struttura
 Una nave spaziale entra accidentalmente in un tunnel e raggiunge una regione sconosciuta della galassia; l'equipaggio deve tornare a casa. Partita cooperativa con possibilità di traditore. Gruppo da almeno quattro partecipanti secondo idea iniziale, massimo da definire; GM facoltativo. Tablet centrale come plancia condivisa, telefoni come interfacce individuali. Ogni giocatore controlla il suo personaggio; comandante seleziona la squadra di missione fino a quattro persone, includendo se stesso se partecipa. I personaggi inviati compaiono sulla mappa, quelli ritirati non vi compaiono.
 
-## 3. Regole approvate (01–52); indagine 53–57 in definizione
+## 3. Regole approvate (01–52); indagine 53–58 e ammutinamento 59 in definizione
 ### 01 — Durata
 Libera, nessun limite temporale o massimo di turni. Salvataggio/ripresa tra sessioni consigliato, modalità da definire.
 ### 02 — Navigazione
@@ -23,7 +23,7 @@ Esaurimento carburante senza possibilità di recupero, scafo a zero o morte defi
 ### 07 — GM
 Facoltativo alla creazione partita. Giudice/arbitro vincolato dal regolamento, non onnipotente. Se assente, automatizzare eventi, nemici, indizi, destinazione e tradimenti secondo regole prestabilite; tutti i partecipanti giocano come equipaggio. Stesso motore per entrambe le modalità. Poteri arbitrali esatti ancora aperti.
 ### 08 — Turno
-1) Navigazione: comandante seleziona destinazione, spende 1 carburante. 2) Arrivo: rivelazione pianeta/evento/vittoria. 3) Fase operativa: squadra esplora, membri a bordo svolgono attività contemporaneamente. 4) Fine turno: rientro, verifiche, eventuale voto, aggiornamento eventi. Modalità esatta di chiusura e azioni planetarie da definire.
+1) Navigazione: comandante seleziona destinazione, spende 1 carburante. 2) Arrivo: rivelazione pianeta/evento/vittoria. 3) Fase operativa: squadra esplora, membri a bordo svolgono attività contemporaneamente. 4) Fine turno: rientro, verifiche, aggiornamento eventi; ammutinamento a inizio turno secondo regola 59. Modalità esatta di chiusura e azioni planetarie da definire.
 ### 09 — Nave
 Quattro soli parametri: integrità scafo, carburante, materiali di riparazione, scorte mediche. Niente cibo, ossigeno, temperatura, energia o sistemi separati, neppure come espansioni previste ora. 
 ### 10 — Azioni a bordo
@@ -48,7 +48,7 @@ Morte: prima morte, inattività per resto turno; all'inizio del successivo, nuov
 Proposte per classi, da convalidare: comandante guida rotta/squadra/indagini e morale; primo ufficiale sostituzione, coordinamento, recupero; ingegnere riparazioni, estrazione, macchinari e trappole; comunicazioni segnali, decifrazione e indizi; sicurezza combattimento, protezione, arresti; medico cure e trattamento condizioni; guardiamarina ingegneria, medicina, sicurezza, comunicazioni o operazioni. Statistiche e bonus numerici delle classi NON approvati. Gerarchia proposta: guardiamarina risponde a comandante, primo ufficiale e specialista di riferimento.
 
 ## 5. Comando e tradimenti — regole originali
-Votazione segreta possibile a fine turno per deporre il comandante e assegnare comando ad altro giocatore. Maggioranza, candidature, parità, eventuale passaggio dei ruoli e successione da definire.
+Procedura di ammutinamento a inizio turno (sostituisce la precedente collocazione a fine turno) secondo regola 59; votazione segreta per confermare o sostituire il comandante. Maggioranza, candidature, parità, eventuale passaggio dei ruoli e successione da definire.
 Traditore permanente: opzione alla creazione della partita; obiettivo segreto comunicato al telefono (es. eliminare equipaggio, sabotare nave, deporre comandante). Senza GM, assegnazione automatica; condizioni esatte di vittoria personale da definire. Separato da traditore temporaneo degli eventi. Nessuna informazione segreta deve essere esposta nei dati accessibili agli altri.
 
 ## 6. Eventi speciali del gioco originale (da completare)
@@ -172,13 +172,18 @@ Il proprietario conferma che il giocatore può cedere spontaneamente durante l'i
 Durante Un traditore è tra di noi la plancia pubblica mostra i nomi dei membri dell'equipaggio coinvolti nell'indagine, senza rivelare carte, alibi privati o identità del colpevole. Il comandante può interrogare individualmente i partecipanti anche più volte, senza limite prestabilito. Soltanto il comandante può selezionare il sospettato e confermare una singola accusa ufficiale tramite la propria interfaccia; la plancia riflette la selezione, ma gli altri giocatori non possono inviare accuse. Il gioco verifica automaticamente l'identità del colpevole; dopo la conferma non sono ammesse ulteriori accuse. Conseguenze dell'esito secondo regola 57. Una conferma esplicita prima della risoluzione è una proposta tecnica per prevenire selezioni accidentali.
 
 ### 57 — Conseguenze dell'accusa
-Accusa corretta: restituzione dell'intero carburante sottratto e prigione del traditore temporaneo per due turni. Accusa errata: carburante sottratto rimane indisponibile, custodito separatamente; se entro i dieci turni successivi si verifica esaurimento del carburante, il traditore temporaneo assume il comando e restituisce le scorte sottratte, quale eccezione alla sconfitta per mancanza di carburante. Se trascorrono dieci turni senza esaurimento, le scorte sottratte sono perse definitivamente. Il traditore non può spendere né utilizzare il carburante sottratto per altri scopi. Nessuna duplicazione del carburante. Arrotondamento del furto del 50%, esatto conteggio dei turni, verifica finale del carburante, indisponibilità o morte del traditore e conseguenze per l'innocente accusato ancora da definire.
+Accusa corretta: restituzione dell'intero carburante sottratto e prigione del traditore temporaneo per due turni. Accusa errata: carburante sottratto rimane indisponibile, custodito separatamente; se entro i dieci turni successivi si verifica esaurimento del carburante, il traditore temporaneo assume il comando e restituisce le scorte sottratte, quale eccezione alla sconfitta per mancanza di carburante. Se trascorrono dieci turni senza esaurimento, le scorte sottratte sono perse definitivamente. Il traditore non può spendere né utilizzare il carburante sottratto per altri scopi. Nessuna duplicazione del carburante. Arrotondamento del furto del 50%, esatto conteggio dei turni, verifica finale del carburante, indisponibilità o morte del traditore ancora da definire; conseguenze per l'innocente accusato secondo regola 58.
+
+### 58 — Condanna dell'innocente
+Se l'accusa del comandante è errata, l'innocente accusato è comunque imprigionato per due turni. Il gioco rende pubblico l'errore senza rivelare il vero traditore. Il carburante sottratto resta indisponibile secondo regola 57. Nessuna penalità automatica al comandante: il dissapore e l'eventuale ammutinamento dipendono dai giocatori reali.
+### 59 — Ammutinamento ed elezione del comandante
+Il proprietario sposta la possibilità di ammutinamento all'inizio del turno, prima della navigazione. L'equipaggio può chiedere l'ammutinamento; al raggiungimento della maggioranza assoluta (50% + 1 inteso come più della metà, soglia intera floor(N/2)+1), la partita si ferma. Il comandante può difendere verbalmente le proprie decisioni. Gli altri giocatori possono intervenire e proporsi come nuovi comandanti. Segue una votazione segreta che può confermare il comandante o eleggerne uno nuovo. Il raggiungimento della soglia iniziale non comporta deposizione automatica. Discussione e candidature svolte dai giocatori reali, senza statistiche di morale. Da definire chi rientra nel quorum e chi vota, eventuale segretezza della richiesta iniziale, regole di maggioranza/parità nell'elezione, trasferimento degli incarichi, gestione di membri assenti/imprigionati e limite delle richieste. Nessuna di queste specifiche ulteriori è ancora approvata.
 
 ## 8. Architettura preliminare
 Preferenza del proprietario: GitHub + Firebase, esperienza UNIVERSUM. GitHub Pages come ipotesi pubblicazione, browser/PWA, tablet plancia e smartphone individuali. Piano Spark come obiettivo, Firestore vs Realtime Database ancora da decidere dopo regolamento. Wi-Fi locale senza Internet escluso prima fase; separare logica, interfacce e sincronizzazione per eventuale futuro. Sicurezza per ruoli, dati segreti, concorrenza di azioni, riconnessione, salvataggi da progettare; assenza di GM richiede validazione e casualità affidabili, da verificare con limiti Spark. Non promettere sicurezza forte o fattibilità definitiva prima del prototipo.
 
 ## 9. Questioni aperte e prossimo passo
-Ultima decisione: interazioni esclusive e rendimento 3/2/1 per deposito; ricambi e scorte mediche tramite ricerca nei dungeon. Distribuzione carburante 50/50 approvata. Prossimo passo: definire conseguenze per l'innocente accusato erroneamente, una domanda alla volta; arrotondamento e momento penalità Universo dello specchio restano da confermare. Da definire: numero giocatori, assegnazione/cumulo ruoli, statistiche, azioni planetarie e combattimenti, risorse e commercio, effetti speciali, indizi automatici, votazioni, salvataggi, fine fase operativa, limiti GM, bilanciamento, architettura e sicurezza. 
+Ultima decisione: interazioni esclusive e rendimento 3/2/1 per deposito; ricambi e scorte mediche tramite ricerca nei dungeon. Distribuzione carburante 50/50 approvata. Prossimo passo: definire chi ha diritto di chiedere e votare l'ammutinamento, una domanda alla volta; arrotondamento e momento penalità Universo dello specchio restano da confermare. Da definire: numero giocatori, assegnazione/cumulo ruoli, statistiche, azioni planetarie e combattimenti, risorse e commercio, effetti speciali, indizi automatici, votazioni, salvataggi, fine fase operativa, limiti GM, bilanciamento, architettura e sicurezza. 
 ## 10. Registro revisioni
 0.01: ambientazione e primi eventi.
 0.02–0.03: ruoli, guardiamarina e proposte abilità.
@@ -226,3 +231,4 @@ Ultima decisione: interazioni esclusive e rendimento 3/2/1 per deposito; ricambi
 0.45: approvata confessione spontanea durante interrogatorio, senza statistiche o dadi.
 0.46: approvata una sola accusa formale del comandante, con elenco pubblico dei nomi sulla plancia e verifica automatica.
 0.47: approvate conseguenze dell'accusa, restituzione del carburante, prigione e successione del traditore entro dieci turni; scorte sottratte non spendibili.
+0.48: approvata condanna dell'innocente per due turni; introdotto ammutinamento a inizio turno con maggioranza assoluta per aprire il dibattito e successiva elezione segreta.
