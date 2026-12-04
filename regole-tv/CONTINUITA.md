@@ -1,5 +1,5 @@
 # REGOLE TV — Documento di continuità
-Revisione 0.62 | 4 dicembre 2026 | Stato: studio preliminare, nessuna implementazione.
+Revisione 0.63 | 4 dicembre 2026 | Stato: studio preliminare, nessuna implementazione.
 
 ## 1. Mandato e metodo
 Progetto autonomo del proprietario, trasposizione di un suo gioco da tavolo, titolo di lavoro Un triste ritorno. PRELIMINARE raccoglie e valuta le regole, propone alternative e procede una domanda alla volta. Privilegiare semplicità di gioco e programmazione. Separare decisioni approvate, regole originali da adattare e proposte; non inventare approvazioni. Nessun codice, pubblicazione o intervento sul gioco UNIVERSUM autorizzato da questo mandato. Il presente archivio temporaneo è ospitato nel repository UNIVERSUM su branch separato regole-tv; non integrare in main. Migrare in repository autonomo quando disponibile. Repository pubblico: questo nome non garantisce riservatezza.
@@ -215,6 +215,9 @@ Il proprietario approva il bottino dell'esito favorevole con guadagno (15%): rec
 ### 71 — Danni allo scafo durante Attacco pirata
 Il proprietario stabilisce danni percentuali dal 5% al 20% per ciascun esito di danneggiamento (25% di probabilità), affinché una nave già danneggiata non sia disincentivata eccessivamente dall'inseguimento. Interpretazione operativa PRELIMINARE coerente con la motivazione: percentuale dell'integrità residua immediatamente prima del danno, non del massimo; estrazione intera dal 5 al 20% e arrotondamento del danno per eccesso all'unità, minimo un punto se lo scafo è positivo. Danni cumulativi sul residuo, senza ripristino automatico; con scafo azzerato si applica la sconfitta generale. Base e arrotondamento sono interpretazioni tecniche da confermare, non nuova protezione assoluta contro la distruzione.
 
+### 72 — Limite degli inseguimenti e rapporto tra rischio e bottino
+Il proprietario è favorevole all'assenza di un limite numerico degli inseguimenti, subordinando la decisione al bilanciamento del miglior esito: possibilità di recuperare i danni e ottenere un guadagno, senza annullare i dissapori causati dalle scelte del comandante. Proposta PRELIMINARE da confermare: nessun limite numerico, purché vi sia carburante per ciascun tentativo e non intervengano condizioni di sconfitta; mantenere il bottino già approvato nella regola 70, senza riparazione automatica né rimborso garantito dei danni o del carburante speso. I materiali aggiuntivi consentono riparazioni ordinarie anche sufficienti a recuperare tutti i danni (1–3 materiali equivalgono a 20–60 punti potenziali per il capo ingegnere, nei limiti dello scafo e delle azioni disponibili). Il guadagno netto resta possibile ma non garantito; nessun incremento del bottino proporzionale al numero dei tentativi o ai danni subiti. Conferma del proprietario ancora necessaria per chiudere la regola.
+
 ## 8. Architettura preliminare
 
 ### Direttiva del proprietario — multiplayer fidato (rev. 0.51)
@@ -223,7 +226,7 @@ Gioco da tavolo digitalizzato per il proprietario e i suoi amici, non progettato
 Preferenza del proprietario: GitHub + Firebase, esperienza UNIVERSUM. GitHub Pages come ipotesi pubblicazione, browser/PWA, tablet plancia e smartphone individuali. Piano Spark come obiettivo, Firestore vs Realtime Database ancora da decidere dopo regolamento. Wi-Fi locale senza Internet escluso prima fase; separare logica, interfacce e sincronizzazione per eventuale futuro. Sicurezza per ruoli, dati segreti, concorrenza di azioni, riconnessione, salvataggi da progettare; assenza di GM richiede validazione e casualità affidabili, da verificare con limiti Spark. Non promettere sicurezza forte o fattibilità definitiva prima del prototipo.
 
 ## 9. Questioni aperte e prossimo passo
-Ultima decisione: interazioni esclusive e rendimento 3/2/1 per deposito; ricambi e scorte mediche tramite ricerca nei dungeon. Distribuzione carburante 50/50 approvata. Prossimo passo: definire eventuale limite degli inseguimenti durante Attacco pirata, una domanda alla volta; gestione dei punti vita massimi nello scambio dei ruoli ancora aperta; arrotondamento e momento penalità Universo dello specchio restano da confermare. Da definire: numero giocatori, assegnazione/cumulo ruoli, statistiche, azioni planetarie e combattimenti, risorse e commercio, effetti speciali, indizi automatici, votazioni, salvataggi, fine fase operativa, limiti GM, bilanciamento, architettura e sicurezza. 
+Ultima decisione: interazioni esclusive e rendimento 3/2/1 per deposito; ricambi e scorte mediche tramite ricerca nei dungeon. Distribuzione carburante 50/50 approvata. Prossimo passo: confermare bilanciamento rischio/bottino e assenza di limite numerico agli inseguimenti, una domanda alla volta; gestione dei punti vita massimi nello scambio dei ruoli ancora aperta; arrotondamento e momento penalità Universo dello specchio restano da confermare. Da definire: numero giocatori, assegnazione/cumulo ruoli, statistiche, azioni planetarie e combattimenti, risorse e commercio, effetti speciali, indizi automatici, votazioni, salvataggi, fine fase operativa, limiti GM, bilanciamento, architettura e sicurezza. 
 ## 10. Registro revisioni
 0.01: ambientazione e primi eventi.
 0.02–0.03: ruoli, guardiamarina e proposte abilità.
@@ -286,3 +289,4 @@ Ultima decisione: interazioni esclusive e rendimento 3/2/1 per deposito; ricambi
 0.60: approvato furto di massimo due unità di carburante senza ridurre le scorte sotto cinque; con cinque o meno non è ammesso il furto di carburante. Il costo volontario di inseguimento rimane invariato.
 0.61: approvato bottino aggiuntivo dei pirati, oltre al recupero del maltolto: carburante 3–5, riparazioni 1–3, medicinali 1–3 e un equipaggiamento casuale.
 0.62: stabiliti danni allo scafo del 5–20%; proposta operativa di calcolo sull'integrità residua con arrotondamento per eccesso.
+0.63: registrato assenso condizionato all'assenza di limite degli inseguimenti; proposta di mantenere il bottino fisso già approvato e riparazioni ordinarie senza rimborso garantito, in attesa di conferma.
