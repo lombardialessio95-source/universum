@@ -1,5 +1,5 @@
 # REGOLE TV — Documento di continuità
-Revisione 0.38 | 4 dicembre 2026 | Stato: studio preliminare, nessuna implementazione.
+Revisione 0.39 | 4 dicembre 2026 | Stato: studio preliminare, nessuna implementazione.
 
 ## 1. Mandato e metodo
 Progetto autonomo del proprietario, trasposizione di un suo gioco da tavolo, titolo di lavoro Un triste ritorno. PRELIMINARE raccoglie e valuta le regole, propone alternative e procede una domanda alla volta. Privilegiare semplicità di gioco e programmazione. Separare decisioni approvate, regole originali da adattare e proposte; non inventare approvazioni. Nessun codice, pubblicazione o intervento sul gioco UNIVERSUM autorizzato da questo mandato. Il presente archivio temporaneo è ospitato nel repository UNIVERSUM su branch separato regole-tv; non integrare in main. Migrare in repository autonomo quando disponibile. Repository pubblico: questo nome non garantisce riservatezza.
@@ -7,7 +7,7 @@ Progetto autonomo del proprietario, trasposizione di un suo gioco da tavolo, tit
 ## 2. Ambientazione e struttura
 Una nave spaziale entra accidentalmente in un tunnel e raggiunge una regione sconosciuta della galassia; l'equipaggio deve tornare a casa. Partita cooperativa con possibilità di traditore. Gruppo da almeno quattro partecipanti secondo idea iniziale, massimo da definire; GM facoltativo. Tablet centrale come plancia condivisa, telefoni come interfacce individuali. Ogni giocatore controlla il suo personaggio; comandante seleziona la squadra di missione fino a quattro persone, includendo se stesso se partecipa. I personaggi inviati compaiono sulla mappa, quelli ritirati non vi compaiono.
 
-## 3. Regole approvate (01–48)
+## 3. Regole approvate (01–49)
 ### 01 — Durata
 Libera, nessun limite temporale o massimo di turni. Salvataggio/ripresa tra sessioni consigliato, modalità da definire.
 ### 02 — Navigazione
@@ -145,13 +145,16 @@ Esclusa l'unica coordinata vincente, distribuzione di riferimento: 65% pianeti e
 Distribuzione approvata tra gli eventi a bordo: 10% positivi, 15% negativi, 40% decisionali, 35% speciali. Privilegiare dilemmi, decisioni, indagini e interazioni tra giocatori rispetto agli effetti automatici. Creare successivamente insieme al proprietario un catalogo sufficientemente vario di eventi, inclusi quelli speciali originali. Ripetibilità secondo regola 48; effetti specifici e frequenza dei singoli eventi ancora da definire; riutilizzare le meccaniche esistenti.
 
 ### 48 — Ripetibilità degli eventi
-Tutti gli eventi a bordo, compresi quelli speciali, possono verificarsi più volte nella stessa partita. Non escludere un evento dal catalogo perché già avvenuto; creare un catalogo abbastanza ampio da limitare la monotonia. La ripetibilità non autorizza automaticamente la sovrapposizione di più istanze ancora attive dello stesso evento: questa interazione e gli eventuali conflitti tra eventi persistenti restano da definire.
+Tutti gli eventi a bordo, compresi quelli speciali, possono verificarsi più volte nella stessa partita. Non escludere un evento dal catalogo perché già avvenuto; creare un catalogo abbastanza ampio da limitare la monotonia. Sovrapposizione degli eventi persistenti secondo regola 49.
+
+### 49 — Sovrapposizione degli eventi persistenti
+Eventi differenti possono essere attivi contemporaneamente, ciascuno con i propri effetti e durata. Lo stesso evento non può essere estratto nuovamente mentre una sua istanza è ancora attiva; torna disponibile alla conclusione. La risoluzione di eventuali conflitti tra effetti, priorità e casi di catalogo esaurito resta da definire durante la progettazione dei singoli eventi.
 
 ## 8. Architettura preliminare
 Preferenza del proprietario: GitHub + Firebase, esperienza UNIVERSUM. GitHub Pages come ipotesi pubblicazione, browser/PWA, tablet plancia e smartphone individuali. Piano Spark come obiettivo, Firestore vs Realtime Database ancora da decidere dopo regolamento. Wi-Fi locale senza Internet escluso prima fase; separare logica, interfacce e sincronizzazione per eventuale futuro. Sicurezza per ruoli, dati segreti, concorrenza di azioni, riconnessione, salvataggi da progettare; assenza di GM richiede validazione e casualità affidabili, da verificare con limiti Spark. Non promettere sicurezza forte o fattibilità definitiva prima del prototipo.
 
 ## 9. Questioni aperte e prossimo passo
-Ultima decisione: interazioni esclusive e rendimento 3/2/1 per deposito; ricambi e scorte mediche tramite ricerca nei dungeon. Distribuzione carburante 50/50 approvata. Prossimo passo: definire sovrapposizione degli eventi persistenti, poi catalogo, una domanda alla volta. Da definire: numero giocatori, assegnazione/cumulo ruoli, statistiche, azioni planetarie e combattimenti, risorse e commercio, effetti speciali, indizi automatici, votazioni, salvataggi, fine fase operativa, limiti GM, bilanciamento, architettura e sicurezza. 
+Ultima decisione: interazioni esclusive e rendimento 3/2/1 per deposito; ricambi e scorte mediche tramite ricerca nei dungeon. Distribuzione carburante 50/50 approvata. Prossimo passo: progettare il catalogo degli eventi, iniziando dai tre eventi speciali originali, una domanda alla volta. Da definire: numero giocatori, assegnazione/cumulo ruoli, statistiche, azioni planetarie e combattimenti, risorse e commercio, effetti speciali, indizi automatici, votazioni, salvataggi, fine fase operativa, limiti GM, bilanciamento, architettura e sicurezza. 
 ## 10. Registro revisioni
 0.01: ambientazione e primi eventi.
 0.02–0.03: ruoli, guardiamarina e proposte abilità.
@@ -190,3 +193,4 @@ Ultima decisione: interazioni esclusive e rendimento 3/2/1 per deposito; ricambi
 0.36: distribuzione delle destinazioni 65/30/5, mercanti ridotti e più eventi a bordo.
 0.37: approvata distribuzione eventi a bordo 10/15/40/35; catalogo da sviluppare con il proprietario.
 0.38: approvata la ripetibilità di tutti gli eventi, speciali inclusi; sovrapposizione delle istanze attive da definire.
+0.39: approvata la sovrapposizione di eventi differenti e l'esclusione temporanea di eventi già attivi.
