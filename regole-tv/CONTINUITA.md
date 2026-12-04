@@ -1,5 +1,5 @@
 # REGOLE TV — Documento di continuità
-Revisione 0.46 | 4 dicembre 2026 | Stato: studio preliminare, nessuna implementazione.
+Revisione 0.47 | 4 dicembre 2026 | Stato: studio preliminare, nessuna implementazione.
 
 ## 1. Mandato e metodo
 Progetto autonomo del proprietario, trasposizione di un suo gioco da tavolo, titolo di lavoro Un triste ritorno. PRELIMINARE raccoglie e valuta le regole, propone alternative e procede una domanda alla volta. Privilegiare semplicità di gioco e programmazione. Separare decisioni approvate, regole originali da adattare e proposte; non inventare approvazioni. Nessun codice, pubblicazione o intervento sul gioco UNIVERSUM autorizzato da questo mandato. Il presente archivio temporaneo è ospitato nel repository UNIVERSUM su branch separato regole-tv; non integrare in main. Migrare in repository autonomo quando disponibile. Repository pubblico: questo nome non garantisce riservatezza.
@@ -7,7 +7,7 @@ Progetto autonomo del proprietario, trasposizione di un suo gioco da tavolo, tit
 ## 2. Ambientazione e struttura
 Una nave spaziale entra accidentalmente in un tunnel e raggiunge una regione sconosciuta della galassia; l'equipaggio deve tornare a casa. Partita cooperativa con possibilità di traditore. Gruppo da almeno quattro partecipanti secondo idea iniziale, massimo da definire; GM facoltativo. Tablet centrale come plancia condivisa, telefoni come interfacce individuali. Ogni giocatore controlla il suo personaggio; comandante seleziona la squadra di missione fino a quattro persone, includendo se stesso se partecipa. I personaggi inviati compaiono sulla mappa, quelli ritirati non vi compaiono.
 
-## 3. Regole approvate (01–52); indagine 53–56 in definizione
+## 3. Regole approvate (01–52); indagine 53–57 in definizione
 ### 01 — Durata
 Libera, nessun limite temporale o massimo di turni. Salvataggio/ripresa tra sessioni consigliato, modalità da definire.
 ### 02 — Navigazione
@@ -169,13 +169,16 @@ Regola originale precisata dal proprietario: carte private sui telefoni; il coma
 Il proprietario conferma che il giocatore può cedere spontaneamente durante l'interrogatorio e confessare di aver mentito, rivelando la verità. La resistenza dipende dalla persona reale, non dalle statistiche del personaggio; nessun dado, probabilità o parametro di resistenza. La testimonianza iniziale prescritta resta obbligatoria secondo le carte, ma è consentito cedere nel corso dell'interrogatorio. Nessuna penalità automatica per confessione stabilita. Procedura e numero di accuse formali secondo regola 56.
 
 ### 56 — Accusa formale
-Durante Un traditore è tra di noi la plancia pubblica mostra i nomi dei membri dell'equipaggio coinvolti nell'indagine, senza rivelare carte, alibi privati o identità del colpevole. Il comandante può interrogare individualmente i partecipanti anche più volte, senza limite prestabilito. Soltanto il comandante può selezionare il sospettato e confermare una singola accusa ufficiale tramite la propria interfaccia; la plancia riflette la selezione, ma gli altri giocatori non possono inviare accuse. Il gioco verifica automaticamente l'identità del colpevole; dopo la conferma non sono ammesse ulteriori accuse. Conseguenze esatte dell'esito secondo evento originale, ancora da consolidare. Una conferma esplicita prima della risoluzione è una proposta tecnica per prevenire selezioni accidentali.
+Durante Un traditore è tra di noi la plancia pubblica mostra i nomi dei membri dell'equipaggio coinvolti nell'indagine, senza rivelare carte, alibi privati o identità del colpevole. Il comandante può interrogare individualmente i partecipanti anche più volte, senza limite prestabilito. Soltanto il comandante può selezionare il sospettato e confermare una singola accusa ufficiale tramite la propria interfaccia; la plancia riflette la selezione, ma gli altri giocatori non possono inviare accuse. Il gioco verifica automaticamente l'identità del colpevole; dopo la conferma non sono ammesse ulteriori accuse. Conseguenze dell'esito secondo regola 57. Una conferma esplicita prima della risoluzione è una proposta tecnica per prevenire selezioni accidentali.
+
+### 57 — Conseguenze dell'accusa
+Accusa corretta: restituzione dell'intero carburante sottratto e prigione del traditore temporaneo per due turni. Accusa errata: carburante sottratto rimane indisponibile, custodito separatamente; se entro i dieci turni successivi si verifica esaurimento del carburante, il traditore temporaneo assume il comando e restituisce le scorte sottratte, quale eccezione alla sconfitta per mancanza di carburante. Se trascorrono dieci turni senza esaurimento, le scorte sottratte sono perse definitivamente. Il traditore non può spendere né utilizzare il carburante sottratto per altri scopi. Nessuna duplicazione del carburante. Arrotondamento del furto del 50%, esatto conteggio dei turni, verifica finale del carburante, indisponibilità o morte del traditore e conseguenze per l'innocente accusato ancora da definire.
 
 ## 8. Architettura preliminare
 Preferenza del proprietario: GitHub + Firebase, esperienza UNIVERSUM. GitHub Pages come ipotesi pubblicazione, browser/PWA, tablet plancia e smartphone individuali. Piano Spark come obiettivo, Firestore vs Realtime Database ancora da decidere dopo regolamento. Wi-Fi locale senza Internet escluso prima fase; separare logica, interfacce e sincronizzazione per eventuale futuro. Sicurezza per ruoli, dati segreti, concorrenza di azioni, riconnessione, salvataggi da progettare; assenza di GM richiede validazione e casualità affidabili, da verificare con limiti Spark. Non promettere sicurezza forte o fattibilità definitiva prima del prototipo.
 
 ## 9. Questioni aperte e prossimo passo
-Ultima decisione: interazioni esclusive e rendimento 3/2/1 per deposito; ricambi e scorte mediche tramite ricerca nei dungeon. Distribuzione carburante 50/50 approvata. Prossimo passo: consolidare conseguenze dell'accusa corretta e sbagliata, una domanda alla volta; arrotondamento e momento penalità Universo dello specchio restano da confermare. Da definire: numero giocatori, assegnazione/cumulo ruoli, statistiche, azioni planetarie e combattimenti, risorse e commercio, effetti speciali, indizi automatici, votazioni, salvataggi, fine fase operativa, limiti GM, bilanciamento, architettura e sicurezza. 
+Ultima decisione: interazioni esclusive e rendimento 3/2/1 per deposito; ricambi e scorte mediche tramite ricerca nei dungeon. Distribuzione carburante 50/50 approvata. Prossimo passo: definire conseguenze per l'innocente accusato erroneamente, una domanda alla volta; arrotondamento e momento penalità Universo dello specchio restano da confermare. Da definire: numero giocatori, assegnazione/cumulo ruoli, statistiche, azioni planetarie e combattimenti, risorse e commercio, effetti speciali, indizi automatici, votazioni, salvataggi, fine fase operativa, limiti GM, bilanciamento, architettura e sicurezza. 
 ## 10. Registro revisioni
 0.01: ambientazione e primi eventi.
 0.02–0.03: ruoli, guardiamarina e proposte abilità.
@@ -222,3 +225,4 @@ Ultima decisione: interazioni esclusive e rendimento 3/2/1 per deposito; ricambi
 0.44: acquisita la precisazione originale su carte private, interrogatori individuali, menzogne obbligatorie anche degli innocenti e necessità di una soluzione deducibile univoca; dettagli tecnici e confessione da definire.
 0.45: approvata confessione spontanea durante interrogatorio, senza statistiche o dadi.
 0.46: approvata una sola accusa formale del comandante, con elenco pubblico dei nomi sulla plancia e verifica automatica.
+0.47: approvate conseguenze dell'accusa, restituzione del carburante, prigione e successione del traditore entro dieci turni; scorte sottratte non spendibili.
