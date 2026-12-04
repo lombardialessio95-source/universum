@@ -1,5 +1,5 @@
 # REGOLE TV — Documento di continuità
-Revisione 1.70 | 4 dicembre 2026 | Stato: studio preliminare, nessuna implementazione.
+Revisione 1.71 | 4 dicembre 2026 | Stato: studio preliminare, nessuna implementazione.
 
 ## 1. Mandato e metodo
 Progetto autonomo del proprietario, trasposizione di un suo gioco da tavolo, titolo di lavoro Un triste ritorno. PRELIMINARE raccoglie e valuta le regole, propone alternative e procede una domanda alla volta. Privilegiare semplicità di gioco e programmazione. Separare decisioni approvate, regole originali da adattare e proposte; non inventare approvazioni. Nessun codice, pubblicazione o intervento sul gioco UNIVERSUM autorizzato da questo mandato. Il presente archivio temporaneo è ospitato nel repository UNIVERSUM su branch separato regole-tv; non integrare in main. Migrare in repository autonomo quando disponibile. Repository pubblico: questo nome non garantisce riservatezza.
@@ -579,6 +579,9 @@ Il proprietario approva la variante A del rapporto matematico rev. 1.67. Mantene
 ### 184 — Flessibilità del riferimento 40/60
 Il proprietario precisa che la proporzione indicativa vittorie/sconfitte non deve essere precisa. Priorità alla pressione sulle risorse, alle decisioni difficili, alla varietà delle campagne e all'effetto delle strategie dell'equipaggio. Non inseguire artificialmente una percentuale esatta, non modificare gli esiti in funzione della statistica delle vittorie. Le simulazioni preliminari sono strumenti diagnostici, non vincoli matematici sul risultato. Nessuna modifica alle meccaniche approvate.
 
+### 185 — Identità grafica e narrativa
+Il proprietario approva la direzione estetica proposta nella revisione 1.70: plancia di comando fantascientifica, atmosfera scura e inquietante, tablet prevalentemente orizzontale, telefoni prevalentemente verticali, narratore solenne, priorità a leggibilità e prestazioni. Orientamenti preferiti, non vincoli rigidi. Nessuna approvazione implicita del layout definitivo delle 729 coordinate. Il proprietario segnala nella discussione della domanda 186 il rischio concreto di scarsa leggibilità e difficoltà di selezione in una plancia unica. Da valutare panoramica completa non interattiva più settore ingrandito 9×9 e selezione diretta sul telefono del comandante; proposta non ancora approvata. Nessuna programmazione.
+
 ## 8. Architettura preliminare
 
 ### Studio di fattibilità informatica — rapporto preliminare, revisione 1.64
@@ -611,7 +614,7 @@ Gioco da tavolo digitalizzato per il proprietario e i suoi amici, non progettato
 Preferenza del proprietario: GitHub + Firebase, esperienza UNIVERSUM. GitHub Pages come ipotesi pubblicazione, browser/PWA, tablet plancia e smartphone individuali. Piano Spark come obiettivo, Firestore vs Realtime Database ancora da decidere dopo regolamento. Wi-Fi locale senza Internet escluso prima fase; separare logica, interfacce e sincronizzazione per eventuale futuro. Sicurezza per ruoli, dati segreti, concorrenza di azioni, riconnessione, salvataggi da progettare; automazione integrale richiede validazione e casualità affidabili, da verificare con limiti Spark. Non promettere sicurezza forte o fattibilità definitiva prima del prototipo.
 
 ## 9. Questioni aperte e prossimo passo
-Ultima decisione: consolidamento documentale rev. 1.52, regole 162–169. Prossimo passo: approvare direzione grafica e narrativa proposta in rev. 1.70, quindi progettare plancia, telefoni e sceneggiatura; bilanciamento preliminare conservato, verifica integrale rinviata a collaudi. Architettura approvata secondo 181. Verifiche pratiche dei modelli di indagine e dei dispositivi rinviate al prototipo autorizzato; nessuna implementazione. Seguiranno studio tecnico, bilanciamento matematico, grafica e solo previa autorizzazione programmazione. I numeri non collaudati restano baseline; le regole successive prevalgono sui riepiloghi storici.
+Ultima decisione: consolidamento documentale rev. 1.52, regole 162–169. Prossimo passo: definire rappresentazione leggibile della mappa galattica (domanda 186), poi plancia, telefoni e sceneggiatura; identità grafica approvata (185); bilanciamento preliminare conservato, verifica integrale rinviata a collaudi. Architettura approvata secondo 181. Verifiche pratiche dei modelli di indagine e dei dispositivi rinviate al prototipo autorizzato; nessuna implementazione. Seguiranno studio tecnico, bilanciamento matematico, grafica e solo previa autorizzazione programmazione. I numeri non collaudati restano baseline; le regole successive prevalgono sui riepiloghi storici.
 ## 10. Registro revisioni
 0.01: ambientazione e primi eventi.
 0.02–0.03: ruoli, guardiamarina e proposte abilità.
@@ -826,3 +829,4 @@ Stato: avvio fase progettuale autorizzato dal proprietario; le scelte estetiche 
 Prima decisione da sottoporre: approvazione della direzione estetica fantascientifica da plancia di comando, scura e leggibile, tablet orizzontale e telefoni verticali come orientamenti preferiti, non vincolo rigido. Seguiranno progettazione dettagliata della plancia, schermate dei telefoni e sceneggiatura.
 
 1.70: avviata progettazione grafica e narrativa; proposta preliminare di interfacce, palette, orientamento e tono del narratore, da approvare. Nessuna programmazione.
+1.71: approvata identità grafica e narrativa (185); segnalato problema di leggibilità e selezione delle 729 coordinate, layout ancora da decidere.
