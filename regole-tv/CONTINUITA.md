@@ -1,5 +1,5 @@
 # REGOLE TV — Documento di continuità
-Revisione 0.36 | 4 dicembre 2026 | Stato: studio preliminare, nessuna implementazione.
+Revisione 0.37 | 4 dicembre 2026 | Stato: studio preliminare, nessuna implementazione.
 
 ## 1. Mandato e metodo
 Progetto autonomo del proprietario, trasposizione di un suo gioco da tavolo, titolo di lavoro Un triste ritorno. PRELIMINARE raccoglie e valuta le regole, propone alternative e procede una domanda alla volta. Privilegiare semplicità di gioco e programmazione. Separare decisioni approvate, regole originali da adattare e proposte; non inventare approvazioni. Nessun codice, pubblicazione o intervento sul gioco UNIVERSUM autorizzato da questo mandato. Il presente archivio temporaneo è ospitato nel repository UNIVERSUM su branch separato regole-tv; non integrare in main. Migrare in repository autonomo quando disponibile. Repository pubblico: questo nome non garantisce riservatezza.
@@ -7,7 +7,7 @@ Progetto autonomo del proprietario, trasposizione di un suo gioco da tavolo, tit
 ## 2. Ambientazione e struttura
 Una nave spaziale entra accidentalmente in un tunnel e raggiunge una regione sconosciuta della galassia; l'equipaggio deve tornare a casa. Partita cooperativa con possibilità di traditore. Gruppo da almeno quattro partecipanti secondo idea iniziale, massimo da definire; GM facoltativo. Tablet centrale come plancia condivisa, telefoni come interfacce individuali. Ogni giocatore controlla il suo personaggio; comandante seleziona la squadra di missione fino a quattro persone, includendo se stesso se partecipa. I personaggi inviati compaiono sulla mappa, quelli ritirati non vi compaiono.
 
-## 3. Regole approvate (01–46)
+## 3. Regole approvate (01–47)
 ### 01 — Durata
 Libera, nessun limite temporale o massimo di turni. Salvataggio/ripresa tra sessioni consigliato, modalità da definire.
 ### 02 — Navigazione
@@ -141,11 +141,14 @@ Parametri approvati come base da bilanciare: ordinari 10–20 stanze, 30% ostili
 ### 46 — Distribuzione delle destinazioni galattiche
 Esclusa l'unica coordinata vincente, distribuzione di riferimento: 65% pianeti esplorabili, 30% eventi a bordo, 5% mercanti/stazioni commerciali. Il proprietario riduce i mercanti al 5% poiché presenti anche nei dungeon, trasferendo la quota agli eventi a bordo; mantenuto il 65% dei pianeti della proposta precedente. Tra i pianeti si applica la frequenza 80/20 ordinari/speciali. Percentuali di generazione da bilanciare; arrotondamento o campionamento delle 728 posizioni da definire.
 
+### 47 — Categorie degli eventi a bordo
+Distribuzione approvata tra gli eventi a bordo: 10% positivi, 15% negativi, 40% decisionali, 35% speciali. Privilegiare dilemmi, decisioni, indagini e interazioni tra giocatori rispetto agli effetti automatici. Creare successivamente insieme al proprietario un catalogo sufficientemente vario di eventi, inclusi quelli speciali originali. Effetti specifici, ripetibilità e frequenza dei singoli eventi ancora da definire; riutilizzare le meccaniche esistenti.
+
 ## 8. Architettura preliminare
 Preferenza del proprietario: GitHub + Firebase, esperienza UNIVERSUM. GitHub Pages come ipotesi pubblicazione, browser/PWA, tablet plancia e smartphone individuali. Piano Spark come obiettivo, Firestore vs Realtime Database ancora da decidere dopo regolamento. Wi-Fi locale senza Internet escluso prima fase; separare logica, interfacce e sincronizzazione per eventuale futuro. Sicurezza per ruoli, dati segreti, concorrenza di azioni, riconnessione, salvataggi da progettare; assenza di GM richiede validazione e casualità affidabili, da verificare con limiti Spark. Non promettere sicurezza forte o fattibilità definitiva prima del prototipo.
 
 ## 9. Questioni aperte e prossimo passo
-Ultima decisione: interazioni esclusive e rendimento 3/2/1 per deposito; ricambi e scorte mediche tramite ricerca nei dungeon. Distribuzione carburante 50/50 approvata. Prossimo passo: definire struttura degli eventi a bordo, una domanda alla volta. Da definire: numero giocatori, assegnazione/cumulo ruoli, statistiche, azioni planetarie e combattimenti, risorse e commercio, effetti speciali, indizi automatici, votazioni, salvataggi, fine fase operativa, limiti GM, bilanciamento, architettura e sicurezza. 
+Ultima decisione: interazioni esclusive e rendimento 3/2/1 per deposito; ricambi e scorte mediche tramite ricerca nei dungeon. Distribuzione carburante 50/50 approvata. Prossimo passo: definire ripetibilità degli eventi e poi catalogo, una domanda alla volta. Da definire: numero giocatori, assegnazione/cumulo ruoli, statistiche, azioni planetarie e combattimenti, risorse e commercio, effetti speciali, indizi automatici, votazioni, salvataggi, fine fase operativa, limiti GM, bilanciamento, architettura e sicurezza. 
 ## 10. Registro revisioni
 0.01: ambientazione e primi eventi.
 0.02–0.03: ruoli, guardiamarina e proposte abilità.
@@ -182,3 +185,4 @@ Ultima decisione: interazioni esclusive e rendimento 3/2/1 per deposito; ricambi
 0.34: approvata distribuzione 80% dungeon ordinari e 20% speciali tra i pianeti.
 0.35: approvati parametri dei dungeon speciali e maggiore probabilità di equipaggiamenti potenti, da bilanciare.
 0.36: distribuzione delle destinazioni 65/30/5, mercanti ridotti e più eventi a bordo.
+0.37: approvata distribuzione eventi a bordo 10/15/40/35; catalogo da sviluppare con il proprietario.
