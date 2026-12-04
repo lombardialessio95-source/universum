@@ -1,5 +1,5 @@
 # REGOLE TV — Documento di continuità
-Revisione 0.34 | 4 dicembre 2026 | Stato: studio preliminare, nessuna implementazione.
+Revisione 0.35 | 4 dicembre 2026 | Stato: studio preliminare, nessuna implementazione.
 
 ## 1. Mandato e metodo
 Progetto autonomo del proprietario, trasposizione di un suo gioco da tavolo, titolo di lavoro Un triste ritorno. PRELIMINARE raccoglie e valuta le regole, propone alternative e procede una domanda alla volta. Privilegiare semplicità di gioco e programmazione. Separare decisioni approvate, regole originali da adattare e proposte; non inventare approvazioni. Nessun codice, pubblicazione o intervento sul gioco UNIVERSUM autorizzato da questo mandato. Il presente archivio temporaneo è ospitato nel repository UNIVERSUM su branch separato regole-tv; non integrare in main. Migrare in repository autonomo quando disponibile. Repository pubblico: questo nome non garantisce riservatezza.
@@ -7,7 +7,7 @@ Progetto autonomo del proprietario, trasposizione di un suo gioco da tavolo, tit
 ## 2. Ambientazione e struttura
 Una nave spaziale entra accidentalmente in un tunnel e raggiunge una regione sconosciuta della galassia; l'equipaggio deve tornare a casa. Partita cooperativa con possibilità di traditore. Gruppo da almeno quattro partecipanti secondo idea iniziale, massimo da definire; GM facoltativo. Tablet centrale come plancia condivisa, telefoni come interfacce individuali. Ogni giocatore controlla il suo personaggio; comandante seleziona la squadra di missione fino a quattro persone, includendo se stesso se partecipa. I personaggi inviati compaiono sulla mappa, quelli ritirati non vi compaiono.
 
-## 3. Regole approvate (01–44)
+## 3. Regole approvate (01–45)
 ### 01 — Durata
 Libera, nessun limite temporale o massimo di turni. Salvataggio/ripresa tra sessioni consigliato, modalità da definire.
 ### 02 — Navigazione
@@ -127,19 +127,22 @@ Due categorie: debole e normale. Esclusi elite e boss per scelta del proprietari
 Incontri facili: 1–2 nemici; medi: 3–4; difficili: 5–6. Massimo sei nemici per stanza. Quantità stabilita alla generazione del dungeon, indipendentemente dal numero di personaggi che vi entrano; nessun ridimensionamento dinamico durante lo scontro. Composizione dei gruppi e distribuzione delle stanze ostili da definire.
 
 ### 42 — Distribuzione delle stanze e proposta dungeon speciali
-Distribuzione indicativa ordinaria approvata: 30% stanze ostili, 25% risorse, 20% eventi/interazioni, 25% vuote; ingresso sempre sicuro. Le categorie sono indicative per la generazione primaria e le stanze ostili possono contenere anche risorse. Bilanciare e rispettare garanzia carburante 50/50. Il proprietario propone dungeon speciali più difficili e con maggiori ricompense; da approvare i dettagli. Ipotesi PRELIMINARE: riutilizzare generatore e motore ordinari con 20–30 stanze, 50% ostili, 30% risorse, 15% eventi, 5% vuote, 3–6 nemici per stanza ostile, più depositi (rendimento 3/2/1 invariato), nessun boss, stessa soglia massima sei nemici; percentuali, frequenza, accesso facoltativo e ricompense da definire. Non considerare tali parametri approvati.
+Distribuzione indicativa ordinaria approvata: 30% stanze ostili, 25% risorse, 20% eventi/interazioni, 25% vuote; ingresso sempre sicuro. Le categorie sono indicative per la generazione primaria e le stanze ostili possono contenere anche risorse. Bilanciare e rispettare garanzia carburante 50/50. Dungeon speciali secondo regole 43–45, con parametri approvati come base da bilanciare.
 
 ### 43 — Informazioni riservate sui dungeon speciali
-All'arrivo su un pianeta con dungeon speciale il comandante riceve sul proprio telefono, prima di inviare la squadra, un avviso privato sulla maggiore pericolosità. Può decidere se comunicarlo all'equipaggio prima della partenza oppure tacere; nessun avviso pubblico automatico preventivo. Il comandante può rinunciare all'esplorazione. Al rientro della squadra l'equipaggio deve essere informato della natura speciale e del fatto che il comandante ne era già a conoscenza; proposta tecnica: rapporto pubblico automatico di fine missione, anche in caso di esito disastroso o assenza di superstiti, da precisare. La scelta può alimentare malumori, votazioni di deposizione e iniziative del traditore; non introdurre statistiche di morale o penalità automatiche senza approvazione. Frequenza secondo regola 44; parametri numerici dei dungeon speciali ancora da approvare.
+All'arrivo su un pianeta con dungeon speciale il comandante riceve sul proprio telefono, prima di inviare la squadra, un avviso privato sulla maggiore pericolosità. Può decidere se comunicarlo all'equipaggio prima della partenza oppure tacere; nessun avviso pubblico automatico preventivo. Il comandante può rinunciare all'esplorazione. Al rientro della squadra l'equipaggio deve essere informato della natura speciale e del fatto che il comandante ne era già a conoscenza; proposta tecnica: rapporto pubblico automatico di fine missione, anche in caso di esito disastroso o assenza di superstiti, da precisare. La scelta può alimentare malumori, votazioni di deposizione e iniziative del traditore; non introdurre statistiche di morale o penalità automatiche senza approvazione. Frequenza secondo regola 44; parametri numerici secondo regola 45.
 
 ### 44 — Frequenza dei dungeon speciali
-Tra le destinazioni planetarie, probabilità del 80% di dungeon ordinario e del 20% di dungeon speciale (in media uno ogni cinque pianeti, senza cadenza obbligatoria). Valori da verificare nel bilanciamento. La frequenza riguarda i pianeti, non tutte le coordinate galattiche. Parametri dimensionali e ricompense dei dungeon speciali ancora da approvare.
+Tra le destinazioni planetarie, probabilità del 80% di dungeon ordinario e del 20% di dungeon speciale (in media uno ogni cinque pianeti, senza cadenza obbligatoria). Valori da verificare nel bilanciamento. La frequenza riguarda i pianeti, non tutte le coordinate galattiche. Parametri dimensionali e ricompense secondo regola 45.
+
+### 45 — Dimensioni e difficoltà dei dungeon speciali
+Parametri approvati come base da bilanciare: ordinari 10–20 stanze, 30% ostili, 25% risorse, 20% eventi, 25% vuote, 1–6 nemici per stanza ostile; speciali 20–30 stanze, 50% ostili, 30% risorse, 15% eventi, 5% vuote, 3–6 nemici per stanza ostile. Nei dungeon speciali maggiore probabilità di equipaggiamenti potenti e più depositi; rendimento per deposito invariato. Stesso generatore e motore, nessun boss, massimo sei nemici per stanza. Ingresso sicuro e vincoli carburante già approvati da rispettare. Probabilità specifiche degli equipaggiamenti e bilanciamento da definire.
 
 ## 8. Architettura preliminare
 Preferenza del proprietario: GitHub + Firebase, esperienza UNIVERSUM. GitHub Pages come ipotesi pubblicazione, browser/PWA, tablet plancia e smartphone individuali. Piano Spark come obiettivo, Firestore vs Realtime Database ancora da decidere dopo regolamento. Wi-Fi locale senza Internet escluso prima fase; separare logica, interfacce e sincronizzazione per eventuale futuro. Sicurezza per ruoli, dati segreti, concorrenza di azioni, riconnessione, salvataggi da progettare; assenza di GM richiede validazione e casualità affidabili, da verificare con limiti Spark. Non promettere sicurezza forte o fattibilità definitiva prima del prototipo.
 
 ## 9. Questioni aperte e prossimo passo
-Ultima decisione: interazioni esclusive e rendimento 3/2/1 per deposito; ricambi e scorte mediche tramite ricerca nei dungeon. Distribuzione carburante 50/50 approvata. Prossimo passo: confermare dimensioni e distribuzione delle stanze dei dungeon speciali, una domanda alla volta. Da definire: numero giocatori, assegnazione/cumulo ruoli, statistiche, azioni planetarie e combattimenti, risorse e commercio, effetti speciali, indizi automatici, votazioni, salvataggi, fine fase operativa, limiti GM, bilanciamento, architettura e sicurezza. 
+Ultima decisione: interazioni esclusive e rendimento 3/2/1 per deposito; ricambi e scorte mediche tramite ricerca nei dungeon. Distribuzione carburante 50/50 approvata. Prossimo passo: definire distribuzione delle destinazioni planetarie ed eventi a bordo, una domanda alla volta. Da definire: numero giocatori, assegnazione/cumulo ruoli, statistiche, azioni planetarie e combattimenti, risorse e commercio, effetti speciali, indizi automatici, votazioni, salvataggi, fine fase operativa, limiti GM, bilanciamento, architettura e sicurezza. 
 ## 10. Registro revisioni
 0.01: ambientazione e primi eventi.
 0.02–0.03: ruoli, guardiamarina e proposte abilità.
@@ -174,3 +177,4 @@ Ultima decisione: interazioni esclusive e rendimento 3/2/1 per deposito; ricambi
 0.32: approvata distribuzione indicativa delle stanze ordinarie; registrata idea dei dungeon speciali e proposta tecnica da convalidare.
 0.33: approvato avviso privato al comandante sui dungeon speciali, comunicazione preventiva facoltativa e divulgazione obbligatoria all'equipaggio al rientro.
 0.34: approvata distribuzione 80% dungeon ordinari e 20% speciali tra i pianeti.
+0.35: approvati parametri dei dungeon speciali e maggiore probabilità di equipaggiamenti potenti, da bilanciare.
