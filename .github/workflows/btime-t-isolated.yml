@@ -1,4 +1,4 @@
-name: B-TIME-01-T isolated SDK validation
+name: B-TIME-01-T — localized rules compatibility
 on:
   push:
     branches: ['diagnostic/B-TIME-01-T-3f0c04d']
@@ -7,6 +7,14 @@ permissions:
   contents: read
 jobs:
   isolated:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - harness: independent
+            count: '11'
+          - harness: localized-extension
+            count: '7'
     runs-on: ubuntu-24.04
     timeout-minutes: 18
     env:
@@ -26,59 +34,50 @@ jobs:
         with:
           distribution: temurin
           java-version: '21'
-      - name: Freeze exact production bytes, no deployment
+      - name: Verify recovered candidate and localized rules bytes
         shell: bash
         run: |
           set -euo pipefail
           mkdir -p "$RUNNER_TEMP/btime-evidence"
-          git worktree add --detach "$RUNNER_TEMP/btime-main" 4c1dcf81107579b451d9aca9cac08067eec0c335
-          git worktree add --detach "$RUNNER_TEMP/btime-candidate" 4c1dcf81107579b451d9aca9cac08067eec0c335
-          base64 -d diagnostics/btime-t/production.patch.gz.b64 | gzip -dc > "$RUNNER_TEMP/btime.patch"
-          echo "cd6f468fe6095cc82c7c0eaa7215f0fb71ee5cbbb5621731102ff10623363cb1  $RUNNER_TEMP/btime.patch" | sha256sum -c
+          git worktree add --detach "$RUNNER_TEMP/btime-candidate" 836a7e986b43908842d144c2728c7882a5de58fb
           cd "$RUNNER_TEMP/btime-candidate"
-          git apply --unidiff-zero --index "$RUNNER_TEMP/btime.patch"
-          tree=$(git write-tree)
-          test "$(git rev-parse "$tree:modules")" = 0e141990a104bdecb4122383aae29b0184c566ea
-          test "$(git rev-parse "$tree:modules/online/combat-resolver.js")" = 037f65a82a7fa7e95f320e8a35959720c829fba1
-          test "$(git rev-parse "$tree:modules/online/fleet-control.js")" = cad217f62b77a92fce961e026be079c6134becb3
-          test "$(git rev-parse "$tree:release-manifest.json")" = 37205d74fe247ac44f2122d685d263db0cd17d34
-          test "$(git rev-parse "$tree:sw.js")" = 357fc83c037191c0a33e9646471420044d1db291
+          test "$(git rev-parse HEAD^{tree})" = 88658db8b08f286dba40c41b398af8c6ee7d05fb
+          test "$(git rev-parse HEAD^)" = 4c1dcf81107579b451d9aca9cac08067eec0c335
           test "$(git hash-object firestore.rules)" = 2c111fe7920844e4d7e076d3089b6e034358a819
-          test "$(git diff --cached --name-only | wc -l)" = 4
-          git diff --cached --name-only | tee "$RUNNER_TEMP/btime-evidence/production-files.txt"
-          git diff --cached --check
-          echo "EXACT production modules/rules/release bytes; tests remain base, independent external harness" | tee "$RUNNER_TEMP/btime-evidence/identity.txt"
+          test "$(git hash-object "$GITHUB_WORKSPACE/diagnostics/btime-t/localized-production-reference.rules")" = af0e2302fd449f8c8251399412d0fb87b4a67ee6
+          cp "$GITHUB_WORKSPACE/diagnostics/btime-t/localized-production-reference.rules" localized-test.rules
+          echo "Exact recovered tree and exact previously supplied localized rules reference. Emulator only." | tee "$RUNNER_TEMP/btime-evidence/identity.txt"
+          git diff --check HEAD^ HEAD
+          node tests/test_b_time_01.js | tee "$RUNNER_TEMP/btime-evidence/local-regression.log"
       - name: Install isolated pinned SDK and Firebase emulator tooling
         run: |
           set -euo pipefail
           npm install --prefix "$RUNNER_TEMP/btime-deps" --no-audit --no-fund --save-exact firebase@10.12.2 firebase-tools@13.35.1
-          "$RUNNER_TEMP/btime-deps/node_modules/.bin/firebase" --version
-          java -version
-      - name: Run focused Auth and Firestore SDK extension
+      - name: Execute SDK tests against localized reference only
         shell: bash
         run: |
           set -euo pipefail
           test "$GCLOUD_PROJECT" = demo-universum-btime-t
           unset GOOGLE_APPLICATION_CREDENTIALS FIREBASE_TOKEN
           export NODE_PATH="$RUNNER_TEMP/btime-deps/node_modules"
-          export BTIME_HARNESS="$GITHUB_WORKSPACE/diagnostics/btime-t/fixture-retest.cjs"
+          export BTIME_HARNESS="$GITHUB_WORKSPACE/diagnostics/btime-t/${{ matrix.harness }}.cjs"
           export BTIME_OUT="$RUNNER_TEMP/btime-evidence"
-          export BTIME_BASE="$RUNNER_TEMP/btime-main"
           export BTIME_CAND="$RUNNER_TEMP/btime-candidate"
+          export BTIME_COUNT="${{ matrix.count }}"
           cd "$BTIME_CAND"
-          printf '%s\n' '{"firestore":{"rules":"firestore.rules"},"emulators":{"auth":{"host":"127.0.0.1","port":9099},"firestore":{"host":"127.0.0.1","port":8080},"ui":{"enabled":false},"singleProjectMode":true}}' > firebase.btime.json
+          printf '%s\n' '{"firestore":{"rules":"localized-test.rules"},"emulators":{"auth":{"host":"127.0.0.1","port":9099},"firestore":{"host":"127.0.0.1","port":8080},"ui":{"enabled":false},"singleProjectMode":true}}' > firebase.btime.json
           cat > "$RUNNER_TEMP/run-btime.sh" <<'SH'
           #!/usr/bin/env bash
-          set -uo pipefail
-          BTIME_EXPECT=green BTIME_ROOT="$BTIME_CAND" node "$BTIME_HARNESS" 2>&1 | tee "$BTIME_OUT/fixture-retest.log"
-          exit ${PIPESTATUS[0]}
+          set -euo pipefail
+          BTIME_EXPECT=green BTIME_ROOT="$BTIME_CAND" node "$BTIME_HARNESS" 2>&1 | tee "$BTIME_OUT/localized-sdk.log"
+          grep -Eq "^RESULT .* $BTIME_COUNT/$BTIME_COUNT$" "$BTIME_OUT/localized-sdk.log"
           SH
           "$RUNNER_TEMP/btime-deps/node_modules/.bin/firebase" emulators:exec --project demo-universum-btime-t --config firebase.btime.json --only auth,firestore "bash $RUNNER_TEMP/run-btime.sh" 2>&1 | tee "$BTIME_OUT/emulator.log"
       - name: Preserve diagnostic evidence
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: btime-t-fixture-retest-evidence
+          name: btime-localized-${{ matrix.harness }}
           path: |
             ${{ runner.temp }}/btime-evidence/
             ${{ runner.temp }}/btime-candidate/firestore-debug.log
