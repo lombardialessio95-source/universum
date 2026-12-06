@@ -112,6 +112,7 @@
   async function returnForfeitedOccupations(uniRef,uniId,uid,docs,now) {
     const key=occupationSessionKey(uniId,uid);
     const checked=occupationReturnChecks.get(key) || new Set();
+    const returns=[];
     let attempted=0;
     for (const doc of docs) {
       const data=doc.data(), terms=data.occupationTermsV2;
@@ -123,7 +124,9 @@
       checked.add(attempt);
       occupationReturnChecks.set(key,checked);
       try {
+        let pendingReturn=null;
         await getDB().runTransaction(async tx => {
+          pendingReturn=null;
           if (getAuth().currentUser?.uid!==uid) return;
           const fresh=await tx.get(doc.ref);
           const f=fresh.data(), t=f?.occupationTermsV2;
@@ -137,7 +140,10 @@
           if (!slot || slot.fleetId!==doc.id || slot.epoch!==t.epoch || slot.targetId!==t.targetId ||
               slot.ownerUid!==(f.defenderUid ?? null) || slot.endAt!==t.endAt) return;
           if (!proof.exists && slot.forfeitedAt===null) {
-            await G.settleBookedOccupation(tx,uniRef,doc.ref,slot,f,now);
+            if (await G.settleBookedOccupation(tx,uniRef,doc.ref,slot,f,now)) {
+              const eta=t.endAt+(f.returnTime-f.arrivalTime);
+              pendingReturn={doc,fleet:normalizeOnlineFleet({...f,status:'returning',arrivalTime:eta,returnTime:eta},doc.id)};
+            }
             return;
           }
           if (typeof slot.forfeitedAt?.toMillis!=='function' || slot.forfeitedAt.toMillis()<t.endAt) return;
@@ -149,12 +155,15 @@
           if (!Number.isSafeInteger(eta) || getAuth().currentUser?.uid!==uid) return;
           tx.update(doc.ref,{status:'returning',phase:'IN RITORNO',arrivalTime:eta,returnTime:eta,
             'cargo.deuterium':remainingD});
+          pendingReturn={doc,fleet:normalizeOnlineFleet({...f,status:'returning',arrivalTime:eta,returnTime:eta},doc.id)};
         });
+        if (pendingReturn) returns.push(pendingReturn);
       } catch (e) {
         // Il nuovo accesso permette di riprovare; nessun polling aggiuntivo.
         _mpNotifyError('rientro Occupazione V2 rinviato',e);
       }
     }
+    return returns;
   }
 
   const _resolutionInFlight = new Map();
@@ -253,6 +262,24 @@
     };
   }
 
+  // B-TIME-01: an outward leg with a persisted, coherent round-trip
+  // schedule already has its return deadline. Never restart that leg at
+  // resolver time. Keep the old conservative fallback for ambiguous legacy
+  // clocks; the normalization defaults alone are not proof of an ETA.
+  function scheduledOutboundReturn(raw, fleet, now) {
+    const arrival = Number(raw.arrivalTime || G._tsToMs(raw.arrivalAt));
+    const planned = Number(raw.returnTime);
+    // SDK server-alignment may preserve fractional milliseconds.
+    const validClock = v => Number.isFinite(v) && v>0 && v<=Number.MAX_SAFE_INTEGER;
+    const exploration = fleet.mission === 'expedition' || fleet.mission === 'explore';
+    if (validClock(arrival) && validClock(planned) &&
+        (planned > arrival || (exploration && planned === arrival))) return planned;
+    if (exploration && validClock(fleet.returnTime) &&
+        fleet.returnTime >= fleet.arrivalTime) return fleet.returnTime;
+    const legMs = Math.max(5000, (Number(fleet.returnTime || now) - Number(fleet.arrivalTime || now)) || 60000);
+    return now + legMs;
+  }
+
   async function _resolveArrivedOnlineFleetsImpl(uniId, knownSpeed) {
     // AT05: le risoluzioni server proseguono, ma un callback tardivo non
     // deve proiettare un risultato sulla partita sostituita dal recupero.
@@ -318,20 +345,36 @@
     const speed = sessionSpeed > 0 ? sessionSpeed : ((await uniRef.get()).data()?.speed || 10);
 
     // Priorità e limite esistenti: embargo, rientri Occupazione, poi arrivi.
-    if (embargoDocs.length) await processEmbargoFleets(uniRef, embargoDocs, now, speed);
-    if (occupationDocs.length) await returnForfeitedOccupations(uniRef,uniId,resolverUid,occupationDocs,now);
+    const embargoReturns = embargoDocs.length ? await processEmbargoFleets(uniRef, embargoDocs, now, speed) : [];
+    const occupationReturns = occupationDocs.length ? await returnForfeitedOccupations(uniRef,uniId,resolverUid,occupationDocs,now) : [];
+    function canResolve(fleet) {
+      return !fleet.resolved && (fleet.status === 'outbound' || fleet.status === 'returning') && _fleetDueTime(fleet) <= now
+        && (fleet.attackerUid === resolverUid || fleet.defenderUid === resolverUid)
+        && !(fleet.mission==='expedition' && fleet.attackerUid!==resolverUid)
+        && !(fleet.status==='returning' && (fleet.originGalatticaKey || fleet.originPlanetId || fleet.occupationRulesVersion===2 || fleet.raidTargetId) && fleet.attackerUid!==resolverUid);
+    }
+    const compareDue = (a,b) => _fleetDueTime(a.fleet) - _fleetDueTime(b.fleet);
     const arrivedDocs = candidates
       .map(({ doc, raw }) => ({ doc, fleet: normalizeOnlineFleet(raw, doc.id) }))
-      .filter(({ fleet }) => !fleet.resolved && (fleet.status === 'outbound' || fleet.status === 'returning') && _fleetDueTime(fleet) <= now
-        && !(fleet.mission==='expedition' && fleet.attackerUid!==resolverUid)
-        && !(fleet.status==='returning' && (fleet.originGalatticaKey || fleet.originPlanetId || fleet.occupationRulesVersion===2 || fleet.raidTargetId) && fleet.attackerUid!==resolverUid))
-      .sort((a, b) => _fleetDueTime(a.fleet) - _fleetDueTime(b.fleet))
-      .slice(0, 10);
+      .concat(embargoReturns || [],occupationReturns || [])
+      .filter(({ fleet }) => canResolve(fleet))
+      .sort(compareDue);
     if (arrivedDocs.length === 0) return;
 
     const currentUid = window.fbAuth?.currentUser?.uid;
-
-    for (const { doc: fDoc, fleet: fleetNorm } of arrivedDocs) {
+    // Requeue only an acknowledged transition, not the listener's stale
+    // outbound snapshot. The next transaction always rereads the document;
+    // this local projection is only a scheduling hint. Keep the existing
+    // budget of ten phase attempts and chronological order within the batch.
+    function enqueueReturn(doc, fleet) {
+      if (fleet?.status === 'returning' && canResolve(fleet)) {
+        arrivedDocs.push({doc,fleet});
+        arrivedDocs.sort(compareDue);
+      }
+    }
+    for (let steps=0; arrivedDocs.length && steps<10; steps++) {
+      if (getAuth().currentUser?.uid !== resolverUid) break;
+      const { doc: fDoc, fleet: fleetNorm } = arrivedDocs.shift();
       const fleetRef = fDoc.ref;
       if (!fleetNorm.targetKey || !fleetNorm.originCoords) {
         await forceCleanupOnlineFleet(uniRef, fleetNorm, fleetRef, 'missing-route');
@@ -346,16 +389,19 @@
         const preEmbargo = preSnap && preSnap.exists ? preSnap.data().embargo : null;
         if (preEmbargo && preEmbargo.attackerUid && preEmbargo.attackerUid !== fleetNorm.attackerUid) {
           try {
+            let committedReturn = null;
             await db.runTransaction(async (txR) => {
+              committedReturn = null;
               const fs = await txR.get(fleetRef);
               if (!fs.exists) return;
               const cur = normalizeOnlineFleet(fs.data(), fDoc.id);
-              if (cur.resolved || cur.status !== 'outbound') return;
               const t = Date.now();
-              const legMs = Math.max(5000, (Number(cur.returnTime || t) - Number(cur.arrivalTime || t)) || 60000);
+              if (cur.resolved || cur.status !== 'outbound' || _fleetDueTime(cur)>t ||
+                  getAuth().currentUser?.uid!==resolverUid) return;
+              const eta = scheduledOutboundReturn(fs.data(),cur,t);
               txR.update(fleetRef, {
                 status: 'returning', phase: 'IN RITORNO', resolved: false,
-                arrivalTime: t + legMs, returnTime: t + legMs,
+                arrivalTime: eta, returnTime: eta,
                 schemaVersion: FLEET_SCHEMA_VERSION
               });
               txR.set(uniRef.collection('messages').doc(), {
@@ -364,7 +410,9 @@
                 body: `Il pianeta è sotto embargo di ${preEmbargo.attackerName || 'un altro comandante'}. La tua flotta sta rientrando alla base.`,
                 timestamp: t
               });
+              committedReturn={...cur,status:'returning',arrivalTime:eta,returnTime:eta};
             });
+            enqueueReturn(fDoc,committedReturn);
           } catch (e) {
             console.warn('[MP Embargo] Respingimento flotta rinviato:', e);
           }
@@ -375,7 +423,7 @@
       const creditRef = fleetNorm.status === 'returning' && !fleetNorm.originGalatticaKey
         ? await _resolveCreditRef(uniRef, fleetNorm.attackerUid, fleetNorm.originCoords)
         : null;
-      let localReturning = null,galCredit=null;
+      let localReturning = null,galCredit=null,committedReturn=null, resolutionApplied=false;
       const explorationDraws=[];
       // Stessa estrazione in un retry della transazione, come F-EXP.
       // Non è una ricevuta persistente né un RNG autorevole server.
@@ -385,16 +433,18 @@
         if (fleetNorm.status==='outbound' && fleetNorm.mission==='occupy' && fleetNorm.occupationRulesVersion===2)
           await stageOccupationActivationAttempt(uniRef,fleetRef,fDoc.data(),preSnap,resolverUid);
         await db.runTransaction(async (tx) => {
-          galCredit=null; localReturning=null; spyResolutionApplied=false; activationDeferred=false;
+          galCredit=null; localReturning=null; committedReturn=null; resolutionApplied=false;
+          newlyColonizedPlanet=null; spyResolutionApplied=false; activationDeferred=false;
           const freshFleetSnap = await tx.get(fleetRef);
           if (!freshFleetSnap.exists || freshFleetSnap.data().resolved) return;
           const fleet = normalizeOnlineFleet(freshFleetSnap.data(), fDoc.id);
-          if (fleet.status!==fleetNorm.status) return;
+          if (fleet.status!==fleetNorm.status || getAuth().currentUser?.uid!==resolverUid || !canResolve(fleet)) return;
           if (fleet.status==='returning' && fleet.originGalatticaKey) {
             fleet.cargo = G.returnCargoWithRansom(fleet);
             const eta = _fleetDueTime(fleet)>now ? _fleetDueTime(fleet) : await G.returnGalattica(tx,uniRef,fleetRef,fleet,now,speed);
             if (typeof eta==='number') localReturning={...fleet,arrivalTime:eta};
             else galCredit=eta;
+            resolutionApplied=true;
             return;
           }
           if (fleet.status==='returning' && !creditRef) throw Error('Destinazione di rientro indisponibile.');
@@ -434,7 +484,7 @@
           let defenderBody;
           let defenderTitle;
 
-          let creditEvents;
+          let creditEvents, receivingPlanet;
           if (v2Requested && !activation) {
             reportTitle = `Occupazione V2 non avviata [${fleet.targetKey}]`;
             reportBody = 'Il bersaglio o il protocollo di attivazione non è verificabile. La flotta rientra integra.';
@@ -446,10 +496,16 @@
             reportTitle = `Raid BOT annullato [${fleet.targetKey}]`;
             reportBody = 'Il bersaglio originario non è più disponibile.';
           } else if (fleet.status === 'returning' || fleet.mission === 'recall') {
+            // The route lookup happened outside the transaction. Recheck
+            // ownership for every return, including ordinary cargo ships,
+            // so a conquest between the two phases cannot credit a stranger.
+            if (fleet.status==='returning') {
+              receivingPlanet = creditRef && (await tx.get(creditRef)).data();
+              if (receivingPlanet?.ownerUid !== fleet.attackerUid) throw Error('Colonia di rientro non disponibile.');
+            }
             if (fleet.ships?.invictus || fleet.ships?.crepuscolo || fleet.carrierHangars?.length || fleet.ships?.mothership || window.UniversumServices?.ids.some(id=>fleet.ships?.[id])) {
-              const receiving = creditRef && (await tx.get(creditRef)).data();
-              if (receiving?.ownerUid !== fleet.attackerUid) throw Error('Colonia di rientro non disponibile.');
-              creditEvents = receiving.inbox?.serviceEvents;
+              if (receivingPlanet?.ownerUid !== fleet.attackerUid) throw Error('Colonia di rientro non disponibile.');
+              creditEvents = receivingPlanet.inbox?.serviceEvents;
             }
             reportTitle = `Flotta Richiamata Rientrata [${coordsToKey(fleet.originCoords)}]`;
             reportBody = 'Le navi sono rientrate alla base con il carico integro.';
@@ -964,8 +1020,7 @@
           if (completeNow && fleet.status === 'returning' && creditRef) {
             const dockReturn=fleet.originPlanetId && (returnShips.invictus || returnShips.crepuscolo);
             if (dockReturn || returnHangars.length) {
-              const receiving=await tx.get(creditRef);
-              if (!receiving.exists || receiving.data().ownerUid!==fleet.attackerUid) throw Error('Destinazione di rientro non più disponibile.');
+              if (receivingPlanet?.ownerUid!==fleet.attackerUid) throw Error('Destinazione di rientro non più disponibile.');
               if (dockReturn) {
                 tx.update(creditRef,{[`inbox.dockReturns.${fDoc.id}`]:{originPlanetId:fleet.originPlanetId,
                   originCoords:fleet.originCoords,birthBacinoAt:fleet.birthBacinoAt ?? null,arrivedAt:now,
@@ -1006,15 +1061,10 @@
               schemaVersion: FLEET_SCHEMA_VERSION
             });
           } else {
-            const legMs = Math.max(5000, (Number(fleet.returnTime || now) - Number(fleet.arrivalTime || now)) || 60000);
-            // Le spedizioni hanno già il rientro programmato alla partenza.
-            // Se Firestore risolve in ritardo, NON allungare il viaggio:
-            // il tick successivo accrediterà la flotta una sola volta.
-            const isExploration = fleet.mission === 'expedition' || fleet.mission === 'explore';
-            const plannedReturnAt = Number(fleet.returnTime || 0);
-            const dueReturnAt = isExploration && plannedReturnAt >= Number(fleet.arrivalTime || 0)
-              ? plannedReturnAt : now + legMs;
+            const dueReturnAt = scheduledOutboundReturn(freshFleetSnap.data(),fleet,now);
             localReturning = { ships: returnShips, cargo: returnCargo, carrierHangars:returnHangars, arrivalTime: dueReturnAt };
+            committedReturn={...fleet,...localReturning,status:'returning',fleet:returnShips,returnTime:dueReturnAt,
+              ...(occupationBattleResult ? {occupationBattleResult} : {}),...(crepuscoloDamaged ? {crepuscoloDamaged:true} : {})};
             tx.update(fleetRef, {
               status: 'returning',
               phase: 'IN RITORNO',
@@ -1052,11 +1102,13 @@
             });
           }
           if (fleet.mission==='spy' && fleet.status==='outbound') spyResolutionApplied=true;
+          resolutionApplied=true;
         });
+        enqueueReturn(fDoc,committedReturn);
 
         // Se un altro risolutore ha già concluso l'andata, questo callback
         // non deve rimuovere dalla memoria una flotta ancora in rientro.
-        if (activationDeferred || (fleetNorm.mission==='spy' && fleetNorm.status==='outbound' && !spyResolutionApplied)) continue;
+        if (!resolutionApplied || activationDeferred || (fleetNorm.mission==='spy' && fleetNorm.status==='outbound' && !spyResolutionApplied)) continue;
         const currentLocal = window.UniversumUI?.state?.currentUniverse;
         const localUni = currentLocal && currentLocal===projectionUniverse && currentLocal.id===uniId &&
           getAuth().currentUser?.uid===projectionUid &&

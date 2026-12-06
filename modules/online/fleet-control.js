@@ -963,6 +963,7 @@
       const uniSnap = await uniRef.get().catch(() => null);
       realSpeed = uniSnap && uniSnap.exists ? (uniSnap.data().speed || 10) : 10;
     }
+    const returns=[];
     function dueBurn(fleet) {
       if (fleet.status !== 'embargo' || fleet.resolved) return null;
       const elapsedSec = Math.max(0, (now - Number(fleet.lastSiegeTickAt || now)) / 1000);
@@ -971,9 +972,10 @@
       for (const [sid, qty] of Object.entries(fleet.ships || {})) {
         hourlyBurn += Data.getShipFuelConsumption(sid) * Number(qty || 0);
       }
-      const remaining = Math.max(0, Number(fleet.siegeDeuterium || 0) - (Math.max(40, hourlyBurn) / 3600) * elapsedSec);
+      const rate=Math.max(40,hourlyBurn);
+      const remaining = Math.max(0, Number(fleet.siegeDeuterium || 0) - (rate / 3600) * elapsedSec);
       // Mantiene la frequenza e il consumo approvati; nessuna lettura se non maturato.
-      return remaining > 0 && elapsedSec < 30 ? null : remaining;
+      return remaining > 0 && elapsedSec < 30 ? null : {remaining,rate};
     }
     for (const fDoc of fleetDocs) {
       const cached = normalizeOnlineFleet(fDoc.data(), fDoc.id);
@@ -983,8 +985,9 @@
           const fresh = await tx.get(fDoc.ref);
           if (!fresh.exists) return null;
           const fleet = normalizeOnlineFleet(fresh.data(), fDoc.id);
-          const remaining = dueBurn(fleet);
-          if (remaining === null) return null;
+          const burn = dueBurn(fleet);
+          if (burn === null) return null;
+          const {remaining,rate}=burn;
           const targetRef = uniRef.collection('planets').doc(fleet.targetKey);
           const target = await tx.get(targetRef);
           const marker = target.exists ? target.data().embargo : null;
@@ -1000,15 +1003,23 @@
           const durationSec = window.UniversumGalaxy?.getFleetSpeedAndFuel
             ? Math.max(5, window.UniversumGalaxy.getFleetSpeedAndFuel({ speed: realSpeed, researches: {} }, fleet.ships, window.UniversumGalaxy.calculateDistance(fleet.targetCoords, fleet.originCoords)).durationSec || 60)
             : 60;
+          // Esaurimento dimostrabile dal saldo e dal clock effettivamente
+          // persistiti. Non ricostruire un inizio mancante dalle date di default.
+          const raw=fresh.data(), last=raw.lastSiegeTickAt, reserve=raw.siegeDeuterium;
+          const endedAt=typeof last==='number' && Number.isFinite(last) && last>0 && last<=now &&
+            typeof reserve==='number' && Number.isFinite(reserve) && reserve>=0 && Number.isFinite(rate) && rate>0
+            ? Math.min(now,Math.ceil(last+reserve/rate*3600000)) : now;
+          const eta=endedAt+durationSec*1000;
           tx.update(fDoc.ref, {
             status:'returning', phase:'IN RITORNO', siegeDeuterium:0,lastSiegeTickAt:now,
-            arrivalTime:now+durationSec*1000,returnTime:now+durationSec*1000
+            arrivalTime:eta,returnTime:eta
           });
           if (matching) tx.update(targetRef, {embargo:null});
-          return {fleet,cleared:Boolean(matching)};
+          return {fleet,cleared:Boolean(matching),eta};
         });
         if (!ended) continue;
         const finished=ended.fleet;
+        returns.push({doc:fDoc,fleet:{...finished,status:'returning',siegeDeuterium:0,arrivalTime:ended.eta,returnTime:ended.eta}});
         if (finished.attackerUid) {
           await uniRef.collection('messages').add({
             recipientUid:finished.attackerUid,title:`Embargo terminato [${finished.targetKey}]`,
@@ -1023,6 +1034,7 @@
         }
       } catch (e) { /* il prossimo tick riprova; mai bloccare le altre missioni */ }
     }
+    return returns;
   }
 
   Object.assign(G, { launchOnlineFleet, validRaidTarget, readOccupationV2LaunchMode, ordinaryDepartureStatus, ordinaryDepartureBusy, ordinaryDepartureInitialBusy, beginOrdinaryMutation, ordinaryMutationGuard, ordinaryCheckpointBlocked, ordinaryRecoveryEpoch, assertOrdinaryMutationAllowed, prepareOrdinaryDispatch, bindOrdinaryReceipt, ordinaryReceiptAcknowledgement, acknowledgeSettledDeparture, adoptOrdinaryReceipt, verifyOrdinaryDeparture, recallOnlineFleet, _mpNotifyError, listenOwnFleets, listenIncomingFleets, isVisibleRadarFlight, getLiveFleetDocs, clearLiveFleetDocs, _cleanupReasonText, forceCleanupOnlineFleet, processEmbargoFleets });

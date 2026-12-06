@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "version": "r3204156e35ed08ef4772",
+  "version": "r5d23eb45f61a01fa269c",
   "workerHash": "e6113328911026127c7b936a2bc671e2eddf4a68cf7f6168b1138fb7daa1e923",
   "files": {
     "app.html": "b1367f8b75a6e6505311454a4d8499a5beaca45f8101f38c014bf21af142f506",
@@ -45,10 +45,10 @@
     "modules/galaxy/trade.js": "f59dfa44e3c8103963461fc5369d1da29f620efa8aa043f59b88b78843e453ab",
     "modules/offline/storage.js": "e26bcc29c6e074bee8e856fc619937bce4dbe6b20a03eca263f7e0348ca6abc1",
     "modules/online/bots.js": "5afd61a3dac13ba4f0baa1e8da16db2eb78130e3eea917bb18a6e6031a959a06",
-    "modules/online/combat-resolver.js": "02d172babb0de83903e45701a2f51d1fbfc0e3b8d4624a75cf91a243d5d9ae7e",
+    "modules/online/combat-resolver.js": "e5a53fe72bed8970722c347b20cde48183c8da15e294e42fd8af0f6c32d1b2c0",
     "modules/online/communications.js": "4e99091d6ec95433644c0c75f7f7235dbd226dcbed6e47f8e0ab0f208a2d4abf",
     "modules/online/context.js": "11611ef39ae58da401cca0e0b4890cce5418d0fe8a6db00794b0417bf1dd5f43",
-    "modules/online/fleet-control.js": "9bd8b22cda95b7f98e9a0976bb30810a08ca94937c46d37cd4e44d3a7f144afb",
+    "modules/online/fleet-control.js": "d272ec5e0b4fefe5a4dd9cc6514f2af73ff8f79000746da68cc0d0e565549e2c",
     "modules/online/foundation.js": "26d160fe1a17053d1252dad1d7663291bd898a526c84f3e238df77803dd4ee2e",
     "modules/online/galattiche.js": "e925da7b0effaebc89139e150f3edd68a6aba85b251e7b18e501a5586ac0802a",
     "modules/online/raider-dock.js": "98f07d03b74a92376a5630c70b0d08116448b841e10e923a330130ab24425cd1",

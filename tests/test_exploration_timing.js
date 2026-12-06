@@ -107,8 +107,8 @@ const view=source('ui-fleet-movements.js');
 check(view.includes('IN ESPLORAZIONE') && view.includes('Rientro previsto'),'interfaccia a tre fasi');
 check(source('modules/ui/ui-galattica.js').includes('gal-fleet-explore-hours'),'selettore Galattica presente');
 const resolver=source('modules/online/combat-resolver.js');
-check(resolver.includes('plannedReturnAt >= Number(fleet.arrivalTime') &&
-  resolver.includes('dueReturnAt'),'resolver rispetta rientro originale');
+check(resolver.includes('planned > arrival || (exploration && planned === arrival)') &&
+  resolver.includes('const dueReturnAt = scheduledOutboundReturn(freshFleetSnap.data(),fleet,now)'),'resolver rispetta rientro originale');
 const online=source('modules/online/fleet-control.js');
 check(online.includes('await db.runTransaction(async (tx) =>') &&
   online.includes('getRecallDurationMs(fleet, now)'),'richiamo online in transazione');
