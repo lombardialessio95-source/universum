@@ -61,7 +61,7 @@ jobs:
           test "$GCLOUD_PROJECT" = demo-universum-btime-t
           unset GOOGLE_APPLICATION_CREDENTIALS FIREBASE_TOKEN
           export NODE_PATH="$RUNNER_TEMP/btime-deps/node_modules"
-          export BTIME_HARNESS="$GITHUB_WORKSPACE/diagnostics/btime-t/extension.cjs"
+          export BTIME_HARNESS="$GITHUB_WORKSPACE/diagnostics/btime-t/fixture-retest.cjs"
           export BTIME_OUT="$RUNNER_TEMP/btime-evidence"
           export BTIME_BASE="$RUNNER_TEMP/btime-main"
           export BTIME_CAND="$RUNNER_TEMP/btime-candidate"
@@ -70,7 +70,7 @@ jobs:
           cat > "$RUNNER_TEMP/run-btime.sh" <<'SH'
           #!/usr/bin/env bash
           set -uo pipefail
-          BTIME_EXPECT=green BTIME_ROOT="$BTIME_CAND" node "$BTIME_HARNESS" 2>&1 | tee "$BTIME_OUT/extension.log"
+          BTIME_EXPECT=green BTIME_ROOT="$BTIME_CAND" node "$BTIME_HARNESS" 2>&1 | tee "$BTIME_OUT/fixture-retest.log"
           exit ${PIPESTATUS[0]}
           SH
           "$RUNNER_TEMP/btime-deps/node_modules/.bin/firebase" emulators:exec --project demo-universum-btime-t --config firebase.btime.json --only auth,firestore "bash $RUNNER_TEMP/run-btime.sh" 2>&1 | tee "$BTIME_OUT/emulator.log"
@@ -78,7 +78,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: btime-t-extension-evidence
+          name: btime-t-fixture-retest-evidence
           path: |
             ${{ runner.temp }}/btime-evidence/
             ${{ runner.temp }}/btime-candidate/firestore-debug.log
