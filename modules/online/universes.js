@@ -469,6 +469,62 @@
     };
     return {uni,player,planets,fleets,galattiche,operation,terminalOperation,validate};
   }
+  const absenceResourceKeys = ['metal','crystal','deuterium'];
+  const confirmedServerDoc = snap => snap?.metadata?.fromCache===false && snap.metadata.hasPendingWrites===false;
+  const absenceWindow = (previous,now) => Number.isSafeInteger(previous) && previous>0 &&
+    Number.isSafeInteger(now) && now-previous>=30000;
+
+  // Per un'assenza abbastanza lunga, reclama una sola volta la finestra
+  // osservata. Lo stesso update di ingresso non deve abbassare lastSeen.
+  async function claimAbsenceWindow(db,ref,original,at,nickname,accountStillCurrent) {
+    return db.runTransaction(async tx=>{
+      const current=await tx.get(ref);
+      if (!current.exists || !accountStillCurrent()) throw recoveryChanged();
+      const p=current.data();
+      const seen=Number.isSafeInteger(p.lastSeen) ? p.lastSeen : 0;
+      const matched=confirmedServerDoc(current) && absenceWindow(seen,at) &&
+        recoverySignature(current)===recoverySignature(original);
+      tx.update(ref,{lastSeen:Math.max(at,seen),nickname});
+      return matched;
+    });
+  }
+
+  function buildAbsenceTracker(planets,profile,since,now) {
+    const tracker=new Map();
+    if (!absenceWindow(since,now)) return tracker;
+    if (profile.researchQueue?.endTime <= now) return tracker;
+    // Un checkpoint legato ai servizi identifica l'inizio comune della
+    // simulazione economica. Non stimare quando il browser non lo conosce.
+    const serviceTimeline=window.UniversumServices?.hasServices({planets}) ||
+      planets.some(p=>Object.values(p.inbox?.serviceEvents || {}).some(e=>!e.chronologyOnly));
+    if (serviceTimeline && (profile.serviceCheckpoint ||
+        Math.min(now,...planets.map(p=>Number(p.lastUpdated) || now)))!==since) return tracker;
+    for (const p of planets) {
+      if (!p.id || p.lastUpdated!==since || (p.serviceRevision ?? 0)!==(profile.serviceRevision ?? 0) ||
+          (profile.serviceCheckpoint && profile.serviceCheckpoint!==since) ||
+          window.UniversumServices?.ids.some(id=>p.fleet?.[id]>0 && p.services?.[id]?.at!==since)) continue;
+      // Entrate e uscite di cui non conosciamo il momento possono cambiare
+      // capacità utilizzabile o combustibile. Non ricostruire queue storiche
+      // quando il ripristino normale non ne simula la cronologia.
+      if ((p.buildQueue || []).some(q=>q.endTime<=now) || p.localResearchQueue?.endTime<=now ||
+          (p.shipyardQueue || []).some(q=>q.nextUnitEndTime<=now && (q.id==='solarSatellite' ||
+            window.UniversumServices?.ids.includes(q.id))) ||
+          (p.bacinoSpaziale && p.bacinoSpaziale.status!=='active') ||
+          p.bacinoSpaziale?.invictusConstructions?.length || p.bacinoSpaziale?.galatticaConstruction ||
+          (p.bacinoSpaziale?.crepuscolo && p.bacinoSpaziale.crepuscolo.status!=='active')) continue;
+      const timed={metal:0,crystal:0,deuterium:0};
+      for (const event of [...Object.values(p.inbox?.occupationEvents || {}),
+        ...Object.values(p.inbox?.serviceEvents || {}).filter(e=>!e.chronologyOnly)]) {
+        for (const k of absenceResourceKeys) timed[k]+=Number(event.resources?.[k] || 0);
+      }
+      const untrackedFlow=absenceResourceKeys.some(k=>timed[k]!==Number(p.inbox?.resources?.[k] || 0)) ||
+        Number(p.inbox?.fleet?.solarSatellite || 0)!==
+          Object.values(p.inbox?.serviceEvents || {}).reduce((sum,event)=>sum+Number(event.fleet?.solarSatellite || 0),0);
+      if (!untrackedFlow) tracker.set(p.id,{metal:0,crystal:0,deuterium:0});
+    }
+    return tracker;
+  }
+
   async function joinOnlineUniverse(universeId, passcode = '', {serverOnly=false,operationId=null} = {}) {
     const auth = getAuth();
     const db = getDB();
@@ -496,6 +552,7 @@
 
     let playerState;
     let myPlanets = [];
+    let claimedAbsence = false;
 
     if (recovered) {
       playerState=playerSnap.data();
@@ -563,16 +620,20 @@
       myPlanets = [homePlanet];
     } else {
       playerState = playerSnap.data();
-      await playerRef.update({ lastSeen: Date.now(), nickname: playerName });
-
       const planetQuery = uniRef.collection('planets').where('ownerUid', '==', user.uid);
-      const reportable=playerSnap.metadata?.fromCache===false &&
-        Number.isSafeInteger(playerState.lastSeen) && Date.now()-playerState.lastSeen>=30000;
+      const at = Date.now();
+      const reportable=confirmedServerDoc(playerSnap) && absenceWindow(playerState.lastSeen,at);
+      if (!reportable) await playerRef.update({ lastSeen: Math.max(at,Number(playerState.lastSeen || 0)), nickname: playerName });
       const planetsSnap = reportable ? await planetQuery.get({source:'server'}).catch(()=>planetQuery.get()) : await planetQuery.get();
-      const lastSeenVerified=reportable && planetsSnap.metadata?.fromCache===false;
-      if (reportable && !lastSeenVerified) playerState={...playerState,lastSeen:null};
+      const verified=confirmedServerDoc(planetsSnap) && planetsSnap.docs.every(confirmedServerDoc);
+      if (reportable && !verified) await playerRef.update({ lastSeen: Math.max(at,playerState.lastSeen), nickname: playerName });
 
       myPlanets = planetsSnap.docs.map((d) => d.data());
+      // I tentativi concorrenti vedono lo stesso checkpoint solo fino
+      // alla prima conferma del rientro. Fallire il report non preclude il gioco.
+      if (reportable && verified)
+        claimedAbsence=await claimAbsenceWindow(db,playerRef,playerSnap,at,playerName,
+          ()=>getAuth().currentUser?.uid===user.uid).catch(()=>false);
     }
 
     const activeFleetsSnap = recovered ? recovered.fleets : await uniRef.collection('fleets')
@@ -648,24 +709,9 @@
     window.UniversumEngine?.normalizeResearchState(output);
     if (playerSnap.exists) {
       const since=playerState.lastSeen;
-      const production = !recovered && playerSnap.metadata?.fromCache===false &&
-        Number.isSafeInteger(since) && since>0 && recoveredAt-since>=30000 ? new Map() : null;
-      if (production) for (const p of myPlanets) {
-        // Conta solo un intervallo osservabile dal checkpoint, senza stimare
-        // il passato che altre sessioni hanno già consolidato.
-        const timed={metal:0,crystal:0,deuterium:0};
-        for (const event of [...Object.values(p.inbox?.occupationEvents || {}),
-          ...Object.values(p.inbox?.serviceEvents || {}).filter(e=>!e.chronologyOnly)]) {
-          for (const k of Object.keys(timed)) timed[k]+=Number(event.resources?.[k] || 0);
-        }
-        const unknownFlow=Object.keys(timed).some(k=>timed[k]!==Number(p.inbox?.resources?.[k] || 0));
-        if (p.lastUpdated===since && Number.isSafeInteger(p.lastUpdated) && !unknownFlow &&
-            (p.serviceRevision ?? 0)===(playerState.serviceRevision ?? 0) &&
-            (!playerState.serviceCheckpoint || playerState.serviceCheckpoint===since))
-          production.set(p.id,{metal:0,crystal:0,deuterium:0});
-      }
+      const production=claimedAbsence ? buildAbsenceTracker(myPlanets,playerState,since,recoveredAt) : null;
       G.restoreServices(output,myPlanets,playerState,recoveredAt,
-        {serverRecovery:!!recovered,production:production?.size ? production : null});
+        {production:production?.size ? production : null});
       if (production) Object.defineProperty(output,'onlineAbsenceReport',{configurable:true,value:{
         seconds:Math.floor((recoveredAt-since)/1000),covered:production.size,total:myPlanets.length,
         gained:[...production.values()].reduce((sum,p)=>{
@@ -687,6 +733,6 @@
     return output;
   }
 
-  Object.assign(G, { ordinaryRecoveryEvidence:u=>recoveryEvidence.get(u) || null, _cacheGet, _invalidateUniCaches, invalidateOnlineUniverseList, getMembership, claimServerSlot, releaseServerSlot, getMyServerMembership, cleanupPrivateMessagesOnce, sanitizeNickname, nicknameToInternalEmail, generatePlanetSpecs, createStarterPlanetDoc, registerOrLogin, getOnlineUniverses, generateNeutralOutpostsOnce, createOnlineUniverse, findFreeHomeCoords, joinOnlineUniverse });
+  Object.assign(G, { claimAbsenceWindow, buildAbsenceTracker, ordinaryRecoveryEvidence:u=>recoveryEvidence.get(u) || null, _cacheGet, _invalidateUniCaches, invalidateOnlineUniverseList, getMembership, claimServerSlot, releaseServerSlot, getMyServerMembership, cleanupPrivateMessagesOnce, sanitizeNickname, nicknameToInternalEmail, generatePlanetSpecs, createStarterPlanetDoc, registerOrLogin, getOnlineUniverses, generateNeutralOutpostsOnce, createOnlineUniverse, findFreeHomeCoords, joinOnlineUniverse });
 
 })();

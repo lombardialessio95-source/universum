@@ -137,6 +137,9 @@
       for (const [id,n] of Object.entries(map || {})) add(counts,id,n);
     };
     const levels = map => Object.values(map || {}).reduce((n,lv)=>n+(Number(lv) || 0),0);
+    // È un alias di salvataggio, non un secondo edificio.
+    const buildingLevels = map => levels(map) -
+      (map?.deuteriumSynth !== undefined ? (Number(map.deuteriumSynthesizer) || 0) : 0);
     const hangars = (stock,manifest) => {
       // I vettori sono già in stock. Il manifesto aggiunge solo gli imbarcati.
       // Un manifesto storico mancante è vuoto; non fabbricare ID o caccia.
@@ -151,7 +154,7 @@
       }
     };
     for (const p of universeObj.planets || []) {
-      buildingPts += 150 * (levels(p.buildings) + levels(p.moon?.buildings));
+      buildingPts += 150 * (buildingLevels(p.buildings) + levels(p.moon?.buildings));
       units(ships,p.fleet);
       units(defenses,p.defenses);
       hangars(p.fleet,p.mothershipHangars);
@@ -324,15 +327,14 @@
     applied[key] = {event,op};
     appliedEvents.set(p,applied);
   }
-  function restoreServices(u, planets, player, now = Date.now(), {serverRecovery=false,production=null} = {}) {
+  function restoreServices(u, planets, player, now = Date.now(), {production=null} = {}) {
     const engine = window.UniversumEngine;
     const services = window.UniversumServices;
     const events = planets.flatMap(p=>Object.entries(p.inbox?.serviceEvents || {}).map(([key,event])=>({p,key,event})));
     const timed=planets.flatMap(p=>occupationResourceEvents(p).map(event=>({p,key:event.id,event,timed:true})));
     if (!engine || !services || (!events.some(({event})=>!event.chronologyOnly) && !services.hasServices({planets}))) {
       u.planets = planets.map(p=>{
-        const local=calculateLiveResources(p,u.speed,(serverRecovery || production || p.inbox?.occupationEvents)
-          ? {now,researches:u.researches || {},production} : null);
+        const local=calculateLiveResources(p,u.speed,{now,researches:u.researches || {},production});
         window.__UniversumGalaxyModules?.settleRaiderConstruction?.(local,now);
         return local;
       });
@@ -355,17 +357,17 @@
     }
     window.__UniversumEngineModules?.trackProduction?.(u,production);
     try {
-    for (const item of [...events,...timed].sort((a,b)=>a.event.at-b.event.at ||
-        Number(!!a.timed)-Number(!!b.timed) || (a.event.order || 0)-(b.event.order || 0) || a.key.localeCompare(b.key))) {
-      if (!item.timed && item.event.chronologyOnly) { between.push(item); continue; }
-      const at = Math.min(now,Math.max(u.lastSeen,item.event.at));
-      engine.processOfflineProgress(u,at);
-      // I movimenti delle sole Madri non introducono intervalli economici.
-      for (const move of between.splice(0)) apply(move,at);
-      apply(item,at);
-    }
-    engine.processOfflineProgress(u,now);
-    for (const move of between) apply(move,now);
+      for (const item of [...events,...timed].sort((a,b)=>a.event.at-b.event.at ||
+          Number(!!a.timed)-Number(!!b.timed) || (a.event.order || 0)-(b.event.order || 0) || a.key.localeCompare(b.key))) {
+        if (!item.timed && item.event.chronologyOnly) { between.push(item); continue; }
+        const at = Math.min(now,Math.max(u.lastSeen,item.event.at));
+        engine.processOfflineProgress(u,at);
+        // I movimenti delle sole Madri non introducono intervalli economici.
+        for (const move of between.splice(0)) apply(move,at);
+        apply(item,at);
+      }
+      engine.processOfflineProgress(u,now);
+      for (const move of between) apply(move,now);
     } finally { window.__UniversumEngineModules?.trackProduction?.(u,null); }
   }
   // Una battaglia vede anche le unità completate e i costi sostenuti durante
@@ -989,7 +991,11 @@
           const checked={...model,resources:_applyUnitDelta(model.resources,inbox.resources),
             fleet:_applyUnitDelta(model.fleet,inbox.fleet),
             defenses:_applyUnitDelta(model.defenses,inbox.defenses)};
-          const patch=window.UniversumEngine.planEconomyChange(universeObj,checked,economy);
+          if (economy.kind==='downgrade' && !pointFlightSnapshot.complete)
+            throw Error('Flotte in sincronizzazione. Attendi prima di depotenziare.');
+          const checkedUniverse=economy.kind==='downgrade'
+            ? {...universeObj,fleetsInFlight:pointFlightSnapshot.flights} : universeObj;
+          const patch=window.UniversumEngine.planEconomyChange(checkedUniverse,checked,economy);
           stagedEconomy={planet:p,patch};
           model={...model,...patch};
         }
@@ -1115,7 +1121,7 @@
         researchModelVersion: universeObj.researchModelVersion || 1,
         ...(nextPoints!==undefined ? {points:nextPoints} : {}),
         planetCount: planets.length - lost.length,
-        lastSeen: nowTs
+        lastSeen: Math.max(nowTs,Number.isSafeInteger(identity.lastSeen) ? identity.lastSeen : 0)
       };
       if (playerSnap?.exists) tx.update(playerRef,playerPayload);
       else tx.set(playerRef,playerPayload,{merge:true});

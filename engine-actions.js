@@ -43,7 +43,7 @@
     if (action.level!==current) throw Error('Il livello è cambiato. Conferma nuovamente.');
     if ([planet.buildQueue,planet.shipyardQueue,planet.defenseQueue,planet.moon?.buildQueue].some(q=>q?.length) ||
         universe.researchQueue || universe.planets.some(p=>p.localResearchQueue) ||
-        Object.values(planet.services || {}).some(s=>s.queue?.length))
+        Object.values(planet.services || {}).some(s=>s?.queue?.length))
       throw Error('Completa prima le code di costruzione, produzione, ricerca e servizi.');
     const next=current-1;
     const buildings={...body.buildings,[id]:next};
@@ -62,8 +62,13 @@
     if (!isMoon) {
       for (const [id,def] of Object.entries(data.RESEARCHES))
         if (data.getResearchLevel(universe,planet,id)>0) require(def,def.name);
-      for (const f of universe.fleetsInFlight || []) {
-        if (f.resolved || !['g','s','p'].every(k=>f.originCoords?.[k]===planet.coords?.[k])) continue;
+      const activeFleetGroups = [universe.fleetsInFlight || [], universe.activeSieges || []];
+      for (const group of activeFleetGroups) for (const f of group) {
+        if (!f || f.resolved || f.status === 'completed' || f.originGalatticaId) continue;
+        const originMatches = f.originPlanetId
+          ? f.originPlanetId === planet.id
+          : f.originCoords && planet.coords && ['g','s','p'].every(k=>f.originCoords[k]===planet.coords[k]);
+        if (!originMatches) continue;
         for (const [key,count] of Object.entries(f.ships || f.fleet || {}))
           if (count>0) require(data.SHIPS[key],data.SHIPS[key]?.name || key);
       }

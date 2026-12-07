@@ -1147,6 +1147,26 @@
           }
         }
       } catch (err) {
+        if (err?.code==='permission-denied' && fleetNorm.mission==='colonize' &&
+            fleetNorm.status==='outbound' && resolverUid===fleetNorm.attackerUid &&
+            getAuth().currentUser?.uid===resolverUid) {
+          // A concurrent tab may have committed between our read and write.
+          // A denial alone proves nothing: confirm this exact mission on the
+          // server and let the existing roster refresh the local projection.
+          try {
+            const saved=await fleetRef.get({source:'server'});
+            const raw=saved.data();
+            if (saved.exists && saved.metadata?.fromCache===false && saved.metadata.hasPendingWrites===false &&
+                raw?.mission==='colonize' && raw.attackerUid===resolverUid &&
+                getAuth().currentUser?.uid===resolverUid) {
+              const settled=normalizeOnlineFleet(raw,saved.id);
+              if (settled.targetKey===fleetNorm.targetKey && settled.originCoords &&
+                  coordsToKey(settled.originCoords)===coordsToKey(fleetNorm.originCoords) &&
+                  ((raw.status==='completed' && raw.resolved===true && raw.phase==='COMPLETATA') ||
+                   (raw.status==='returning' && raw.resolved===false && raw.phase==='IN RITORNO'))) continue;
+            }
+          } catch (_) { /* no authoritative evidence; keep the original error */ }
+        }
         if (fleetNorm.status==='returning' && fleetNorm.occupationTermsV2 &&
             getAuth().currentUser?.uid===fleetNorm.attackerUid) {
           // Una seconda sessione può ricevere un rifiuto dopo che il primo

@@ -211,12 +211,12 @@
                 <div>Temperatura: <strong>${planet.minTemp}°C / ${planet.maxTemp}°C</strong></div>
                 <div>Velocità: <strong class="text-metal">${Engine.getEffectiveSpeed(uni)}x</strong></div>
               </div>
-              ${!st.isMultiplayerMode ? `
+              ${!st.isMultiplayerMode ? (uni.turboEnabled !== false || uni.eventScanEnabled !== false ? `
                 <div style="display:flex; flex-wrap:wrap; gap:8px; margin-top:12px;">
                   ${uni.turboEnabled !== false ? `<button type="button" id="btn-overview-turbo" class="btn btn-creative btn-sm">${svgIcon('bolt')} TURBO (2x VELOCITÀ)</button>` : ''}
                   ${uni.eventScanEnabled !== false ? `<button type="button" id="btn-overview-event" class="btn btn-blue btn-sm">${svgIcon('radar')} SCANSIONE EVENTO</button>` : ''}
                 </div>
-              ` : `
+              ` : '') : `
                 <div style="margin-top:12px;">
                   <button type="button" id="btn-overview-open-chat" class="btn btn-blue btn-sm">${svgIcon('chat')} APRI COMUNICAZIONI</button>
                 </div>
@@ -291,7 +291,7 @@
     document.getElementById('btn-overview-open-chat')?.addEventListener('click', () => UI.switchView('chat'));
 
     document.getElementById('btn-overview-turbo')?.addEventListener('click', async () => {
-      if (UI.blockPendingMutation(uni)) return;
+      if (st.isMultiplayerMode || uni.turboEnabled === false || UI.blockPendingMutation(uni)) return;
       if (UI.state.currentUniverse !== uni) {
         UI.toast('Partita cambiata: riapri la schermata.', 'info');
         return;

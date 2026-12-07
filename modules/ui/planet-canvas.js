@@ -263,6 +263,8 @@
     UI.updateResourceDeposits?.(planet, prod, uni);
     const fusionFuel=document.getElementById('fusion-current-fuel');
     if (fusionFuel) setValue(fusionFuel,fuelFormat.format(prod.fusionFuelPerHour ?? 0));
+    const fusionNominal=document.getElementById('fusion-current-nominal');
+    if (fusionNominal) setValue(fusionNominal,fuelFormat.format(prod.fusionNominalFuelPerHour ?? 0));
 
     const turboBtn = document.getElementById('btn-turbo-toggle');
     if (turboBtn) {

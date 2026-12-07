@@ -61,9 +61,6 @@
       if (remaining > 0) addResourcesWithCap(planet, after.metalPerSec * remaining,
         after.crystalPerSec * remaining, after.deuteriumPerSec * remaining, billService ? caps : after.caps);
     }
-    if (produced) for (const k of Object.keys(produced)) {
-      produced[k] += Math.max(0,Math.min(before.caps[k],planet.resources[k])-opening[k]);
-    }
     if (billService) {
       // La produzione continua a coprire il consumo anche a deposito pieno.
       for (const k of ['metal','crystal','deuterium']) inflow[k] = planet.resources[k];
@@ -72,6 +69,9 @@
         const spent = inflow[k] - planet.resources[k];
         planet.resources[k] = Math.min(planet.resources[k],Math.max(before.caps[k],opening[k]-spent));
       }
+    }
+    if (produced) for (const k of Object.keys(produced)) {
+      produced[k] += Math.max(0,planet.resources[k]-opening[k]);
     }
   }
 

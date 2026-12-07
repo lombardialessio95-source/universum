@@ -14,6 +14,9 @@
   UI.exitActiveGameToLobby = async function () {
     const st = UI.state;
     const leaving=st.currentUniverse;
+    if (leaving && st.economyMutation===leaving) {
+      UI.toast('Modifica economica in verifica. Attendi prima di uscire.','info'); return;
+    }
     let pending=UI.pendingDeparture(leaving);
     if (pending?.busy) { UI.toast('Verifica in corso: attendi la fine del tentativo.','info'); return; }
     UI._ordinaryEntryGeneration++;
@@ -226,9 +229,19 @@
         if (!saved) throw Error('Modifica non confermata.');
       } else {
         const patch=window.UniversumEngine.planEconomyChange(uni,planet,action);
+        const old=Object.keys(patch).map(k=>[k,Object.hasOwn(planet,k),planet[k]]);
         Object.assign(planet,patch);
         uni.lastSeen=now;
-        await window.UniversumDB.save(uni,{touchLastSeen:false});
+        try { await window.UniversumDB.save(uni,{touchLastSeen:false}); }
+        catch (error) {
+          // Il tratto maturato col vecchio regime resta in RAM. Ripristina
+          // solo la mutazione richiesta, non rigiocare quel tratto temporale.
+          for (const [k,present,value] of old) {
+            if (present) planet[k]=value;
+            else delete planet[k];
+          }
+          throw error;
+        }
       }
     } finally {
       if (st.economyMutation===uni) st.economyMutation=null;
