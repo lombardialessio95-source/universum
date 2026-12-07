@@ -78,6 +78,12 @@
     return level > 0 ? Math.ceil(10 * level * Math.pow(1.1, level) * effectiveSpeed) : 0;
   }
 
+  const mineIds = Object.freeze(['metalMine','crystalMine','deuteriumSynth']);
+  function minePercentage(planet,id) {
+    const value=planet.mineProduction?.[id];
+    return Number.isInteger(value) && value>=0 && value<=100 && value%10===0 ? value : 100;
+  }
+
   function getPlanetProduction(planet, universe) {
     normalizePlanet(planet);
     const Data = getData();
@@ -103,15 +109,18 @@
     const satCount = Number(planet.fleet?.solarSatellite || 0);
     const satEnergy = satCount * Math.max(0, Math.floor((maxTemp + 140) / 6));
     const energyOther = solarEnergy + satEnergy;
-    const metalEnergyNeed = Math.abs(Data.getBuildingEnergyDelta('metalMine', b.metalMine || 0, maxTemp));
-    const crystalEnergyNeed = Math.abs(Data.getBuildingEnergyDelta('crystalMine', b.crystalMine || 0, maxTemp));
-    const deutEnergyNeed = Math.abs(Data.getBuildingEnergyDelta('deuteriumSynth', b.deuteriumSynth || 0, maxTemp));
+    const metalRate = minePercentage(planet,'metalMine') / 100;
+    const crystalRate = minePercentage(planet,'crystalMine') / 100;
+    const deuteriumRate = minePercentage(planet,'deuteriumSynth') / 100;
+    const metalEnergyNeed = Math.abs(Data.getBuildingEnergyDelta('metalMine', b.metalMine || 0, maxTemp)) * metalRate;
+    const crystalEnergyNeed = Math.abs(Data.getBuildingEnergyDelta('crystalMine', b.crystalMine || 0, maxTemp)) * crystalRate;
+    const deutEnergyNeed = Math.abs(Data.getBuildingEnergyDelta('deuteriumSynth', b.deuteriumSynth || 0, maxTemp)) * deuteriumRate;
     const energyConsumed = metalEnergyNeed + crystalEnergyNeed + deutEnergyNeed;
 
     const baseMetal = 30 * effectiveSpeed;
     const baseCrystal = 15 * effectiveSpeed;
     const deutGross = Data.getBaseHourlyProduction('deuteriumSynth', b.deuteriumSynth || 0, maxTemp) *
-      (1 + plasmaLv * 0.0033) * effectiveSpeed;
+      (1 + plasmaLv * 0.0033) * effectiveSpeed * deuteriumRate;
     // Formula nominale del consumo INVARIATA; la disponibilita' modifica solo la frazione attiva.
     const nominalUpkeep = nominalPlanetFusionFuelPerHour(fusionLv, effectiveSpeed);
     const fusion = getFusionStats(energyOther, fusionFull, energyConsumed, deutGross, nominalUpkeep,
@@ -119,9 +128,9 @@
     const { energyProduced, efficiency } = fusion;
 
     const mineMetal = Data.getBaseHourlyProduction('metalMine', b.metalMine || 0, maxTemp) *
-      (1 + plasmaLv * 0.01) * efficiency * effectiveSpeed;
+      (1 + plasmaLv * 0.01) * efficiency * effectiveSpeed * metalRate;
     const mineCrystal = Data.getBaseHourlyProduction('crystalMine', b.crystalMine || 0, maxTemp) *
-      (1 + plasmaLv * 0.0066) * efficiency * effectiveSpeed;
+      (1 + plasmaLv * 0.0066) * efficiency * effectiveSpeed * crystalRate;
     const mineDeut = Math.floor(deutGross * efficiency);
     // Zero deuterio immagazzinato: la soluzione autosostenibile non deve mai
     // risultare in un consumo negativo dovuto agli arrotondamenti del display.
@@ -144,6 +153,6 @@
     };
   }
 
-  Object.assign(G, { nominalPlanetFusionFuelPerHour, getPlanetProduction, getMineEfficiency, getFusionStats });
+  Object.assign(G, { mineIds, minePercentage, nominalPlanetFusionFuelPerHour, getPlanetProduction, getMineEfficiency, getFusionStats });
 
 })();

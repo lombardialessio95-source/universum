@@ -313,6 +313,7 @@
                     ${mb.id === 'lunarBase' ? '<p class="text-muted">Per livello: +3 campi totali, 1 occupato dalla Base, +2 liberi netti.</p>' : ''}
                   </div>
                 </div>
+                ${curLv>0 ? `<button type="button" class="btn btn-ghost btn-sm" data-down="${mb.id}">DEPOTENZIA A LV.${curLv-1}</button>` : ''}
                 ${maxed ? '<p class="text-muted">Livello massimo raggiunto.</p>' : `
                 <div style="font-size:0.88rem; font-weight:700; display:flex; flex-wrap:wrap; gap:10px;">
                   <span class="cost-item text-metal">${resIconTag('metal')} ${formatNum(cost.metal)}</span>
@@ -357,6 +358,7 @@
 
     document.getElementById('btn-rename-moon')?.addEventListener('click', () => UI.openRenameMoonModal(pIdx));
 
+    UI.bindEconomySettings?.(viewport,uni,planet,true);
     viewport.querySelectorAll('.btn-build-moon').forEach((btn) => {
       btn.addEventListener('click', async () => {
         if (UI.blockPendingMutation(uni)) return;

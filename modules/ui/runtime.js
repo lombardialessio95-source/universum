@@ -114,8 +114,20 @@
     };
 
     const uni=st.currentUniverse;
+    let exactNextTick=false;
+    UI.flushEconomyClock=(world,at)=>{
+      if (world!==uni || st.currentUniverse!==uni || at<lastTick) throw Error('Simulazione non disponibile.');
+      const elapsed=at-lastTick;
+      if (elapsed>2000) {
+        world.lastSeen=lastTick;
+        window.UniversumEngine.processOfflineProgress(world,at,{exact:true});
+      } else if (elapsed>0) window.UniversumEngine.tick(world,elapsed/1000);
+      lastTick=at;
+      exactNextTick=true;
+    };
     st.gameLoopTimer = setInterval(async () => {
       if (!uni || st.currentUniverse!==uni || online?.isOnlineSessionCurrent(uni)===false) return;
+      if (st.economyMutation===uni) return;
       const pending=UI.pendingDeparture(uni);
       if (pending) {
         UI.updateOrdinaryDeparturePanel();
@@ -138,14 +150,15 @@
       const now = Date.now();
       const elapsed = Math.max(0,now-lastTick);
       let queueCompleted;
-      if (elapsed > 2000 && window.UniversumServices?.hasServices(uni)) {
+      if (elapsed > 2000 && (exactNextTick || window.UniversumServices?.hasServices(uni))) {
         uni.lastSeen = lastTick;
-        const report = window.UniversumEngine.processOfflineProgress(uni,now);
+        const report = window.UniversumEngine.processOfflineProgress(uni,now,{exact:exactNextTick});
         queueCompleted = report.completedBuildings.length || report.completedResearches.length || Object.keys(report.completedUnits).length;
       } else {
-        queueCompleted = window.UniversumEngine.tick(uni, 1);
+        queueCompleted = window.UniversumEngine.tick(uni, exactNextTick ? elapsed/1000 : 1);
       }
       lastTick = now;
+      exactNextTick=false;
 
       if (st.isMultiplayerMode) {
         runOnlineTick(uni,queueCompleted,Boolean(pending));
@@ -197,6 +210,31 @@
     }, 1000);
   };
 
+
+  UI.applyEconomyChange = async function (uni,planet,action) {
+    const st=UI.state;
+    const index=uni.planets.indexOf(planet);
+    if (st.currentUniverse!==uni || index<0 || st.economyMutation || UI.blockPendingMutation(uni)) return;
+    const guard=st.isMultiplayerMode ? online.ordinaryMutationGuard(uni) : null;
+    st.economyMutation=uni;
+    try {
+      const now=Date.now();
+      UI.flushEconomyClock(uni,now);
+      if (guard) {
+        guard.check();
+        const saved=await online.syncPlayerState(uni,{force:true,economy:{...action,planetId:planet.id,at:now}});
+        if (!saved) throw Error('Modifica non confermata.');
+      } else {
+        const patch=window.UniversumEngine.planEconomyChange(uni,planet,action);
+        Object.assign(planet,patch);
+        uni.lastSeen=now;
+        await window.UniversumDB.save(uni,{touchLastSeen:false});
+      }
+    } finally {
+      if (st.economyMutation===uni) st.economyMutation=null;
+      guard?.release();
+    }
+  };
 
   UI.configureGameShellUI = function () {
     const st = UI.state;
@@ -346,6 +384,18 @@
     // Il reset del loop annulla anche il canvas precedente: va fatto prima di montare la Panoramica.
     UI.startGameLoop();
     UI.switchView('overview');
+    const report=universe.onlineAbsenceReport;
+    if (report) {
+      delete universe.onlineAbsenceReport;
+      UI.openModal('RAPPORTO DI ASSENZA ONLINE', `
+        <p>Assenza <strong>${UI.formatDuration(report.seconds)}</strong></p>
+        ${report.covered ? `<p>Produzione netta maturata sui pianeti verificabili (${report.covered}/${report.total})</p>
+        <div>Metallo <strong class="text-metal">${UI.formatNum(report.gained.metal)}</strong></div>
+        <div>Cristallo <strong class="text-crystal">${UI.formatNum(report.gained.crystal)}</strong></div>
+        <div>Deuterio <strong class="text-deuterium">${UI.formatNum(report.gained.deuterium)}</strong></div>`
+          : '<p>Produzione non ricostruibile dai salvataggi disponibili.</p>'}
+      `);
+    }
   };
 
 
@@ -373,7 +423,7 @@
     // Il pannello resta utilizzabile anche se un rendering asincrono precedente
     // ha terminato sul viewport nascosto. Blocca i controlli esterni e i modali.
     const guard=event=>{
-      if (!UI.pendingDeparture()) return;
+      if (!UI.pendingDeparture() && !st.economyMutation) return;
       const target=event.target;
       if (target?.closest?.('[data-at05-control],#btn-back-lobby')) return;
       if (target?.closest?.('#screen-game,#universal-modal,#mobile-menu-drawer')) {

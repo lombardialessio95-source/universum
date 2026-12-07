@@ -27,6 +27,59 @@
   // =========================================================
   // COSTRUZIONI PLANETARIE E LUNARI
   // =========================================================
+  function planEconomyChange(universe,planet,action) {
+    const data=getData();
+    const {id,value,isMoon}=action;
+    if (action.kind==='mineRate') {
+      const G=window.__UniversumEngineModules;
+      if (!G.mineIds.includes(id) || !Number.isInteger(value) || value<0 || value>100 || value%10!==0)
+        throw Error('Percentuale di produzione non valida.');
+      return {mineProduction:Object.fromEntries(G.mineIds.map(m=>[m,m===id ? value : G.minePercentage(planet,m)]))};
+    }
+    const body=isMoon ? planet.moon : planet;
+    const def=(isMoon ? data.MOON_BUILDINGS : data.BUILDINGS)[id];
+    const current=Number(body?.buildings?.[id] ?? (!isMoon && id==='deuteriumSynth' ? planet.buildings?.deuteriumSynthesizer : 0));
+    if (action.kind!=='downgrade' || !def || !Number.isInteger(current) || current<1) throw Error('Edificio indisponibile.');
+    if (action.level!==current) throw Error('Il livello è cambiato. Conferma nuovamente.');
+    if ([planet.buildQueue,planet.shipyardQueue,planet.defenseQueue,planet.moon?.buildQueue].some(q=>q?.length) ||
+        universe.researchQueue || universe.planets.some(p=>p.localResearchQueue) ||
+        Object.values(planet.services || {}).some(s=>s.queue?.length))
+      throw Error('Completa prima le code di costruzione, produzione, ricerca e servizi.');
+    const next=current-1;
+    const buildings={...body.buildings,[id]:next};
+    if (!isMoon && id==='deuteriumSynth') buildings.deuteriumSynthesizer=next;
+    const changed=isMoon ? {...planet,moon:{...planet.moon,buildings}} : {...planet,buildings};
+    const scope=isMoon ? 'moonBuildings' : 'buildings';
+    const require=(definition,label)=>{
+      const level=definition?.requirements?.[scope]?.[id];
+      if (level && next<level && current>=level) throw Error('Livello richiesto da '+label+'.');
+    };
+    for (const [definitions,stock] of [[data.BUILDINGS,planet.buildings],[data.MOON_BUILDINGS,planet.moon?.buildings],
+      [data.SHIPS,planet.fleet],[data.DEFENSES,planet.defenses]]) {
+      for (const [key,count] of Object.entries(stock || {}))
+        if (count>0) require(definitions[key],definitions[key]?.name || key);
+    }
+    if (!isMoon) {
+      for (const [id,def] of Object.entries(data.RESEARCHES))
+        if (data.getResearchLevel(universe,planet,id)>0) require(def,def.name);
+      for (const f of universe.fleetsInFlight || []) {
+        if (f.resolved || !['g','s','p'].every(k=>f.originCoords?.[k]===planet.coords?.[k])) continue;
+        for (const [key,count] of Object.entries(f.ships || f.fleet || {}))
+          if (count>0) require(data.SHIPS[key],data.SHIPS[key]?.name || key);
+      }
+      if (planet.bacinoSpaziale && ['researchLab','roboticsFactory','shipyard'].includes(id) &&
+          !data.getBacinoStartRequirements(universe,changed).met)
+        throw Error('Livello richiesto dal Bacino Spaziale.');
+    }
+    const [used,max]=isMoon ? [data.getMoonUsedFields(changed.moon),data.getMoonMaxFields(changed.moon)]
+      : [data.getUsedFields(changed),data.getMaxFields(changed)];
+    if (used>max) throw Error('Campi insufficienti dopo il depotenziamento.');
+    const resource={metalStorage:'metal',crystalStorage:'crystal',deuteriumTank:'deuterium'}[id];
+    if (!isMoon && resource && planet.resources[resource]>data.getStorageCapacity(next))
+      throw Error('Riduci prima le risorse presenti nel deposito.');
+    return isMoon ? {moon:changed.moon} : {buildings};
+  }
+
   function startBuilding(universe, planetIndex, buildingId, isMoon = false, now = Date.now()) {
     const Data = getData();
     const planet = universe.planets[planetIndex];
@@ -103,7 +156,9 @@
       // Blocco energia: il livello successivo non deve portare il saldo in negativo
       const prodNow = Engine.getPlanetProduction(planet, universe);
       const techLv = Number(universe.researches?.energyTech || 0);
-      const energyDelta = Data.getBuildingEnergyDelta(buildingId, curLv + 1, planet.maxTemp, techLv) - Data.getBuildingEnergyDelta(buildingId, curLv, planet.maxTemp, techLv);
+      const nominalDelta = Data.getBuildingEnergyDelta(buildingId, curLv + 1, planet.maxTemp, techLv) - Data.getBuildingEnergyDelta(buildingId, curLv, planet.maxTemp, techLv);
+      const G=window.__UniversumEngineModules;
+      const energyDelta=G.mineIds?.includes(buildingId) ? nominalDelta*G.minePercentage(planet,buildingId)/100 : nominalDelta;
       if (energyDelta < 0 && (prodNow.energyBalance + energyDelta) < 0) {
         throw new Error('Energia insufficiente');
       }
@@ -445,6 +500,7 @@
 
   Object.assign(Engine, {
     startBuilding,
+    planEconomyChange,
     startResearch,
     buildUnits,
     activateTurbo,

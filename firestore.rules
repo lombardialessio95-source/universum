@@ -1700,8 +1700,24 @@ service cloud.firestore {
       }
 
       match /planets/{planetId} {
+        function validMineRate(rate) {
+          return rate is int && rate >= 0 && rate <= 100 && rate % 10 == 0;
+        }
+        function validMineProductionCheckpoint(uniId) {
+          let next=request.resource.data;
+          let rates=next.get('mineProduction',null);
+          let profile=/databases/$(database)/documents/online_universes/$(uniId)/players/$(request.auth.uid);
+          return rates is map && rates.keys().hasOnly(['metalMine','crystalMine','deuteriumSynth'])
+            && validMineRate(rates.metalMine) && validMineRate(rates.crystalMine) && validMineRate(rates.deuteriumSynth)
+            && next.lastUpdated is int && next.lastUpdated >= resource.data.get('lastUpdated',0)
+            && next.lastUpdated <= request.time.toMillis()
+            && next.serviceRevision == getAfter(profile).data.serviceRevision
+            && next.serviceRevision == get(profile).data.get('serviceRevision',0)+1;
+        }
+
         allow read: if signedIn();
         allow create: if signedIn() && !registeredOccupation(request.resource.data)
+          && !('mineProduction' in request.resource.data)
           && occupationDebits(request.resource.data).size()==0 && occupationEvents(request.resource.data).size()==0
           && !request.resource.data.keys().hasAny(['ordinaryDispatchId','lastSpyInterceptionId','lastRaidResolutionId']) && (
           request.resource.data.ownerUid == request.auth.uid
@@ -1732,7 +1748,10 @@ service cloud.firestore {
           : sameOccupationTributeChanged(resource.data,request.resource.data)
           ? validOccupationTribute(uniId,planetId,resource.data,request.resource.data)
           : (
-            (resource.data.ownerUid == request.auth.uid && validOwnerCheckpoint(uniId) && validOriginStamp(uniId,planetId))
+            (resource.data.ownerUid == request.auth.uid && validOwnerCheckpoint(uniId)
+              && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['mineProduction'])
+                || validMineProductionCheckpoint(uniId))
+              && validOriginStamp(uniId,planetId))
             || (resource.data.ownerUid != request.auth.uid
               && request.resource.data.diff(resource.data).affectedKeys().hasOnly(planetFieldsForOthers())
               && (request.resource.data.get('inbox', {}).get('dockReturns', {}) == resource.data.get('inbox', {}).get('dockReturns', {})

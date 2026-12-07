@@ -97,8 +97,10 @@
       const ownUid = window.fbAuth?.currentUser?.uid;
       // Use the ordinary economic inputs; the sole change is the timed debit.
       const researches = recovery ? recovery.researches : cloned.researches || (ownUid && cloned.ownerUid === ownUid && active?.researches) || {};
-      const run=elapsedMs=>window.__UniversumEngineModules.advancePlanetResources(
-        cloned,{speed,creativeMode:false,researches},elapsedMs/1000);
+      const engine=window.__UniversumEngineModules;
+      const model={speed,creativeMode:false,researches};
+      if (recovery?.production) engine.trackProduction(model,recovery.production);
+      const run=elapsedMs=>window.__UniversumEngineModules.advancePlanetResources(cloned,model,elapsedMs/1000);
       if (!events.length) run(elapsedHours*3600000);
       else {
         let start=last;
@@ -322,15 +324,15 @@
     applied[key] = {event,op};
     appliedEvents.set(p,applied);
   }
-  function restoreServices(u, planets, player, now = Date.now(), {serverRecovery=false} = {}) {
+  function restoreServices(u, planets, player, now = Date.now(), {serverRecovery=false,production=null} = {}) {
     const engine = window.UniversumEngine;
     const services = window.UniversumServices;
     const events = planets.flatMap(p=>Object.entries(p.inbox?.serviceEvents || {}).map(([key,event])=>({p,key,event})));
     const timed=planets.flatMap(p=>occupationResourceEvents(p).map(event=>({p,key:event.id,event,timed:true})));
     if (!engine || !services || (!events.some(({event})=>!event.chronologyOnly) && !services.hasServices({planets}))) {
       u.planets = planets.map(p=>{
-        const local=calculateLiveResources(p,u.speed,(serverRecovery || p.inbox?.occupationEvents)
-          ? {now,researches:u.researches || {}} : null);
+        const local=calculateLiveResources(p,u.speed,(serverRecovery || production || p.inbox?.occupationEvents)
+          ? {now,researches:u.researches || {},production} : null);
         window.__UniversumGalaxyModules?.settleRaiderConstruction?.(local,now);
         return local;
       });
@@ -351,6 +353,8 @@
       if (item.timed) applyOccupationResourceEvent(p,event);
       else applyServiceEvent(u,p,key,event,plans.get(p).get(key),at,services);
     }
+    window.__UniversumEngineModules?.trackProduction?.(u,production);
+    try {
     for (const item of [...events,...timed].sort((a,b)=>a.event.at-b.event.at ||
         Number(!!a.timed)-Number(!!b.timed) || (a.event.order || 0)-(b.event.order || 0) || a.key.localeCompare(b.key))) {
       if (!item.timed && item.event.chronologyOnly) { between.push(item); continue; }
@@ -362,6 +366,7 @@
     }
     engine.processOfflineProgress(u,now);
     for (const move of between) apply(move,now);
+    } finally { window.__UniversumEngineModules?.trackProduction?.(u,null); }
   }
   // Una battaglia vede anche le unità completate e i costi sostenuti durante
   // l’assenza. La lettura nella stessa transazione protegge da checkpoint concorrenti.
@@ -827,7 +832,7 @@
     return merged.concat([...byId.values()]);
   }
 
-  async function saveCheckpoint(universeObj, { force = false, dispatch = null, galLaunch = null, recoveryEpoch, raiderOrder = null } = {}) {
+  async function saveCheckpoint(universeObj, { force = false, dispatch = null, galLaunch = null, recoveryEpoch, raiderOrder = null, economy = null } = {}) {
     const auth = getAuth();
     const db = getDB();
     const user = auth.currentUser;
@@ -861,7 +866,7 @@
 
     const outcome=dispatch?.ordinary ? dispatch.outcome : null;
     if (dispatch?.ordinary && !outcome) throw Error('Dispatch ordinario non autorizzato.');
-    let terminalReceipt, debitProof, stagedRaiderOrder;
+    let terminalReceipt, debitProof, stagedRaiderOrder, stagedEconomy;
     const birthLotsWritten = [];
     const legacyHangarsWritten = [];
     const hangars = window.UniversumHangars;
@@ -876,6 +881,7 @@
       birthLotsWritten.length = 0;
       legacyHangarsWritten.length = 0;
       stagedRaiderOrder=undefined;
+      stagedEconomy=undefined;
       const entries = planets.map((p) => ({ p, ref: planetsCol.doc(coordsToKey(p.coords)) }));
       const snaps = await Promise.all(entries.map((e) => tx.get(e.ref)));
       const identitySnap=await tx.get(playerRef);
@@ -900,7 +906,9 @@
           planets:planets.filter((p,i)=>snaps[i].data()?.ownerUid===user.uid).map(p=>({...p,bacinoSpaziale:clone(p.bacinoSpaziale || null)}))};
         for (const r of receipts) window.__UniversumGalaxyModules.dockSpecialShips(dockState,r,{...r.ships},r.arrivedAt);
       }
-      const nowTs = Date.now();
+      const nowTs = economy?.at ?? Date.now();
+      if (economy && (!versioned || dispatch || galLaunch || raiderOrder ||
+          !Number.isSafeInteger(nowTs) || nowTs>Date.now())) throw conflict();
       // AT03-I02: reuse the existing flight list for the debit binding, also
       // when a legacy unversioned profile has not yet been checkpointed.
       const galSpecialist = Boolean(galLaunch?.doc && services?.ids.some(id=>galLaunch.doc.ships?.[id]>0));
@@ -970,10 +978,21 @@
           return;
         }
 
+        if (economy && Number(data.lastUpdated || 0)>nowTs) throw conflict();
         const inbox = pendingInbox(p,data);
         const sending = dispatch && e.ref.id === dispatch.doc.originKey;
         const dockPlanet=dockState?.planets.find(item=>item.id===p.id);
         let model = sending ? clone(dockPlanet || p) : dockPlanet || p;
+        if (economy?.planetId===p.id) {
+          if (data.id!==p.id || Number(data.lastUpdated || 0)>nowTs || stagedEconomy) throw conflict();
+          // Verifica anche gli accrediti concorrenti prima di ridurre un deposito.
+          const checked={...model,resources:_applyUnitDelta(model.resources,inbox.resources),
+            fleet:_applyUnitDelta(model.fleet,inbox.fleet),
+            defenses:_applyUnitDelta(model.defenses,inbox.defenses)};
+          const patch=window.UniversumEngine.planEconomyChange(universeObj,checked,economy);
+          stagedEconomy={planet:p,patch};
+          model={...model,...patch};
+        }
         if (raiderOrder?.planetId===p.id) {
           if (sending || dispatch || galLaunch || stagedRaiderOrder) throw conflict();
           stagedRaiderOrder=G.stageRaiderDockOrder(universeObj,model,data,raiderOrder,nowTs);
@@ -1017,7 +1036,8 @@
           name: p.name,
           planetName: p.name,
           resources: res,
-          buildings: p.buildings,
+          buildings: model.buildings,
+          ...(model.mineProduction ? {mineProduction:model.mineProduction} : {}),
           defenses: _applyUnitDelta(p.defenses, inbox.defenses),
           fleet: _applyUnitDelta(model.fleet, inbox.fleet),
           mothershipHangars: savedHangars,
@@ -1047,7 +1067,7 @@
         if (data.inbox !== undefined) payload.inbox = FV.delete();
         // Parità con l'offline: costruzioni/upgrade lunari devono essere salvati.
         // Una Luna nuova non può nascere qui: la crea solo la transazione del Mercante.
-        if (data.moon && p.moon) payload.moon = p.moon;
+        if (data.moon && model.moon) payload.moon = model.moon;
         pointState.planets.push({...payload,moon:payload.moon || data.moon || null});
         if (versioned) tx.update(e.ref,payload);
         else tx.set(e.ref, payload, { merge: true });
@@ -1059,7 +1079,7 @@
         if (_hasInbox(data)) reconciled.push({ planet: p, inbox });
       });
 
-      if (raiderOrder && !stagedRaiderOrder) throw conflict();
+      if (raiderOrder && !stagedRaiderOrder || economy && !stagedEconomy) throw conflict();
       if (checkCapacity && (totals[services.forge] > 5 || totals[services.oracle] > 3)) throw conflict();
       for (const write of galWrites) {
         tx.set(write.ref,write.data);
@@ -1115,6 +1135,7 @@
     });
     for (const {planet,manifest} of legacyUpdates) planet.mothershipHangars = manifest;
     if (versioned) universeObj.serviceRevision = expected+1;
+    if (stagedEconomy) Object.assign(stagedEconomy.planet,stagedEconomy.patch);
     if (dispatch?.doc.mission==='raid') universeObj.raidReadyAt=dispatch.doc.departureTime+window.UniversumRaiders.cooldownMs;
     for (const {planet,lots} of birthLotsWritten) hangars.confirmBirth(planet,lots);
     for (const write of galWrites) {

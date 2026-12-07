@@ -5,6 +5,34 @@
   const UI = window.UniversumUI;
 
 
+  UI.bindEconomySettings = function (viewport,uni,planet,isMoon=false) {
+    const apply=async action=>{
+      try {
+        await UI.applyEconomyChange(uni,planet,action);
+      } catch (error) {
+        UI.toast(error.message,'error');
+      }
+      if (UI.state.currentUniverse===uni && UI.getActivePlanet()===planet) {
+        UI.updateTopBarNumbers();
+        UI.renderCurrentView();
+      }
+    };
+    viewport.querySelectorAll('[data-mine-rate]')?.forEach(input=>{
+      input.addEventListener('input',()=>{input.parentElement.querySelector('output').textContent=input.value+'%';});
+      input.addEventListener('change',()=>apply({kind:'mineRate',id:input.dataset.mineRate,value:input.valueAsNumber}));
+    });
+    viewport.querySelectorAll('[data-down]')?.forEach(button=>{
+      button.addEventListener('click',()=>{
+        const id=button.dataset.down;
+        const body=isMoon ? planet.moon : planet;
+        const level=Number(body?.buildings?.[id] ?? (!isMoon && id==='deuteriumSynth' ? planet.buildings?.deuteriumSynthesizer : 0));
+        const cfg=(isMoon ? window.UniversumData.MOON_BUILDINGS : window.UniversumData.BUILDINGS)[id];
+        if (level>0 && window.confirm(`Ridurre ${cfg.name} dal livello ${level} al livello ${level-1}? Nessun rimborso.`))
+          apply({kind:'downgrade',id,isMoon,level});
+      });
+    });
+  };
+
   // =========================================================
   // EDIFICI & RISORSE
   // =========================================================
@@ -22,6 +50,7 @@
 
     const fuel = value => new Intl.NumberFormat('it-IT', {maximumFractionDigits:2}).format(value ?? 0);
 
+    const economy=window.__UniversumEngineModules;
     const cards = Object.values(Data.BUILDINGS).map((b) => {
       const curLv = Number(planet.buildings[b.id] || 0);
       const nextLv = curLv + 1;
@@ -35,14 +64,16 @@
       const nextFusion = b.id === 'fusionReactor' && !isCreative
         ? Engine.getPlanetProduction({ ...planet, buildings: { ...planet.buildings, fusionReactor: nextLv } }, uni)
         : null;
-      const energyDelta = energyNext - energyCur;
+      const mine=economy?.mineIds?.includes(b.id);
+      const rate=mine ? economy.minePercentage(planet,b.id) : 100;
+      const energyDelta = (energyNext - energyCur)*rate/100;
       const energyAfter = prod.energyBalance + energyDelta;
       const energyInsufficient = !isCreative && energyDelta < 0 && energyAfter < 0;
       const prodGain = (resId) => {
         if (!['metalMine', 'crystalMine', 'deuteriumSynth'].includes(b.id)) return 0;
         const key = b.id === 'metalMine' ? 'metal' : b.id === 'crystalMine' ? 'crystal' : 'deuterium';
         if (key !== resId) return 0;
-        return Math.floor((Data.getBaseHourlyProduction(b.id, nextLv, planet.maxTemp) - Data.getBaseHourlyProduction(b.id, curLv, planet.maxTemp)) * effSpeed * (prod.efficiency ?? 1));
+        return Math.floor((Data.getBaseHourlyProduction(b.id, nextLv, planet.maxTemp) - Data.getBaseHourlyProduction(b.id, curLv, planet.maxTemp)) * effSpeed * (prod.efficiency ?? 1) * rate/100);
       };
 
       const hasM = isCreative || planet.resources.metal >= cost.metal;
@@ -68,8 +99,12 @@
             ${cost.crystal > 0 ? `<span class="cost-item" style="color:${hasC ? 'var(--res-crystal)' : 'var(--btn-red)'};">${resIconTag('crystal')} ${formatNum(cost.crystal)}</span>` : ''}
             ${cost.deuterium > 0 ? `<span class="cost-item" style="color:${hasD ? 'var(--res-deuterium)' : 'var(--btn-red)'};">${resIconTag('deuterium')} ${formatNum(cost.deuterium)}</span>` : ''}
           </div>
+          ${mine ? `<label class="mine-production">Produzione · <output>${rate}%</output>
+            <input type="range" min="0" max="100" step="10" value="${rate}" data-mine-rate="${b.id}" aria-label="Produzione ${escapeHTML(b.name)}">
+          </label>` : ''}
+          ${curLv>0 ? `<button type="button" class="btn btn-ghost btn-sm" data-down="${b.id}">DEPOTENZIA A LV.${curLv-1}</button>` : ''}
           ${b.id === 'fusionReactor' ? `<div class="text-deuterium">
-            Consumo attuale ${fuel(prod.fusionFuelPerHour)} D/h (${fuel(prod.fusionNominalFuelPerHour)} D/h nominali)
+            Consumo attuale <strong id="fusion-current-fuel">${fuel(prod.fusionFuelPerHour)}</strong> D/h (${fuel(prod.fusionNominalFuelPerHour)} D/h nominali)
             ${nextFusion && (!b.maxLevel || curLv<b.maxLevel) ? `<br>Prossimo livello ${fuel(nextFusion.fusionFuelPerHour)} D/h (${fuel(nextFusion.fusionNominalFuelPerHour)} D/h nominali)` : ''}
           </div>` : ''}
           <div style="display:flex; justify-content:space-between; align-items:center; gap:10px; margin-top:auto;">
@@ -97,6 +132,7 @@
       </div>
     `;
 
+    UI.bindEconomySettings(viewport,uni,planet);
     viewport.querySelectorAll('.btn-build-structure').forEach((btn) => {
       btn.addEventListener('click', async () => {
         if (UI.blockPendingMutation(uni)) return;

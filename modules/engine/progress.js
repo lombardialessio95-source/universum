@@ -31,11 +31,19 @@
   }
 
 
+  const productionReports = new WeakMap();
+  function trackProduction(universe, report) {
+    if (report) productionReports.set(universe,report);
+    else productionReports.delete(universe);
+  }
+
   function advancePlanetResources(planet, universe, elapsedSec, serviceTime = null) {
     if (!(elapsedSec > 0)) return;
     const before = getPlanetProduction(planet, universe);
     const billService = serviceTime !== null && window.UniversumServices?.ids.some(id=>planet.fleet?.[id] > 0);
-    const opening = billService && {...planet.resources};
+    const tracker = productionReports.get(universe);
+    const produced = tracker?.get(planet.id);
+    const opening = (billService || produced) && {...planet.resources};
     const inflow = {};
     const caps = billService ? {metal:Infinity,crystal:Infinity,deuterium:Infinity} : before.caps;
     const fuel = Math.max(0, Number(planet.resources.deuterium) || 0);
@@ -52,6 +60,9 @@
       const remaining = elapsedSec - firstSec;
       if (remaining > 0) addResourcesWithCap(planet, after.metalPerSec * remaining,
         after.crystalPerSec * remaining, after.deuteriumPerSec * remaining, billService ? caps : after.caps);
+    }
+    if (produced) for (const k of Object.keys(produced)) {
+      produced[k] += Math.max(0,Math.min(before.caps[k],planet.resources[k])-opening[k]);
     }
     if (billService) {
       // La produzione continua a coprire il consumo anche a deposito pieno.
@@ -176,12 +187,12 @@
   // =========================================================
   // CALCOLO PROGRESSI OFFLINE & TICK IN TEMPO REALE
   // =========================================================
-  function processOfflineProgress(universe, now = Date.now()) {
+  function processOfflineProgress(universe, now = Date.now(), {exact=false} = {}) {
     const services = window.UniversumServices;
     const fleetEvents = services && !Number.isSafeInteger(universe.serviceRevision) &&
       universe.fleetsInFlight?.some(f=>services.ids.some(id=>(f.fleet || f.ships)?.[id]));
     if (!(fleetEvents || services?.hasServices(universe)) || !universe.lastSeen || universe.lastSeen >= now || universe.creativeMode)
-      return processOfflineInterval(universe,now);
+      return processOfflineInterval(universe,now,exact);
     const start = universe.lastSeen;
     const report = processOfflineInterval(universe,start,true);
     while (universe.lastSeen < now) {
@@ -300,6 +311,6 @@
     checkCrepuscoloLimbo(universe, now);
     return settleRaiders(universe, now) || queueCompleted;
   }
-  Object.assign(G, { addResourcesWithCap, advancePlanetResources, advanceQueuesAtTimestamp, processOfflineProgress, tick });
+  Object.assign(G, { trackProduction, addResourcesWithCap, advancePlanetResources, advanceQueuesAtTimestamp, processOfflineProgress, tick });
 
 })();

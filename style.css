@@ -1421,3 +1421,7 @@ input[type="number"]::-webkit-outer-spin-button { -webkit-appearance:none; margi
   }
   .overview-production-value { font-size: clamp(0.75rem, 3.5vw, 0.95rem); }
 }
+
+.mine-production { display:grid; gap:4px; font-size:.88rem; }
+.mine-production input { width:100%; min-height:32px; accent-color:var(--res-crystal); }
+.mine-production output { display:inline; }

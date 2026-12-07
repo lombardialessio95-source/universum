@@ -3,6 +3,7 @@
   'use strict';
 
   const UI = window.UniversumUI;
+  const fuelFormat=new Intl.NumberFormat('it-IT',{maximumFractionDigits:2});
 
 
   // =========================================================
@@ -260,6 +261,8 @@
 
     // Utilizza la produzione gia' calcolata: nessuna nuova chiamata al motore o a Firestore.
     UI.updateResourceDeposits?.(planet, prod, uni);
+    const fusionFuel=document.getElementById('fusion-current-fuel');
+    if (fusionFuel) setValue(fusionFuel,fuelFormat.format(prod.fusionFuelPerHour ?? 0));
 
     const turboBtn = document.getElementById('btn-turbo-toggle');
     if (turboBtn) {

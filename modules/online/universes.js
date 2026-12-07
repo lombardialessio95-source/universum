@@ -565,9 +565,12 @@
       playerState = playerSnap.data();
       await playerRef.update({ lastSeen: Date.now(), nickname: playerName });
 
-      const planetsSnap = await uniRef.collection('planets')
-        .where('ownerUid', '==', user.uid)
-        .get();
+      const planetQuery = uniRef.collection('planets').where('ownerUid', '==', user.uid);
+      const reportable=playerSnap.metadata?.fromCache===false &&
+        Number.isSafeInteger(playerState.lastSeen) && Date.now()-playerState.lastSeen>=30000;
+      const planetsSnap = reportable ? await planetQuery.get({source:'server'}).catch(()=>planetQuery.get()) : await planetQuery.get();
+      const lastSeenVerified=reportable && planetsSnap.metadata?.fromCache===false;
+      if (reportable && !lastSeenVerified) playerState={...playerState,lastSeen:null};
 
       myPlanets = planetsSnap.docs.map((d) => d.data());
     }
@@ -643,8 +646,34 @@
     await G.restoreGalattiche(output,user.uid,recovered ? {snapshot:recovered.galattiche,now:recoveredAt} : undefined);
     Object.defineProperty(output,'roomPasscode',{value:passcode});
     window.UniversumEngine?.normalizeResearchState(output);
-    if (playerSnap.exists) G.restoreServices(output,myPlanets,playerState,
-      recovered ? recoveredAt : undefined,recovered ? {serverRecovery:true} : undefined);
+    if (playerSnap.exists) {
+      const since=playerState.lastSeen;
+      const production = !recovered && playerSnap.metadata?.fromCache===false &&
+        Number.isSafeInteger(since) && since>0 && recoveredAt-since>=30000 ? new Map() : null;
+      if (production) for (const p of myPlanets) {
+        // Conta solo un intervallo osservabile dal checkpoint, senza stimare
+        // il passato che altre sessioni hanno già consolidato.
+        const timed={metal:0,crystal:0,deuterium:0};
+        for (const event of [...Object.values(p.inbox?.occupationEvents || {}),
+          ...Object.values(p.inbox?.serviceEvents || {}).filter(e=>!e.chronologyOnly)]) {
+          for (const k of Object.keys(timed)) timed[k]+=Number(event.resources?.[k] || 0);
+        }
+        const unknownFlow=Object.keys(timed).some(k=>timed[k]!==Number(p.inbox?.resources?.[k] || 0));
+        if (p.lastUpdated===since && Number.isSafeInteger(p.lastUpdated) && !unknownFlow &&
+            (p.serviceRevision ?? 0)===(playerState.serviceRevision ?? 0) &&
+            (!playerState.serviceCheckpoint || playerState.serviceCheckpoint===since))
+          production.set(p.id,{metal:0,crystal:0,deuterium:0});
+      }
+      G.restoreServices(output,myPlanets,playerState,recoveredAt,
+        {serverRecovery:!!recovered,production:production?.size ? production : null});
+      if (production) Object.defineProperty(output,'onlineAbsenceReport',{configurable:true,value:{
+        seconds:Math.floor((recoveredAt-since)/1000),covered:production.size,total:myPlanets.length,
+        gained:[...production.values()].reduce((sum,p)=>{
+          for (const k of Object.keys(sum)) sum[k]+=Math.floor(p[k]);
+          return sum;
+        },{metal:0,crystal:0,deuterium:0})
+      }});
+    }
     if (recovered) {
       await recovered.validate();
       if (getAuth().currentUser?.uid!==user.uid) throw recoveryChanged();
