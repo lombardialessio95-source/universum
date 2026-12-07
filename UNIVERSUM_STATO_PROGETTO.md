@@ -1,6 +1,6 @@
 # UNIVERSUM — STATO DEL PROGETTO E PASSAGGIO DI CONSEGNE
 
-**Revisione:** 2.92 — 6 dicembre 2026  
+**Revisione:** 2.93 — 7 dicembre 2026  
 **Tipo:** documento di continuità per ChatGPT, Codex e il proprietario del progetto  
 **Repository:** https://github.com/lombardialessio95-source/universum  
 **Riferimento verificato:** branch `main`, commit `67f71b7f2662ad2c345b0e3e8f2ba4ab4202c099` (25 novembre 2026, 21:24 UTC)  
@@ -1145,3 +1145,6 @@ Il proprietario riferisce crash delle chat su cellulare, chiede a CONTROLLO di s
 
 ### B-TIME-01 — conferma distribuzione (6 dicembre 2026)
 CONTROLLO verifica direttamente via GitHub il completamento SUCCESS della CI main 47699011466 e del workflow Pages 47699010165, entrambi su commit 836a7e986b43908842d144c2728c7882a5de58fb. Pubblicazione autorizzata conclusa lato GitHub; resta distinto lo smoke test reale da giocatore e la verifica della propagazione/cache sul dispositivo. Nessun intervento sulle Rules, sui dati Firebase o sulle ETA storiche ambigue. Backup precedente verificato. Rev2.92.
+
+### BUG DIFFERITO B-COL-01 — conclusione colonizzazione riuscita (7 dicembre 2026)
+Il proprietario segnala che la Colonizzatrice torna indietro dopo la fondazione di una colonia; richiede correzione con calma, non urgente. Modalità osservata non specificata. CONTROLLO verifica main 836a7e986b43908842d144c2728c7882a5de58fb: offline modules/galaxy/fleet-arrivals.js:212–278 sottrae una colonyShip e sincronizza ships, consegna il carico e crea la colonia, ma imposta sempre status returning anche se la flotta è vuota. Anomalia statica confermata: ritorno fantasma possibile; non dimostrato riaccredito della Colonizzatrice consumata. Online modules/online/combat-resolver.js:658–696 sottrae una colonyShip e conclude immediatamente se nessuna unità superstite; il writer terminale :1057–1062 conserva i campi storici della flotta salvo eccezione raid, non prova un rientro reale. Verificare UI, persistenza, conteggio navi, transazioni e ricevute in entrambe le modalità prima di modificare. Comportamento atteso: colonizzazione riuscita consuma esattamente una Colonizzatrice, consegna il carico secondo regole correnti, termina subito se nessuna nave superstite, altrimenti rientrano solo le unità residue; fallimento lascia intatte le navi superstiti secondo regole esistenti. Verificare singola Colonizzatrice, scorta, più Colonizzatrici, bersaglio occupato, assenza/ricarica e replay; preservare B-TIME-01, AT03/04/05, hangar e Bacino. Nessun intervento di gameplay aggiuntivo, nessuna migrazione o pubblicazione autorizzata ora. Difficoltà preliminare 2–3/10, da confermare con riproduzione. Stato: registrato, differito. Nota: controllo Plasma del 7 dicembre, costo base 2000/4000/1000 e fattore 2; screenshot livello posseduto 8 e costo livello 9 (512000/1024000/256000), coerente con formula; nessuna modifica richiesta dopo chiarimento. M01–M07 restano sospese. Aggiornamento esclusivamente documentale rev2.93.
