@@ -20,6 +20,7 @@
       tabOnline?.setAttribute('aria-selected', 'false');
       panelOffline?.classList.remove('hidden');
       panelOnline?.classList.add('hidden');
+      window.UniversumUpdater?.watchOnlineRelease(false);
     });
 
     tabOnline?.addEventListener('click', async () => {
@@ -29,6 +30,7 @@
       tabOffline?.classList.remove('active');
       tabOffline?.setAttribute('aria-selected', 'false');
       panelOnline?.classList.remove('hidden');
+      window.UniversumUpdater?.watchOnlineRelease(true);
       panelOffline?.classList.add('hidden');
       await UI.refreshOnlineLobbyState();
     });

@@ -1603,21 +1603,52 @@ service cloud.firestore {
       return request.auth.uid in chatId.split('_');
     }
 
+    // C01: la prova va scritta dallo stesso UID NELLA MUTAZIONE atomica.
+    // Una prova già persistita non può sbloccare un'altra scheda con il medesimo account.
+    function currentOnlineWrite() {
+      let witness = /databases/$(database)/documents/online_write_protocol/$(request.auth.uid);
+      return getAfter(witness).data.at == request.time
+        && (!exists(witness) || get(witness).data.at < request.time);
+    }
+
+    function gateOnlineWrite() {
+      return signedIn() && currentOnlineWrite();
+    }
+
+    match /online_control/release {
+      allow get: if true; // Solo numero di protocollo e stato manutenzione.
+      allow list, write: if false;
+    }
+
+    match /online_write_protocol/{uid} {
+      function supportedProtocol() {
+        let control = get(/databases/$(database)/documents/online_control/release).data;
+        return control.open == true && control.protocol is int
+          && request.resource.data.protocol == control.protocol;
+      }
+      allow create, update: if signedIn() && request.auth.uid == uid
+        && request.resource.data.keys().hasOnly(['protocol','at'])
+        && request.resource.data.protocol is int && request.resource.data.protocol > 0
+        && request.resource.data.at == request.time
+        && supportedProtocol();
+      allow read, delete: if false;
+    }
+
     match /users/{uid} {
       allow read: if signedIn() && request.auth.uid == uid;
-      allow create, update: if signedIn() && request.auth.uid == uid
+      allow create, update: if (signedIn() && request.auth.uid == uid
         && (!('serverIds' in request.resource.data) || request.resource.data.serverIds.size() <= 3)
-        && (!('serverCount' in request.resource.data) || request.resource.data.serverCount <= 3);
+        && (!('serverCount' in request.resource.data) || request.resource.data.serverCount <= 3)) && gateOnlineWrite();
       allow delete: if false;
     }
 
     match /online_universes/{uniId} {
       allow read: if signedIn();
-      allow create: if signedIn()
+      allow create: if (signedIn()
         && (request.resource.data.founderUid == request.auth.uid
           || request.resource.data.ownerUid == request.auth.uid)
-        && underServerLimit(uniId);
-      allow update: if signedIn()
+        && underServerLimit(uniId)) && gateOnlineWrite();
+      allow update: if (signedIn()
         && (
           isFounder(uniId)
           || (
@@ -1627,15 +1658,15 @@ service cloud.firestore {
             && request.resource.data.playerCount - oldPlayerCount() <= 1
             && oldPlayerCount() - request.resource.data.playerCount <= 1
           )
-        );
-      allow delete: if signedIn() && isFounder(uniId);
+        )) && gateOnlineWrite();
+      allow delete: if (signedIn() && isFounder(uniId)) && gateOnlineWrite();
 
       match /players/{playerId} {
         allow read: if signedIn();
-        allow create: if signedIn() && request.auth.uid == playerId && underServerLimit(uniId)
+        allow create: if (signedIn() && request.auth.uid == playerId && underServerLimit(uniId)
           && request.resource.data.at05ProfileCreatedAt == request.time && request.resource.data.joinedAt is int
-          && !request.resource.data.keys().hasAny(['ordinaryDispatchReceipt','raidFleetId','raidLaunchedAt']);
-        allow update: if signedIn() && request.auth.uid == playerId
+          && !request.resource.data.keys().hasAny(['ordinaryDispatchReceipt','raidFleetId','raidLaunchedAt'])) && gateOnlineWrite();
+        allow update: if (signedIn() && request.auth.uid == playerId
           && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['raidFleetId','raidLaunchedAt'])
             || validRaidProfile(uniId,playerId))
           && (validReceiptAck() || ((!('serviceRevision' in resource.data) ||
@@ -1643,15 +1674,15 @@ service cloud.firestore {
             request.resource.data.serviceRevision == resource.data.serviceRevision + 1)
           && validReceiptTransition(uniId,playerId)
           && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['specialistFlights'])
-            || validSpecialistRegistryDebit(uniId))));
-        allow delete: if signedIn() && request.auth.uid == playerId
-          && (resource.data.get('ordinaryDispatchReceipt',null)==null || resource.data.ordinaryDispatchReceipt.acknowledged==true);
+            || validSpecialistRegistryDebit(uniId))))) && gateOnlineWrite();
+        allow delete: if (signedIn() && request.auth.uid == playerId
+          && (resource.data.get('ordinaryDispatchReceipt',null)==null || resource.data.ordinaryDispatchReceipt.acknowledged==true)) && gateOnlineWrite();
       }
 
       match /ordinaryDispatchOps/{operationId} {
         allow get: if signedIn() && (resource==null || resource.data.uid==request.auth.uid);
         allow list: if false;
-        allow create: if signedIn() && validOperationCreate(uniId,operationId);
+        allow create: if (signedIn() && validOperationCreate(uniId,operationId)) && gateOnlineWrite();
         allow update, delete: if false;
       }
 
@@ -1662,7 +1693,7 @@ service cloud.firestore {
       match /occupationForfeitures/{fleetId} {
         allow get: if signedIn();
         allow list, update, delete: if false;
-        allow create: if signedIn() && validOccupationForfeitureCreate(uniId,fleetId,request.resource.data);
+        allow create: if (signedIn() && validOccupationForfeitureCreate(uniId,fleetId,request.resource.data)) && gateOnlineWrite();
       }
 
       match /occupationConfig/{flagId} {
@@ -1670,33 +1701,33 @@ service cloud.firestore {
         allow list, create, update, delete: if false;
       }
       match /occupationBookings/{bookingId} {
-        allow create: if signedIn() && validOccupationBooking(uniId,bookingId,request.resource.data);
+        allow create: if (signedIn() && validOccupationBooking(uniId,bookingId,request.resource.data)) && gateOnlineWrite();
         allow read, update, delete: if false;
       }
       match /occupationTerminalIntents/{intentId} {
         allow get: if signedIn() && resource.data.uid==request.auth.uid;
-        allow create, update: if signedIn() && validOccupationIntent(uniId,intentId,request.resource.data);
+        allow create, update: if (signedIn() && validOccupationIntent(uniId,intentId,request.resource.data)) && gateOnlineWrite();
         allow list, delete: if false;
       }
       match /occupationSlots/{planetId} {
         allow get: if signedIn();
         allow list, delete: if false;
-        allow update: if signedIn() && occupationSlotClosed(uniId,planetId,resource.data,request.resource.data);
-        allow create: if signedIn()
+        allow update: if (signedIn() && occupationSlotClosed(uniId,planetId,resource.data,request.resource.data)) && gateOnlineWrite();
+        allow create: if (signedIn()
           && get(originPath(uniId,planetId)).data.get('occupation',null)==null
-          && validOccupationActivationSlot(uniId,planetId,request.resource.data);
-        allow update: if signedIn()
+          && validOccupationActivationSlot(uniId,planetId,request.resource.data)) && gateOnlineWrite();
+        allow update: if (signedIn()
           && request.resource.data.fleetId!=resource.data.fleetId
           && getAfter(flightPath(uniId,request.resource.data.fleetId)).data.occupationTermsV2.startedAt-resource.data.get('closedAt',resource.data.endAt)>=86400000
           && occupationPreviousEpochMayBeReplaced(uniId,planetId,resource.data)
-          && validOccupationActivationSlot(uniId,planetId,request.resource.data);
-        allow update: if signedIn()
+          && validOccupationActivationSlot(uniId,planetId,request.resource.data)) && gateOnlineWrite();
+        allow update: if (signedIn()
           && matchesOccupationForfeiture(planetId,request.resource.data,
             getAfter(occupationForfeiturePath(uniId,resource.data.fleetId)).data)
           && (existsAfter(originPath(uniId,planetId))
           ? occupationForfeitedByConquest(uniId,planetId,get(originPath(uniId,planetId)).data,
             getAfter(originPath(uniId,planetId)).data,resource.data,request.resource.data)
-          : occupationForfeitedByAbandonment(get(originPath(uniId,planetId)).data,resource.data,request.resource.data));
+          : occupationForfeitedByAbandonment(get(originPath(uniId,planetId)).data,resource.data,request.resource.data))) && gateOnlineWrite();
       }
 
       match /planets/{planetId} {
@@ -1716,7 +1747,7 @@ service cloud.firestore {
         }
 
         allow read: if signedIn();
-        allow create: if signedIn() && !registeredOccupation(request.resource.data)
+        allow create: if (signedIn() && !registeredOccupation(request.resource.data)
           && !('mineProduction' in request.resource.data)
           && occupationDebits(request.resource.data).size()==0 && occupationEvents(request.resource.data).size()==0
           && !request.resource.data.keys().hasAny(['ordinaryDispatchId','lastSpyInterceptionId','lastRaidResolutionId']) && (
@@ -1726,19 +1757,19 @@ service cloud.firestore {
             && request.resource.data.ownerUid == null
             && exists(/databases/$(database)/documents/online_universes/$(uniId))
             && 'botConfig' in get(/databases/$(database)/documents/online_universes/$(uniId)).data)
-        );
-        allow update: if signedIn() && request.resource.data.diff(resource.data).affectedKeys().hasAny(['lastRaidResolutionId'])
+        )) && gateOnlineWrite();
+        allow update: if (signedIn() && request.resource.data.diff(resource.data).affectedKeys().hasAny(['lastRaidResolutionId'])
           && request.resource.data.lastRaidResolutionId is string
-          && validRaidPlanet(uniId,planetId,request.resource.data.lastRaidResolutionId);
-        allow update: if signedIn() && registeredOccupation(request.resource.data)
-          && validOccupationActivationPlanet(uniId,planetId,resource.data,request.resource.data);
-        allow update: if signedIn()
+          && validRaidPlanet(uniId,planetId,request.resource.data.lastRaidResolutionId)) && gateOnlineWrite();
+        allow update: if (signedIn() && registeredOccupation(request.resource.data)
+          && validOccupationActivationPlanet(uniId,planetId,resource.data,request.resource.data)) && gateOnlineWrite();
+        allow update: if (signedIn()
           && request.resource.data.diff(resource.data).affectedKeys().hasAny(['lastResolutionFleetId'])
           && request.resource.data.lastResolutionFleetId is string
-          && validOccupationBattleReturnPlanet(uniId,planetId,resource.data,request.resource.data);
-        allow update: if signedIn() && registeredOccupation(resource.data)
-          && !registeredOccupation(request.resource.data) && bookedTerminalPlanet(uniId,planetId,resource.data,request.resource.data);
-        allow update: if signedIn()
+          && validOccupationBattleReturnPlanet(uniId,planetId,resource.data,request.resource.data)) && gateOnlineWrite();
+        allow update: if (signedIn() && registeredOccupation(resource.data)
+          && !registeredOccupation(request.resource.data) && bookedTerminalPlanet(uniId,planetId,resource.data,request.resource.data)) && gateOnlineWrite();
+        allow update: if (signedIn()
           && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['lastRaidResolutionId'])
           && occupationDebitsPreserved(resource.data,request.resource.data)
           && protectedOccupationChange(uniId,planetId,resource.data,request.resource.data)
@@ -1769,11 +1800,11 @@ service cloud.firestore {
                     && hasArrivalEvidence(uniId, planetId))
               )
             )
-          ));
-        allow delete: if signedIn() && (registeredOccupation(resource.data)
+          ))) && gateOnlineWrite();
+        allow delete: if (signedIn() && (registeredOccupation(resource.data)
           ? occupationForfeitedByAbandonment(resource.data,get(occupationSlotPath(uniId,planetId)).data,
               getAfter(occupationSlotPath(uniId,planetId)).data)
-          : (resource.data.ownerUid == request.auth.uid || isFounder(uniId)));
+          : (resource.data.ownerUid == request.auth.uid || isFounder(uniId)))) && gateOnlineWrite();
       }
 
       function validGalStrike(galId) {
@@ -1796,9 +1827,9 @@ service cloud.firestore {
             && d.defenses == g.state.get('defenses',{});
         }
         allow read: if signedIn();
-        allow create, update: if validMarker();
-        allow update: if validGalStrike(galId)
-          && getAfter(/databases/$(database)/documents/online_universes/$(uniId)/galattiche/$(galId)).data.destroyed;
+        allow create, update: if (validMarker()) && gateOnlineWrite();
+        allow update: if (validGalStrike(galId)
+          && getAfter(/databases/$(database)/documents/online_universes/$(uniId)/galattiche/$(galId)).data.destroyed) && gateOnlineWrite();
       }
       match /galattiche/{galId} {
         allow get: if signedIn() && (resource == null || resource.data.ownerUid == request.auth.uid);
@@ -1808,42 +1839,42 @@ service cloud.firestore {
           return signedIn() && d.ownerUid == request.auth.uid && galId == d.ownerUid+'~'+d.state.id
             && d.coordKey == string(d.state.coords.g)+'_'+string(d.state.coords.s)+'_'+string(d.state.coords.p);
         }
-        allow update: if validGalStrike(galId)
-          && getAfter(/databases/$(database)/documents/online_universes/$(uniId)/galatticheMap/$(galId)).data.destroyed;
-        allow create: if ownGalattica() && request.resource.data.version == 1;
-        allow update: if ownGalattica() && resource.data.ownerUid == request.auth.uid && !resource.data.destroyed
-          && request.resource.data.version == resource.data.version+1;
+        allow update: if (validGalStrike(galId)
+          && getAfter(/databases/$(database)/documents/online_universes/$(uniId)/galatticheMap/$(galId)).data.destroyed) && gateOnlineWrite();
+        allow create: if (ownGalattica() && request.resource.data.version == 1) && gateOnlineWrite();
+        allow update: if (ownGalattica() && resource.data.ownerUid == request.auth.uid && !resource.data.destroyed
+          && request.resource.data.version == resource.data.version+1) && gateOnlineWrite();
       }
 
       match /fleets/{fleetId} {
         allow read: if signedIn();
-        allow create: if signedIn()
+        allow create: if (signedIn()
           && !exists(opPath(uniId,fleetId))
-          && validNewFleetCreate(uniId,fleetId);
+          && validNewFleetCreate(uniId,fleetId)) && gateOnlineWrite();
         // P-R3: aggiornamento consentito a chiunque autenticato, MA solo sui campi di risoluzione.
         // Questo impedisce a un client malevolo di cambiare attackerUid, targetCoords, originCoords,
         // o di riscrivere ships/cargo con valori inventati durante il volo.
-        allow update: if signedIn() && fleetParty()
+        allow update: if (signedIn() && fleetParty()
           && request.resource.data.diff(resource.data).affectedKeys().hasAny(['occupationActivationAt','occupationActivationUid'])
-          && validOccupationActivationAttempt(uniId,resource.data,request.resource.data);
-        allow update: if signedIn() && fleetParty() && ('occupationBattleResult' in request.resource.data)
+          && validOccupationActivationAttempt(uniId,resource.data,request.resource.data)) && gateOnlineWrite();
+        allow update: if (signedIn() && fleetParty() && ('occupationBattleResult' in request.resource.data)
           && !('occupationBattleResult' in resource.data)
           && request.resource.data.status=='returning'
-          && validOccupationBattleReturn(uniId,fleetId,resource.data,request.resource.data);
-        allow update: if signedIn() && fleetParty() && ('occupationTermsV2' in request.resource.data)
+          && validOccupationBattleReturn(uniId,fleetId,resource.data,request.resource.data)) && gateOnlineWrite();
+        allow update: if (signedIn() && fleetParty() && ('occupationTermsV2' in request.resource.data)
           && !('occupationTermsV2' in resource.data)
-          && validOccupationActivationFleet(uniId,fleetId,resource.data,request.resource.data);
-        allow update: if signedIn() && fleetParty() && ('occupationTermsV2' in resource.data)
-          && validRegisteredOccupationFleetChange(uniId,fleetId,resource.data,request.resource.data);
-        allow update: if signedIn() && resource.data.attackerUid==request.auth.uid
+          && validOccupationActivationFleet(uniId,fleetId,resource.data,request.resource.data)) && gateOnlineWrite();
+        allow update: if (signedIn() && fleetParty() && ('occupationTermsV2' in resource.data)
+          && validRegisteredOccupationFleetChange(uniId,fleetId,resource.data,request.resource.data)) && gateOnlineWrite();
+        allow update: if (signedIn() && resource.data.attackerUid==request.auth.uid
           && resource.data.get('occupationRulesVersion',0)==2 && resource.data.status=='returning'
           && resource.data.get('occupationBattleResult',null) in ['defender_win','draw']
           && request.resource.data.status=='completed'
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status','phase','resolved','completedAt','schemaVersion'])
-          && validFleetStructuralUpdate(resource.data,request.resource.data,fleetTimestampClock(request.time));
-        allow update: if signedIn() && ('raidTargetId' in resource.data)
-          && validRaidFleetUpdate(uniId,fleetId);
-        allow update: if signedIn() && fleetParty() ? (
+          && validFleetStructuralUpdate(resource.data,request.resource.data,fleetTimestampClock(request.time))) && gateOnlineWrite();
+        allow update: if (signedIn() && ('raidTargetId' in resource.data)
+          && validRaidFleetUpdate(uniId,fleetId)) && gateOnlineWrite();
+        allow update: if (signedIn() && fleetParty() ? (
           !resource.data.keys().hasAny(['occupationTermsV2','occupationBattleResult','raidTargetId'])
           && (resource.data.get('occupationRulesVersion',0)!=2 || (
             request.resource.data.status!='occupy'
@@ -1865,9 +1896,9 @@ service cloud.firestore {
                 && resource.data.status == 'outbound'
                 && request.resource.data.mission == 'recall'
                 && request.resource.data.status == 'returning')
-          ) ? validFleetStructuralUpdate(resource.data, request.resource.data, fleetTimestampClock(request.time)) : false) : false;
-        allow delete: if signedIn() && (!('raidTargetId' in resource.data) || resource.data.resolved==true)
-          && (resource.data.attackerUid == request.auth.uid || isFounder(uniId));
+          ) ? validFleetStructuralUpdate(resource.data, request.resource.data, fleetTimestampClock(request.time)) : false) : false) && gateOnlineWrite();
+        allow delete: if (signedIn() && (!('raidTargetId' in resource.data) || resource.data.resolved==true)
+          && (resource.data.attackerUid == request.auth.uid || isFounder(uniId))) && gateOnlineWrite();
       }
 
       match /messages/{messageId} {
@@ -1875,40 +1906,40 @@ service cloud.firestore {
           && resource.data.recipientUid == request.auth.uid;
         // P-R4: la creazione è aperta (la risoluzione genera rapporti per altri giocatori),
         // ma lo schema deve essere valido.
-        allow create: if signedIn() && validReport();
+        allow create: if (signedIn() && validReport()) && gateOnlineWrite();
         allow update: if false;
-        allow delete: if signedIn()
-          && resource.data.recipientUid == request.auth.uid;
+        allow delete: if (signedIn()
+          && resource.data.recipientUid == request.auth.uid) && gateOnlineWrite();
       }
 
       match /chat/{messageId} {
         // P-R5: chiunque autenticato può leggere e creare, ma solo l'autore può eliminare.
         // Nessuno può modificare un messaggio esistente.
         allow read: if signedIn();
-        allow create: if signedIn() && request.resource.data.uid == request.auth.uid;
+        allow create: if (signedIn() && request.resource.data.uid == request.auth.uid) && gateOnlineWrite();
         allow update: if false;
-        allow delete: if signedIn() && resource.data.uid == request.auth.uid;
+        allow delete: if (signedIn() && resource.data.uid == request.auth.uid) && gateOnlineWrite();
       }
 
       match /private_chats/{chatId} {
         allow get: if signedIn() && (isChatParticipant(chatId) || isFounder(uniId));
         allow list: if signedIn()
           && (request.auth.uid in resource.data.participants || isFounder(uniId));
-        allow create: if signedIn()
+        allow create: if (signedIn()
           && isChatParticipant(chatId)
-          && request.auth.uid in request.resource.data.participants;
-        allow update: if signedIn()
+          && request.auth.uid in request.resource.data.participants) && gateOnlineWrite();
+        allow update: if (signedIn()
           && isChatParticipant(chatId)
-          && request.auth.uid in request.resource.data.participants;
-        allow delete: if signedIn() && (isChatParticipant(chatId) || isFounder(uniId));
+          && request.auth.uid in request.resource.data.participants) && gateOnlineWrite();
+        allow delete: if (signedIn() && (isChatParticipant(chatId) || isFounder(uniId))) && gateOnlineWrite();
 
         match /messages/{messageId} {
           allow read: if signedIn() && (isChatParticipant(chatId) || isFounder(uniId));
-          allow create: if signedIn()
+          allow create: if (signedIn()
             && isChatParticipant(chatId)
-            && request.resource.data.senderUid == request.auth.uid;
+            && request.resource.data.senderUid == request.auth.uid) && gateOnlineWrite();
           allow update: if false;
-          allow delete: if signedIn() && (isChatParticipant(chatId) || isFounder(uniId));
+          allow delete: if (signedIn() && (isChatParticipant(chatId) || isFounder(uniId))) && gateOnlineWrite();
         }
       }
     }

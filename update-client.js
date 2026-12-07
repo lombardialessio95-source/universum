@@ -150,20 +150,72 @@
     if (reg.installing) attach(reg.installing);
     if (reg.waiting) tryActivate(true);
   }
+  let onlineStatus = null;
+  let stopOnline = null;
+  let updateRequested = false;
+  const onlineBlocked = () => onlineStatus === 'update' || onlineStatus === 'maintenance';
+  const notice = () => document.getElementById('online-release-notice');
+
+  async function requestOnlineUpdate() {
+    if (onlineStatus !== 'update' || updateRequested || !registration || !navigator.onLine) return;
+    updateRequested = true;
+    try {
+      await registration.update();
+      await tryActivate(true);
+    } catch (error) { console.warn('[Update] Aggiornamento online:', error); }
+    finally { updateRequested = false; }
+  }
+
+  function showOnlineRelease(status) {
+    onlineStatus = status;
+    const block = onlineBlocked();
+    const message = document.getElementById('online-release-message');
+    if (message) message.textContent = status === 'update'
+      ? 'Aggiornamento obbligatorio per giocare online. Se non parte, chiudi le altre schede di UNIVERSUM, poi riapri il gioco.'
+      : status === 'maintenance' ? 'Modalità online in manutenzione. Le partite offline restano disponibili.'
+        : 'Versione online non verificabile. Riconnettiti e riprova.';
+    const node = notice();
+    node?.classList.toggle('hidden', !block && status !== 'unavailable');
+    document.getElementById('online-release-update')?.classList.toggle('hidden', status !== 'update');
+    for (const id of ['mp-auth-box','mp-servers-box']) {
+      const box = document.getElementById(id);
+      if (box) box.inert = block;
+    }
+    const ui = window.UniversumUI;
+    if (block && ui?.state?.isMultiplayerMode) {
+      // Ferma timer e listener; non salva una proiezione della release ormai superata.
+      // L'eventuale ricevuta AT05 resta nella memoria locale e viene verificata al nuovo ingresso.
+      ui.exitToLobbyAfterServerRemoval({releaseGate:true}).catch(error => console.warn('[Update] Pausa:', error));
+    }
+    if (status === 'update') requestOnlineUpdate();
+  }
+
+  function watchOnlineRelease(on) {
+    if (on && !stopOnline && window.fbDB && window.UniversumOnlineRelease) {
+      stopOnline = window.UniversumOnlineRelease.observe(showOnlineRelease);
+    } else if (!on && stopOnline && !window.UniversumUI?.state?.isMultiplayerMode) {
+      stopOnline();
+      stopOnline = null;
+      showOnlineRelease(null);
+    }
+  }
+
   function runVersionCheck() {
     if (!registration || !navigator.onLine) return;
     registration.update().catch(err => console.warn('[Update] Rete:', err));
   }
-  window.addEventListener('online', runVersionCheck);
+  window.addEventListener('online', () => { runVersionCheck(); requestOnlineUpdate(); });
   // Un comando esplicito dal flusso di uscita, solo DOPO che il salvataggio è terminato.
-  window.UniversumUpdater = { onSafeLobby: signalSafeLobby, track, get version() { return currentRelease; }, get isUpdating() { return updateLock; } };
+  window.UniversumUpdater = { onSafeLobby: signalSafeLobby, track, watchOnlineRelease, get isOnlineBlocked() { return onlineBlocked(); }, get version() { return currentRelease; }, get isUpdating() { return updateLock; } };
   function initialize() {
     protectWrites();
+    document.getElementById('online-release-update')?.addEventListener('click', requestOnlineUpdate);
     ready = true;
     const id = new URLSearchParams(location.search).get('release');
     if (id) versionLabel(id);
     sw.getRegistration('./').then(reg => {
       watch(reg);
+      requestOnlineUpdate();
       ask(sw.controller || reg?.active, 'UNIVERSUM_GET_VERSION').then(info => {
         if (info?.ready) {
           if (currentRelease && info.version !== currentRelease) reloadIfSafe();

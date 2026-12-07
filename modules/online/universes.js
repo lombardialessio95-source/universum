@@ -188,6 +188,7 @@
 
 
   async function registerOrLogin(nickname, password, isRegister) {
+    if (window.UniversumOnlineRelease) await window.UniversumOnlineRelease.requireCurrent();
     const auth = getAuth();
     const db = getDB();
     const cleanNick = sanitizeNickname(nickname);
@@ -332,6 +333,7 @@
 
 
   async function createOnlineUniverse(config) {
+    if (window.UniversumOnlineRelease) await window.UniversumOnlineRelease.requireCurrent();
     const auth = getAuth();
     const db = getDB();
     const user = auth.currentUser;
@@ -526,6 +528,7 @@
   }
 
   async function joinOnlineUniverse(universeId, passcode = '', {serverOnly=false,operationId=null} = {}) {
+    if (window.UniversumOnlineRelease) await window.UniversumOnlineRelease.requireCurrent();
     const auth = getAuth();
     const db = getDB();
     const user = auth.currentUser;

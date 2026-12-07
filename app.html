@@ -82,6 +82,10 @@
 
     <!-- PANNELLO 2: ONLINE PvP (FIREBASE) -->
     <div id="lobby-panel-online" class="hidden">
+        <section id="online-release-notice" class="glass-panel hidden" role="status" aria-live="polite">
+          <p id="online-release-message"></p>
+          <button type="button" class="btn btn-ghost hidden" id="online-release-update">CERCA AGGIORNAMENTO</button>
+        </section>
       <!-- FORM LOGIN / REGISTRAZIONE -->
       <div id="mp-auth-box" class="glass-panel" style="padding:20px; max-width:520px; margin:0 auto;">
         <h2 style="font-size:1.1rem; color:var(--res-crystal); margin-bottom:6px; text-align:center;">ACCESSO RETE GALATTICA PvP</h2>
@@ -392,6 +396,7 @@
 
   <!-- MULTIPLAYER FIRESTORE -->
   <script src="./modules/online/context.js" defer></script>
+  <script src="./modules/online/release-gate.js" defer></script>
   <script src="./modules/online/foundation.js" defer></script>
   <script src="./modules/online/universes.js" defer></script>
   <script src="./modules/online/galattiche.js" defer></script>

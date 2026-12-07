@@ -42,7 +42,7 @@
   };
 
 
-  UI.exitToLobbyAfterServerRemoval = async function () {
+  UI.exitToLobbyAfterServerRemoval = async function ({releaseGate = false} = {}) {
     UI._ordinaryEntryGeneration++;
     UI.closeResourceDeposit?.();
     const st = UI.state;
@@ -50,12 +50,13 @@
     UI.cleanupMultiplayerListeners();
     st.isMultiplayerMode = false;
     st.currentUniverse = null;
+    if (releaseGate) UI.closeModal?.();
     document.getElementById('screen-game')?.classList.add('hidden');
     document.getElementById('screen-lobby')?.classList.remove('hidden');
     document.body.classList.add('lobby-black');
     await window.UniversumDB.renderLobbyList();
     UI.updateOrdinaryDeparturePanel();
-    await UI.refreshOnlineLobbyState();
+    if (!releaseGate) await UI.refreshOnlineLobbyState();
     window.UniversumUpdater?.onSafeLobby();
   };
 
@@ -329,6 +330,11 @@
 
 
   UI.startOnlineGame = function (universe) {
+    // Un join iniziato prima del cambio di release può tornare dopo la notifica.
+    if (window.UniversumUpdater?.isOnlineBlocked) {
+      UI.toast('Modalità online sospesa. Nessuna partita è stata riaperta.', 'info');
+      return;
+    }
     UI._ordinaryEntryGeneration++;
     UI.cleanupMultiplayerListeners();
     const st = UI.state;

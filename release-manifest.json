@@ -1,9 +1,9 @@
 {
   "schema": 1,
-  "version": "r585323e5cc541ab63a1c",
+  "version": "rf63ac83e3cde43c3e95a",
   "workerHash": "e6113328911026127c7b936a2bc671e2eddf4a68cf7f6168b1138fb7daa1e923",
   "files": {
-    "app.html": "d5d5281a0fbd9835d4b044c3f57d30bc529ce6922791dd2bf292884b9cc2283e",
+    "app.html": "ea1030474c6cfa383d9a12c35dc2f48164e7f4d5b3ded0cb01044ddb851bfbe3",
     "data.js": "b58aa4719410853f1a53f4cfa84d3a1b1c7fb050bd476fb89e589ecd1323a0c1",
     "db.js": "9fe1be56b9d5e6dae6ec766bc257481e67e43bd792603cc3863ba0532770583f",
     "engine-actions.js": "c055845a8b313e962c30fc078438ebbc790578db4133334f08f059d7d614e0d8",
@@ -49,21 +49,22 @@
     "modules/online/communications.js": "4e99091d6ec95433644c0c75f7f7235dbd226dcbed6e47f8e0ab0f208a2d4abf",
     "modules/online/context.js": "11611ef39ae58da401cca0e0b4890cce5418d0fe8a6db00794b0417bf1dd5f43",
     "modules/online/fleet-control.js": "d272ec5e0b4fefe5a4dd9cc6514f2af73ff8f79000746da68cc0d0e565549e2c",
-    "modules/online/foundation.js": "26d160fe1a17053d1252dad1d7663291bd898a526c84f3e238df77803dd4ee2e",
+    "modules/online/foundation.js": "7a0095ed7d14c06a2106ee513bc1f61529899fac711246be02b9bc2362e113e9",
     "modules/online/galattiche.js": "e925da7b0effaebc89139e150f3edd68a6aba85b251e7b18e501a5586ac0802a",
     "modules/online/raider-dock.js": "98f07d03b74a92376a5630c70b0d08116448b841e10e923a330130ab24425cd1",
-    "modules/online/sieges.js": "b5c004678afe9686cf84978399f10f6e5fd6a598ffa5070308caa131af9293f2",
+    "modules/online/release-gate.js": "85a8ab866768630025dbf1a5a5a7cae2da21a9d9e006ea9e4aa1ab6be392c5d6",
+    "modules/online/sieges.js": "9d86c8ded9c377ecd7d4432f1b39b47b43c6ef50532f381a8b943b7c087a89b6",
     "modules/online/sync.js": "369044bf01aa5c1e233e431252685c750c2fd3bf5880a30c48065c2f24b57f43",
-    "modules/online/universes.js": "d1b9f46b066f5a3753d71b72d7a1435a08518b88159ff9fe5058d8ecf572b64b",
+    "modules/online/universes.js": "10c740edd0151525669a8a97ee6193204105b003e0d8fa95643f5d1bb80e555e",
     "modules/ui/diplomacy.js": "167e7f1654c0c3a783dec96f4fd3db43bfc5ef0b6e490efdd75034f530b5a0e1",
     "modules/ui/espionage.js": "7955c38ad8b7c6c9694579f83237ccd615c07753bca27ee71a49ebd75b25eabc",
     "modules/ui/fleet.js": "97c941da2217ea7d42412a10c0495413feac2f9640a190f335c0ad1667abd0d6",
     "modules/ui/galaxy.js": "8f0bd8819f4b877d312afebac087b6e66c0de99ef482c7fec74a2265a81e4bf8",
-    "modules/ui/lobby-online.js": "7ab31e5fecaac3c9b3fe0ab4e5bcc1397228b80439042cfbd24372a392111f76",
+    "modules/ui/lobby-online.js": "2e7d96081ff845d4b57f6977f354fdfe49191abe3f843af2ff3723d062235916",
     "modules/ui/navigation.js": "dd9edc6c12af505b6eceb35530f1bfc99002bed11bd7f8187368e74e4f982899",
     "modules/ui/planet-canvas.js": "81b06e4a42d8440651bd55d1821b5055fe0a3f0fec6d7f90a28a385471016b24",
     "modules/ui/resource-deposits.js": "b0ad8ca3ffbdeaedcf187d455e41eec8ee647811ee785b9cc799de3abe614124",
-    "modules/ui/runtime.js": "22dd9c8e6268fa6340090e32dcb5fd73ca562bb392d6e555ceead242ecc642b9",
+    "modules/ui/runtime.js": "0bdd15114a4fc6dd0fde953d24101a28617e4059763938f1725e35ee2b3221e8",
     "modules/ui/selects.js": "a134810ee370b5c2c550ab5260f2cdecd18a0c8ed646309a90c798f3a88d9120",
     "modules/ui/simulator.js": "63866f66c2255d6e71cef54129b515edd4ec884cb24f54faa1789ad970c5ab90",
     "modules/ui/ui-buildings.js": "fefc5d12068e8e3f10d4fead09acd6827a3b99c92cfc4a5f4ae9f9fe532785d4",
@@ -82,6 +83,6 @@
     "ui-fleet-movements.js": "4fad68a34499dbd742f0b3669250391090650b518ef1ecbaedab082ceba8f4f7",
     "ui-guide.js": "583e9faf7cc5e73043965197c7be414abbf6cb5882f3e2ed7d26fb778593544f",
     "ui-social.js": "8cf3795bc79c8ebf116110aff5f9d4ae3830b1cbb4fd2a35264bf5769c7f79b4",
-    "update-client.js": "de94990036b3a4caa87f6b6b41f4c1c1ba3d7905c6752124a34dd1676e9e9256"
+    "update-client.js": "6dc4d60e8ab06b2959cb4e4e4cb05619bcd98c762f4a472518af2a2337b81e7f"
   }
 }

@@ -6,9 +6,16 @@ const base = path.resolve(__dirname, '..');
 const rules = fs.readFileSync(path.join(base, 'firestore.rules'), 'utf8');
 const js = fs.readdirSync(path.join(base, 'modules/online')).filter(x => x.endsWith('.js'))
   .map(x => fs.readFileSync(path.join(base, 'modules/online', x), 'utf8')).join('\n');
+const gameRules = rules.slice(rules.indexOf('match /users/{uid}'));
+const gameAllows = [...gameRules.matchAll(/allow ([a-z, ]+): if ([^;]+);/g)];
+const mutating = gameAllows.filter(([,ops,cond]) =>
+  /\b(create|update|delete|write)\b/.test(ops) && cond.trim() !== 'false');
 const checks = [
+  ['C01: tutte le mutazioni di gioco richiedono il gate (compresi OR e ternari)', mutating.length > 30 && mutating.every(([, ,cond]) => cond.endsWith('&& gateOnlineWrite()'))],
+  ['C01: prova nuova e atomica, non una proprietà persistente dell’account', /getAfter\(witness\)\.data\.at == request\.time/.test(rules) && /get\(witness\)\.data\.at < request\.time/.test(rules)],
+
   ['creazione flotta collegata a origine propria', /function validHumanFleetCreate\(uniId,fleetId,d\)/.test(rules) && /d\.originKey==canonicalFleetKey\(d\.originCoords\)/.test(rules) && /validFleetPlanetOrigin\(uniId,d,ordinary,fleetId,specialist\)/.test(rules) && /before\.ownerUid==request\.auth\.uid/.test(rules) && /after\.ownerUid==request\.auth\.uid/.test(rules)],
-  ['modifica flotta limitata ai partecipanti', /allow update: if signedIn\(\) && fleetParty\(\)/.test(rules)],
+  ['modifica flotta limitata ai partecipanti', /allow update: if \(signedIn\(\) && fleetParty\(\)/.test(rules)],
   ['missione immutabile salvo richiamo proprio', /request\.resource\.data\.mission == resource\.data\.mission/.test(rules) && /mission == 'recall'/.test(rules)],
   ['blocco creazione NPC raid su terzi', /function validNpcRaidCreate\(uniId, fleetId\)/.test(rules) && /\.data\.ownerUid == request\.auth\.uid/.test(rules)],
   ['prova di flotta arrivata per conquista', /function hasArrivalEvidence\(uniId, planetId\)/.test(rules) && /lastResolutionFleetId/.test(rules)],

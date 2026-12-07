@@ -300,7 +300,7 @@
           });
           transitioned = transitioned || changed;
         } else {
-          await d.ref.update(returnUpdate(fleet));
+          await (window.UniversumOnlineRelease ? db.doc(d.ref.path) : d.ref).update(returnUpdate(fleet));
           transitioned = true;
         }
       } catch (e) {

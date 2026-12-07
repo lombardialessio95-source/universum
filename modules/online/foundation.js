@@ -14,7 +14,7 @@
 
   function getDB() {
     if (!window.fbDB) throw new Error('Firebase Firestore non inizializzato.');
-    return window.fbDB;
+    return window.UniversumOnlineRelease?.wrap(window.fbDB) || window.fbDB;
   }
 
 
@@ -164,7 +164,7 @@
       if (needs) {
         const { id: _omit, ...toWrite } = norm;
         try {
-          await d.ref.set(toWrite, { merge: true });
+          await (window.UniversumOnlineRelease ? db.doc(d.ref.path) : d.ref).set(toWrite, { merge: true });
           migrated++;
         } catch (e) { failed = true; }
       }
