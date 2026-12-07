@@ -124,6 +124,8 @@
       createdAt: now,
       lastSeen: now,
       turboUntil: 0,
+      turboEnabled: config.turboEnabled === true,
+      eventScanEnabled: config.eventScanEnabled === true,
       activePlanetId: 'planet_home',
       planets: [
         {

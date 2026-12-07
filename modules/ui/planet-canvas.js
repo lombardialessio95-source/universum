@@ -62,88 +62,27 @@
     hubGrad.addColorStop(0.6, '#00e676');
     hubGrad.addColorStop(1, '#004d40');
 
-    let lastPlanetFrame;
-    let inViewport = true; // Conserva l'immagine al primo ingresso, prima della notifica asincrona.
-    const gameVisible = () => st.currentView === 'overview' &&
-      canvas.isConnected !== false && !document.getElementById('screen-game')?.classList.contains('hidden');
-    function drawFrame(timestamp = 0) {
-      // Un callback scaduto non deve cancellare il rendering del pianeta successivo.
-      if (st.planetAnimVisibilityHandler !== onVisibility) return;
-      st.planetAnimId = null;
-      if (!gameVisible()) { UI.stopPlanetCanvas(); return; }
-      if (document.hidden || !inViewport) return; // Visibility/intersection riattivano il solo ciclo richiesto.
-      st.planetAnimId = requestAnimationFrame(drawFrame);
-      if (lastPlanetFrame !== undefined && timestamp - lastPlanetFrame < 1000 / 24) return;
-      lastPlanetFrame = timestamp;
-      st.planetAnimAngle += 0.02;
-      ctx.clearRect(0, 0, w, h);
-
-      ctx.fillStyle = halo;
-      ctx.beginPath();
-      ctx.arc(cx, cy, radius * 1.45, 0, Math.PI * 2);
-      ctx.fill();
-
-      if (palette.rings || planet.fieldsMax >= 250) {
+    const moonGrad = ctx.createRadialGradient(-3,-3,2,0,0,11);
+    moonGrad.addColorStop(0,'#eceff1');
+    moonGrad.addColorStop(1,'#37474f');
+    function drawSatellite(front) {
+      const moon = Boolean(planet.moon);
+      const angle = st.planetAnimAngle * (moon ? 1.8 : 1.2);
+      if ((Math.sin(angle) >= 0) !== front) return;
+      if (moon) {
+        const mx = cx + Math.cos(angle) * (radius + 26);
+        const my = cy + Math.sin(angle) * 18;
         ctx.save();
-        ctx.translate(cx, cy);
-        ctx.rotate(-0.32);
-        ctx.strokeStyle = 'rgba(0, 210, 255, 0.35)';
-        ctx.lineWidth = 7;
+        ctx.translate(mx,my);
+        ctx.fillStyle = moonGrad;
         ctx.beginPath();
-        ctx.ellipse(0, 0, radius * 1.65, radius * 0.42, 0, Math.PI, Math.PI * 2);
-        ctx.stroke();
-        ctx.restore();
-      }
-
-
-      ctx.save();
-      ctx.beginPath();
-      ctx.arc(cx, cy, radius, 0, Math.PI * 2);
-      ctx.clip();
-
-      ctx.fillStyle = grad;
-      ctx.fillRect(cx - radius, cy - radius, radius * 2, radius * 2);
-
-      const drift = Math.sin(st.planetAnimAngle) * 18;
-      ctx.fillStyle = 'rgba(255, 255, 255, 0.12)';
-      ctx.beginPath();
-      ctx.ellipse(cx + drift, cy - 18, 44, 8, 0.1, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.beginPath();
-      ctx.ellipse(cx - drift * 0.8, cy + 16, 38, 6, -0.1, 0, Math.PI * 2);
-      ctx.fill();
-
-      ctx.fillStyle = shadowGrad;
-      ctx.fillRect(cx - radius, cy - radius, radius * 2, radius * 2);
-      ctx.restore();
-
-      if (palette.rings || planet.fieldsMax >= 250) {
-        ctx.save();
-        ctx.translate(cx, cy);
-        ctx.rotate(-0.32);
-        ctx.strokeStyle = 'rgba(0, 210, 255, 0.55)';
-        ctx.lineWidth = 7;
-        ctx.beginPath();
-        ctx.ellipse(0, 0, radius * 1.65, radius * 0.42, 0, 0, Math.PI);
-        ctx.stroke();
-        ctx.restore();
-      }
-
-      // === M1: Satellite orbitante — Luna oppure Bacino Spaziale attivo ===
-      if (planet.moon) {
-        const mx = cx + Math.cos(st.planetAnimAngle * 1.8) * (radius + 26);
-        const my = cy + Math.sin(st.planetAnimAngle * 1.8) * 18;
-        const mGrad = ctx.createRadialGradient(mx - 3, my - 3, 2, mx, my, 11);
-        mGrad.addColorStop(0, '#eceff1');
-        mGrad.addColorStop(1, '#37474f');
-        ctx.fillStyle = mGrad;
-        ctx.beginPath();
-        ctx.arc(mx, my, 11, 0, Math.PI * 2);
+        ctx.arc(0, 0, 11, 0, Math.PI * 2);
         ctx.fill();
+        ctx.restore();
       } else if (planet.bacinoSpaziale && planet.bacinoSpaziale.status === 'active') {
         // Bacino Spaziale orbitante: orbita più lenta e più ampia della luna
-        const bx = cx + Math.cos(st.planetAnimAngle * 1.2) * (radius + 32);
-        const by = cy + Math.sin(st.planetAnimAngle * 1.2) * 20;
+        const bx = cx + Math.cos(angle) * (radius + 32);
+        const by = cy + Math.sin(angle) * 20;
         ctx.save();
         ctx.translate(bx, by);
         ctx.rotate(-0.32);
@@ -179,7 +118,78 @@
         ctx.stroke();
         ctx.restore();
       }
+    }
 
+    let lastPlanetFrame;
+    let inViewport = true; // Conserva l'immagine al primo ingresso, prima della notifica asincrona.
+    const gameVisible = () => st.currentView === 'overview' &&
+      canvas.isConnected !== false && !document.getElementById('screen-game')?.classList.contains('hidden');
+    function drawFrame(timestamp = 0) {
+      // Un callback scaduto non deve cancellare il rendering del pianeta successivo.
+      if (st.planetAnimVisibilityHandler !== onVisibility) return;
+      st.planetAnimId = null;
+      if (!gameVisible()) { UI.stopPlanetCanvas(); return; }
+      if (document.hidden || !inViewport) return; // Visibility/intersection riattivano il solo ciclo richiesto.
+      st.planetAnimId = requestAnimationFrame(drawFrame);
+      if (lastPlanetFrame !== undefined && timestamp - lastPlanetFrame < 1000 / 24) return;
+      lastPlanetFrame = timestamp;
+      st.planetAnimAngle += 0.02;
+      ctx.clearRect(0, 0, w, h);
+
+      ctx.fillStyle = halo;
+      ctx.beginPath();
+      ctx.arc(cx, cy, radius * 1.45, 0, Math.PI * 2);
+      ctx.fill();
+
+      if (palette.rings || planet.fieldsMax >= 250) {
+        ctx.save();
+        ctx.translate(cx, cy);
+        ctx.rotate(-0.32);
+        ctx.strokeStyle = 'rgba(0, 210, 255, 0.35)';
+        ctx.lineWidth = 7;
+        ctx.beginPath();
+        ctx.ellipse(0, 0, radius * 1.65, radius * 0.42, 0, Math.PI, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+      }
+
+
+      drawSatellite(false);
+
+      ctx.save();
+      ctx.beginPath();
+      ctx.arc(cx, cy, radius, 0, Math.PI * 2);
+      ctx.clip();
+
+      ctx.fillStyle = grad;
+      ctx.fillRect(cx - radius, cy - radius, radius * 2, radius * 2);
+
+      const drift = Math.sin(st.planetAnimAngle) * 18;
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.12)';
+      ctx.beginPath();
+      ctx.ellipse(cx + drift, cy - 18, 44, 8, 0.1, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.beginPath();
+      ctx.ellipse(cx - drift * 0.8, cy + 16, 38, 6, -0.1, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.fillStyle = shadowGrad;
+      ctx.fillRect(cx - radius, cy - radius, radius * 2, radius * 2);
+      ctx.restore();
+
+      if (palette.rings || planet.fieldsMax >= 250) {
+        ctx.save();
+        ctx.translate(cx, cy);
+        ctx.rotate(-0.32);
+        ctx.strokeStyle = 'rgba(0, 210, 255, 0.55)';
+        ctx.lineWidth = 7;
+        ctx.beginPath();
+        ctx.ellipse(0, 0, radius * 1.65, radius * 0.42, 0, 0, Math.PI);
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      drawSatellite(true);
     }
 
     function onVisibility() {
@@ -253,7 +263,8 @@
 
     const turboBtn = document.getElementById('btn-turbo-toggle');
     if (turboBtn) {
-      turboBtn.classList.toggle('hidden', st.isMultiplayerMode);
+      turboBtn.classList.toggle('hidden', st.isMultiplayerMode || uni.turboEnabled === false);
+      if (st.isMultiplayerMode || uni.turboEnabled === false) return;
       const remTurbo = Math.max(0, Math.ceil(((uni.turboUntil || 0) - Date.now()) / 1000));
       if (remTurbo > 0) {
         turboBtn.classList.add('active');

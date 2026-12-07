@@ -7,7 +7,7 @@
 
   function getEffectiveSpeed(universe, now = Date.now()) {
     const baseSpeed = Math.max(1, Number(universe.speed) || 1);
-    const isTurbo = (universe.turboUntil || 0) > now;
+    const isTurbo = universe.turboEnabled !== false && (universe.turboUntil || 0) > now;
     return isTurbo ? baseSpeed * 2 : baseSpeed;
   }
 

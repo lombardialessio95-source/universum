@@ -87,7 +87,7 @@
         metalPerSec: 2777, crystalPerSec: 2777, deuteriumPerSec: 2777,
         energyProduced: CREATIVE_ENERGY_CAP, energyConsumed: 0,
         energyBalance: CREATIVE_ENERGY_CAP, efficiency: 1,
-        fusionFraction: 1, fusionEnergy: 0, fusionFuelPerHour: 0,
+        fusionFraction: 1, fusionEnergy: 0, fusionFuelPerHour: 0, fusionNominalFuelPerHour: 0,
         caps: { metal: CREATIVE_RESOURCE_CAP, crystal: CREATIVE_RESOURCE_CAP, deuterium: CREATIVE_RESOURCE_CAP }
       };
     }
@@ -140,7 +140,7 @@
       metalPerSec: metalPerHour / 3600, crystalPerSec: crystalPerHour / 3600, deuteriumPerSec: deuteriumPerHour / 3600,
       energyProduced, energyConsumed, energyBalance: energyProduced - energyConsumed,
       efficiency, fusionFraction: fusion.fraction, fusionEnergy: fusion.fusionEnergy,
-      fusionFuelPerHour: fusion.fuelPerHour, caps
+      fusionFuelPerHour: fusion.fuelPerHour, fusionNominalFuelPerHour: nominalUpkeep, caps
     };
   }
 

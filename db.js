@@ -213,6 +213,10 @@
             <span><strong>🎓 Accademia Imperiale — Tutorial offline</strong><br><small>12 missioni guidate, progressi salvati. Puoi disattivarlo o riprenderlo quando vuoi.</small></span>
           </label>
         </div>
+        <div class="form-group">
+          <label><input id="cfg-turbo" type="checkbox"> Abilita Turbo</label>
+          <label><input id="cfg-event-scan" type="checkbox"> Abilita Scansione evento</label>
+        </div>
         <div class="form-grid-2">
           <div class="form-group">
             <label for="cfg-bot-mode">Comportamento BOT</label>
@@ -272,6 +276,8 @@
           emperor: document.getElementById('cfg-emperor').value,
           creativeMode: modeSelect.value === 'creative',
           tutorialEnabled: document.getElementById('cfg-tutorial').checked,
+          turboEnabled: document.getElementById('cfg-turbo').checked,
+          eventScanEnabled: document.getElementById('cfg-event-scan').checked,
           speed: Number(document.getElementById('cfg-speed').value),
           startTier: tierSelect.value,
           customMetal: Number(document.getElementById('cfg-res-m').value),

@@ -20,6 +20,8 @@
     const prod = Engine.getPlanetProduction(planet, uni);
     const effSpeed = Engine.getEffectiveSpeed ? Engine.getEffectiveSpeed(uni) : Math.max(1, Number(uni.speed) || 1);
 
+    const fuel = value => new Intl.NumberFormat('it-IT', {maximumFractionDigits:2}).format(value ?? 0);
+
     const cards = Object.values(Data.BUILDINGS).map((b) => {
       const curLv = Number(planet.buildings[b.id] || 0);
       const nextLv = curLv + 1;
@@ -66,6 +68,10 @@
             ${cost.crystal > 0 ? `<span class="cost-item" style="color:${hasC ? 'var(--res-crystal)' : 'var(--btn-red)'};">${resIconTag('crystal')} ${formatNum(cost.crystal)}</span>` : ''}
             ${cost.deuterium > 0 ? `<span class="cost-item" style="color:${hasD ? 'var(--res-deuterium)' : 'var(--btn-red)'};">${resIconTag('deuterium')} ${formatNum(cost.deuterium)}</span>` : ''}
           </div>
+          ${b.id === 'fusionReactor' ? `<div class="text-deuterium">
+            Consumo attuale ${fuel(prod.fusionFuelPerHour)} D/h (${fuel(prod.fusionNominalFuelPerHour)} D/h nominali)
+            ${nextFusion && (!b.maxLevel || curLv<b.maxLevel) ? `<br>Prossimo livello ${fuel(nextFusion.fusionFuelPerHour)} D/h (${fuel(nextFusion.fusionNominalFuelPerHour)} D/h nominali)` : ''}
+          </div>` : ''}
           <div style="display:flex; justify-content:space-between; align-items:center; gap:10px; margin-top:auto;">
             <span style="font-size:0.88rem; display:inline-flex; align-items:center;">${svgIcon('clock')} ${isCreative ? '<strong class="text-metal">ISTANTANEO (0s)</strong>' : formatDuration(buildSec)}</span>
             <span style="font-size:0.82rem; color:${energyNext >= 0 ? 'var(--res-energy)' : '#ffab40'};">${svgIcon('bolt')} Energia: ${energyNext >= 0 ? '+' : ''}${formatNum(energyNext)}${nextFusion ? ` (effettiva +${formatNum(nextFusion.fusionEnergy)}, al ${Math.round(nextFusion.fusionFraction * 100)}% del combustibile)` : ''}${prodGain('metal') > 0 ? ` • +${formatNum(prodGain('metal'))}/h Metallo` : ''}${prodGain('crystal') > 0 ? ` • +${formatNum(prodGain('crystal'))}/h Cristallo` : ''}${prodGain('deuterium') > 0 ? ` • +${formatNum(prodGain('deuterium'))}/h Deuterio` : ''}${energyInsufficient ? ' • <strong style="color:#ff5252;">Energia insufficiente</strong>' : ''}</span>

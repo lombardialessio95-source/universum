@@ -87,7 +87,7 @@
 
   function researchSpeed(universe, at) {
     const base = Math.max(1, Number(universe.speed) || 1);
-    const turbo = finiteTime(universe.turboUntil) > at ? 2 : 1;
+    const turbo = universe.turboEnabled !== false && finiteTime(universe.turboUntil) > at ? 2 : 1;
     return base * turbo;
   }
 

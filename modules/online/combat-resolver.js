@@ -1057,7 +1057,8 @@
           } else if (completeNow) {
             tx.update(fleetRef, {
               status: 'completed', phase: 'COMPLETATA', resolved: true, completedAt: now,
-              ...(fleet.mission==='raid' && fleet.status==='outbound' ? {ships:returnShips,fleet:returnShips,cargo:returnCargo} : {}),
+              ...(['raid','colonize'].includes(fleet.mission) && fleet.status==='outbound'
+                ? {ships:returnShips,fleet:returnShips,cargo:returnCargo,carrierHangars:returnHangars} : {}),
               schemaVersion: FLEET_SCHEMA_VERSION
             });
           } else {

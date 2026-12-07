@@ -390,7 +390,7 @@
     });
 
     document.getElementById('btn-turbo-toggle')?.addEventListener('click', async () => {
-      if (!st.currentUniverse || st.isMultiplayerMode) return;
+      if (!st.currentUniverse || st.isMultiplayerMode || st.currentUniverse.turboEnabled === false) return;
       const res = window.UniversumEngine.activateTurbo(st.currentUniverse);
       await UI.persistUniverseState();
       UI.updateTopBarNumbers();

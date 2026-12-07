@@ -283,7 +283,22 @@
   // =========================================================
   // TURBO, CREATIVE CHEATS & RINOMINA CORPI CELESTI
   // =========================================================
+  function scanEvent(universe, planetIndex) {
+    if (!universe || Number.isSafeInteger(universe.serviceRevision) || universe.eventScanEnabled === false)
+      throw Error('Scansione evento disattivata.');
+    const planet = universe.planets[planetIndex];
+    if (!planet) throw Error('Pianeta non disponibile.');
+    const factor = Math.sqrt(universe.speed || 1);
+    const metal = Math.floor((1500 + Math.random() * 4500) * factor);
+    const crystal = Math.floor((1000 + Math.random() * 3000) * factor);
+    planet.resources.metal += metal;
+    planet.resources.crystal += crystal;
+    return {metal,crystal};
+  }
+
   function activateTurbo(universe) {
+    if (!universe || Number.isSafeInteger(universe.serviceRevision) || universe.turboEnabled === false)
+      throw Error('Turbo disattivato.');
     const now = Date.now();
     if ((universe.turboUntil || 0) > now) {
       return { active: true, remainingSec: Math.ceil((universe.turboUntil - now) / 1000) };
@@ -433,6 +448,7 @@
     startResearch,
     buildUnits,
     activateTurbo,
+    scanEvent,
     applyCreativeCheat,
     renamePlanet,
     renameMoon,

@@ -275,6 +275,7 @@
       flt.cargo = { metal: 0, crystal: 0, deuterium: 0 };
       flt.status = 'returning';
       addMessage(universe, 'fleet', `Nuova Colonia Fondata [${key}]`, `${colName} (${slot.fieldsMax} campi) è ora parte del tuo Impero!`);
+      if (!Object.values(flt.fleet).some(count => count > 0)) return 'remove';
       return;
     }
 

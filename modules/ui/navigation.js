@@ -199,7 +199,7 @@
 
         <div class="glass-panel" style="padding:16px;">
           <div style="display:flex; flex-wrap:wrap; align-items:center; gap:16px;">
-            <canvas id="overview-planet-canvas" width="170" height="170" style="flex-shrink:0; margin:0 auto;"></canvas>
+            <canvas id="overview-planet-canvas" width="226" height="170" style="flex-shrink:0; max-width:100%; height:auto; margin:0 auto;"></canvas>
             <div style="flex:1; min-width:220px;">
               <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap; margin-bottom:8px;">
                 <h2 style="font-size:1.3rem; color:#fff;">${escapeHTML(planet.name)}</h2>
@@ -213,8 +213,8 @@
               </div>
               ${!st.isMultiplayerMode ? `
                 <div style="display:flex; flex-wrap:wrap; gap:8px; margin-top:12px;">
-                  <button type="button" id="btn-overview-turbo" class="btn btn-creative btn-sm">${svgIcon('bolt')} TURBO (2x VELOCITÀ)</button>
-                  <button type="button" id="btn-overview-event" class="btn btn-blue btn-sm">${svgIcon('radar')} SCANSIONE EVENTO</button>
+                  ${uni.turboEnabled !== false ? `<button type="button" id="btn-overview-turbo" class="btn btn-creative btn-sm">${svgIcon('bolt')} TURBO (2x VELOCITÀ)</button>` : ''}
+                  ${uni.eventScanEnabled !== false ? `<button type="button" id="btn-overview-event" class="btn btn-blue btn-sm">${svgIcon('radar')} SCANSIONE EVENTO</button>` : ''}
                 </div>
               ` : `
                 <div style="margin-top:12px;">
@@ -305,11 +305,9 @@
     });
 
     document.getElementById('btn-overview-event')?.addEventListener('click', async () => {
-      if (UI.blockPendingMutation(uni)) return;
-      const bonusM = Math.floor((1500 + Math.random() * 4500) * Math.sqrt(uni.speed || 1));
-      const bonusC = Math.floor((1000 + Math.random() * 3000) * Math.sqrt(uni.speed || 1));
-      planet.resources.metal += bonusM;
-      planet.resources.crystal += bonusC;
+      if (UI.state.currentUniverse !== uni || st.isMultiplayerMode || uni.eventScanEnabled === false ||
+          UI.getActivePlanet() !== planet || UI.blockPendingMutation(uni)) return;
+      const {metal:bonusM,crystal:bonusC} = Engine.scanEvent(uni,pIdx);
       await UI.persistUniverseState();
       UI.updateTopBarNumbers();
       UI.playSound('success');
