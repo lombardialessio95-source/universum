@@ -1,0 +1,100 @@
+name: M-BATCH-01-C01 — independent isolated cutover
+on:
+  push:
+    branches: ['diagnostic/M-BATCH-01-C01-T']
+    paths: ['.github/workflows/c01-isolated.yml']
+permissions:
+  contents: read
+jobs:
+  isolated:
+    strategy:
+      fail-fast: false
+      matrix:
+        rules: [git, localized]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    env:
+      GCLOUD_PROJECT: demo-universum-mbatch
+      GOOGLE_CLOUD_PROJECT: demo-universum-mbatch
+      FIREBASE_CLI_DISABLE_UPDATE_CHECK: 'true'
+      CI: 'true'
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22.16.0'
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Verify exact trees and Rules
+        env:
+          VARIANT: ${{ matrix.rules }}
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/c01-evidence"
+          git worktree add --detach "$RUNNER_TEMP/c01" 05a348866ff97ac9217480b99b83beb232bb5e6f
+          git worktree add --detach "$RUNNER_TEMP/legacy" 836a7e986b43908842d144c2728c7882a5de58fb
+          test "$(git -C "$RUNNER_TEMP/c01" rev-parse HEAD^{tree})" = 9f19ee68516d13818effacaae239ea7d9cf73ba2
+          test "$(git -C "$RUNNER_TEMP/legacy" rev-parse HEAD^{tree})" = 88658db8b08f286dba40c41b398af8c6ee7d05fb
+          test "$(git -C "$RUNNER_TEMP/legacy" hash-object firestore.rules)" = 2c111fe7920844e4d7e076d3089b6e034358a819
+          cd "$RUNNER_TEMP/c01"
+          echo "3eccee9178f08347856af597d4b471247ed847125413aa60ef89102ba1785251  firestore.rules" | sha256sum -c -
+          python3 tools/build_release.py
+          git diff --exit-code -- sw.js release-manifest.json
+          if [ "$VARIANT" = localized ]; then
+            git -C "$GITHUB_WORKSPACE" show 9713512904c2ad2b3cfa23eebc05ed7d3ad9d287:diagnostics/btime-t/localized-production-reference.rules > "$RUNNER_TEMP/localized.rules"
+            test "$(git hash-object "$RUNNER_TEMP/localized.rules")" = af0e2302fd449f8c8251399412d0fb87b4a67ee6
+            cp "$RUNNER_TEMP/localized.rules" "$RUNNER_TEMP/legacy/firestore.rules"
+            printf '%s' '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' | base64 -d | gzip -d > "$RUNNER_TEMP/localized.patch"
+            (cd "$RUNNER_TEMP"; patch --batch --fuzz=0 -p1 < localized.patch)
+            echo "861ca8b6c215d56ab41c11331d3cd5331da8c093cc56f4c973f1dd33ad98df08  $RUNNER_TEMP/localized.rules" | sha256sum -c -
+            cp "$RUNNER_TEMP/localized.rules" "$RUNNER_TEMP/c01/test-rules.rules"
+          else
+            cp firestore.rules test-rules.rules
+          fi
+          sha256sum test-rules.rules | tee "$RUNNER_TEMP/c01-evidence/rules.sha256"
+          cp -a "$RUNNER_TEMP/c01" "$RUNNER_TEMP/next"
+          cd "$RUNNER_TEMP/next"
+          sed -i 's/const protocol = 1;/const protocol = 2;/' modules/online/release-gate.js
+          grep -q 'const protocol = 2;' modules/online/release-gate.js
+          python3 tools/build_release.py
+      - name: Install isolated emulator dependencies
+        run: |
+          npm install --prefix "$RUNNER_TEMP/c01-deps" --no-audit --no-fund --save-exact firebase@10.12.2 firebase-tools@13.35.1 firebase-admin@12.7.0 playwright@1.51.1
+          "$RUNNER_TEMP/c01-deps/node_modules/.bin/playwright" install chromium
+      - name: Run actual SDK and browser tests on loopback
+        shell: bash
+        run: |
+          set -euo pipefail
+          unset GOOGLE_APPLICATION_CREDENTIALS FIREBASE_TOKEN
+          export NODE_PATH="$RUNNER_TEMP/c01-deps/node_modules"
+          export FIREBASE_SDK_DIR="$NODE_PATH/firebase"
+          export CHROME_BIN="$(node -e 'process.stdout.write(require("playwright").chromium.executablePath())')"
+          export C01_LEGACY_TREE="$RUNNER_TEMP/legacy" C01_NEXT_TREE="$RUNNER_TEMP/next" C01_RULES="$RUNNER_TEMP/c01/test-rules.rules"
+          cd "$RUNNER_TEMP/c01"
+          printf '%s\n' '{"firestore":{"rules":"test-rules.rules"},"emulators":{"auth":{"host":"127.0.0.1","port":9098},"firestore":{"host":"127.0.0.1","port":8089},"ui":{"enabled":false},"singleProjectMode":true}}' > firebase.c01.json
+          cat > "$RUNNER_TEMP/run-c01.sh" <<'SH'
+          #!/usr/bin/env bash
+          set -euo pipefail
+          export FIRESTORE_EMULATOR_HOST=127.0.0.1:8089 FIREBASE_AUTH_EMULATOR_HOST=127.0.0.1:9098
+          for f in tests/smoke_c01_emulator.js tests/smoke_mbatch_economy_emulator.js tests/smoke_mbatch_col_emulator.js tests/smoke_c01_pwa.js; do
+            if [ "$f" != tests/smoke_c01_emulator.js ]; then
+              curl -fsS -X PATCH "http://$FIRESTORE_EMULATOR_HOST/v1/projects/$GCLOUD_PROJECT/databases/(default)/documents/online_control/release" -H 'Authorization: Bearer owner' -H 'Content-Type: application/json' --data '{"fields":{"protocol":{"integerValue":"1"},"open":{"booleanValue":true}}}' >/dev/null
+            fi
+            timeout 150 node "$f" 2>&1 | tee "$RUNNER_TEMP/c01-evidence/${f##*/}.log"
+          done
+          SH
+          "$RUNNER_TEMP/c01-deps/node_modules/.bin/firebase" emulators:exec --project demo-universum-mbatch --config firebase.c01.json --only auth,firestore "bash $RUNNER_TEMP/run-c01.sh" 2>&1 | tee "$RUNNER_TEMP/c01-evidence/emulator.log"
+      - name: Preserve logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: c01-independent-${{ matrix.rules }}
+          path: |
+            ${{ runner.temp }}/c01-evidence/
+            ${{ runner.temp }}/c01/firestore-debug.log
+          if-no-files-found: warn
