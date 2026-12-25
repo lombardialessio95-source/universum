@@ -507,7 +507,10 @@
               if (receivingPlanet?.ownerUid !== fleet.attackerUid) throw Error('Colonia di rientro non disponibile.');
               creditEvents = receivingPlanet.inbox?.serviceEvents;
             }
-            reportTitle = `Flotta Richiamata Rientrata [${coordsToKey(fleet.originCoords)}]`;
+            const returnLabel = fleet.mission === 'recall' || fleet.recalled
+              ? 'Flotta rientrata dopo il richiamo'
+              : fleet.mission === 'incursion' ? 'Rientro da incursione' : 'Flotta rientrata';
+            reportTitle = `${returnLabel} [${coordsToKey(fleet.originCoords)}]`;
             reportBody = 'Le navi sono rientrate alla base con il carico integro.';
           } else if (targeted) {
             if (!G.atGalatticaTarget(selected,fleet)) {
