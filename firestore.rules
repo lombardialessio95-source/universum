@@ -621,7 +621,8 @@ service cloud.firestore {
     function validNewFleetCreate(uniId,fleetId) {
       let d=request.resource.data;
       let npc=d.attackerUid!=request.auth.uid;
-      return d.mission=='raid' ? validNewPlayerRaid(uniId,fleetId,d)
+      return d.mission=='incursion' ? validFleetIncursion(uniId,d)
+      : d.mission=='raid' ? validNewPlayerRaid(uniId,fleetId,d)
         : !d.ships.keys().hasAny(['raider'])
         && !d.keys().hasAny(['raidTargetId','raidFuelReserve','occupationTermsV2','occupationActivationAt','occupationActivationUid','occupationBattleResult'])
         && validOccupationDispatchFlag(uniId,d,npc)
@@ -637,12 +638,22 @@ service cloud.firestore {
 
     function validFleetIncursion(uniId,d) {
       let origin=originPath(uniId,d.originKey);
+      let before=get(origin).data;
+      let target=get(originPath(uniId,d.targetKey)).data;
       let n=d.ships.mothership;
-      return d.ships.keys().hasOnly(['mothership']) && n is int && n>0
+      return d.attackerUid==request.auth.uid && before.ownerUid==request.auth.uid
+        && d.status=='outbound' && d.resolved==false
+        && d.ships is map && d.ships.keys().hasOnly(['mothership']) && n is int && n>0
+        && (!('fleet' in d) || d.fleet==d.ships)
         && d.carrierHangars is list && d.carrierHangars.size()==n
-        && d.targetKey!=d.originKey && get(originPath(uniId,d.targetKey)).data.ownerUid!=request.auth.uid
-        && getAfter(origin).data.fleet.mothership==get(origin).data.fleet.mothership-n;
+        && !d.keys().hasAny(['originGalatticaKey','targetGalatticaId','raidTargetId','raidFuelReserve','occupationTermsV2','occupationActivationAt','occupationActivationUid','occupationBattleResult','occupationRulesVersion','occupationTargetId','rewardRulesVersion','expeditionPilotAt','expeditionPilotJoinedAt','expeditionCrepuscoloAt','expeditionOriginPlanetId','spyTargetId'])
+        && d.targetKey!=d.originKey && d.defenderUid==target.ownerUid && d.defenderUid!=request.auth.uid
+        && ((d.defenderUid is string && d.defenderUid!='') || (d.defenderUid==null && target.isNpc==true))
+        && validNewFleetCargo(d) && validNewFleetClock(d,false) && validFleetCoordinatePair(uniId,d,false)
+        && before.fleet.mothership>=n
+        && getAfter(origin).data.fleet.mothership==before.fleet.mothership - n;
     }
+
     function validFleetGalatticaOrigin(uniId,d,fleetId,specialist) {
       let origin=/databases/$(database)/documents/online_universes/$(uniId)/galattiche/$(d.originGalatticaKey);
       let after=getAfter(origin).data;
@@ -703,8 +714,8 @@ service cloud.firestore {
         // The target owner has already been checked by validHumanFleetTarget.
         && (!specialist
           || (d.mission in ['deploy','transport'] && d.targetKey!=d.originKey && d.defenderUid==request.auth.uid))
-        && d.mission in ['attack','destroyMoon','spy','transport','deploy','colonize','recycle','expedition','embargo','blockade','occupy','incursion']
-        && (d.mission!='incursion' || validFleetIncursion(uniId,d))
+        && d.mission in ['attack','destroyMoon','spy','transport','deploy','colonize','recycle','expedition','embargo','blockade','occupy']
+
         && d.status=='outbound' && d.resolved==false
         // Specialist quantities are checked on the required profile update,
         // along with debit, to keep both writes below the Rules budget.

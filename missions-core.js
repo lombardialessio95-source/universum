@@ -142,7 +142,7 @@
       }
       // The direct and online legacy siege engines use their existing percentage
       // tariff directly. Quote it without applying the enhanced scaling a second time.
-      if (!universe.creativeMode && (mission === 'embargo' || mission === 'occupy') &&
+      if (!universe.creativeMode && (mission === 'embargo' || mission === 'occupy' || mission === 'incursion') &&
           (path === 'direct' || path === 'online')) {
         const selectedPct = Math.min(100, Math.max(10, Number(fuelPercent) || 100));
         return {...Galaxy.getFleetSpeedAndFuel(universe, fleetSelection, distance, selectedPct),

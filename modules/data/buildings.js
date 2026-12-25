@@ -139,7 +139,7 @@
       name: 'Bunker Sotterraneo',
       icon: '🔐',
       category: 'facility',
-      description: 'Camere blindate profonde che proteggono il 10% delle risorse per livello (fino al 90%) dai saccheggi.',
+      description: 'Riserva di emergenza. Protegge il 2% del deuterio per livello, fino al 18%. Metallo e cristallo restano esposti.',
       baseCost: { metal: 2500, crystal: 2500, deuterium: 1000 },
       factor: 1.8,
       maxLevel: 9,

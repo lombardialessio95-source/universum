@@ -341,7 +341,7 @@
     const cfg = configFromSession === undefined
       ? (await uniRef.get()).data()?.botConfig
       : configFromSession;
-    if (!cfg || !cfg.raids || !cfg.personality || cfg.personality.hostile <= 0) return;
+    if (!cfg || Number(cfg.density) === 0 || !cfg.raids || !cfg.personality || cfg.personality.hostile <= 0) return;
 
     // Probabilità hostile/100 * 10%
     const roll = Math.random() * 100;

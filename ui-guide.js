@@ -131,7 +131,7 @@
   function renderBuildings() {
     const Data = window.UniversumData;
     return `${_sectionHeader('Edifici Planetari', 'Edifici planetari, costi base e requisiti; il costo del prossimo livello è in Edifici.')}
-    ${Object.values(Data.BUILDINGS).map((b) => _dataCard(b, 'building', { artId: b.id, hint: b.id === 'hiddenBunker' ? 'Riduce le risorse saccheggiabili in caso di attacco.' : b.id === 'terraformer' ? 'Aggiunge +5 campi per livello.' : '' })).join('')}
+    ${Object.values(Data.BUILDINGS).map((b) => _dataCard(b, 'building', { artId: b.id, hint: b.id === 'hiddenBunker' ? 'Protegge solo il deuterio, 2% per livello fino al 18%.' : b.id === 'terraformer' ? 'Aggiunge +5 campi per livello.' : '' })).join('')}
     ${_linkTo('buildings', 'VAI A EDIFICI')}`;
   }
 

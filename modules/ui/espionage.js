@@ -7,12 +7,28 @@
   // =========================================================
   // SPIONAGGIO & CALCOLATORE BATTAGLIA
   // =========================================================
-  UI.renderEspionageAndSim = function (viewport) {
+  let archiveRequest = 0;
+  UI.renderEspionageAndSim = async function (viewport) {
     const { escapeHTML, formatNum, svgIcon, resIconTag, artTag } = UI;
     const st = UI.state;
     const uni = st.currentUniverse;
     const Data = window.UniversumData;
     const reports = uni.spyReports || [];
+    const ticket = ++archiveRequest;
+    let scans = [];
+    let failed = false;
+    if (st.isMultiplayerMode) {
+      let messages = uni.messages || [];
+      if (window.UniversumMP?.getReports) {
+        try {
+          messages = await window.UniversumMP.getReports(uni.id, true);
+        } catch {
+          failed = true;
+        }
+        if (ticket !== archiveRequest || st.currentUniverse !== uni || st.currentView !== 'espionage') return;
+      }
+      scans = messages.filter(m => m.type === 'spy' && /^((Rapporto )?Spionaggio)\b/i.test(m.title || ''));
+    }
     const selectedReport = reports.find((r) => r.id === st.selectedSpyReportId) || null;
     const planet = UI.getActivePlanet();
     const combatShips = Object.values(Data.SHIPS).filter((s) => s.attack > 0 && !s.normalShipyardOnly && s.id !== 'solarSatellite');
@@ -50,8 +66,13 @@
         ` : ''}
 
         <div class="glass-panel" style="padding:14px;">
-          <h2 style="font-size:1.05rem; color:var(--res-crystal); margin-bottom:10px;">ARCHIVIO RAPPORTI DI SPIONAGGIO (${reports.length})</h2>
-          ${reports.length === 0 ? '<p class="text-muted">Nessun rapporto disponibile. Invia Sonde Spia dalla Galassia.</p>' : `
+          <h2 style="font-size:1.05rem; color:var(--res-crystal); margin-bottom:10px;">ARCHIVIO RAPPORTI DI SPIONAGGIO (${reports.length + scans.length})</h2>
+          ${failed ? '<p>Archivio online non disponibile. Mostro i rapporti locali.</p>' : ''}
+          ${scans.map(m => `<details style="margin:10px 0">
+            <summary style="cursor:pointer">${escapeHTML(String(m.title))} · ${escapeHTML(new Date(m.timestamp).toLocaleString('it-IT'))}</summary>
+            <div style="white-space:pre-wrap;overflow-wrap:anywhere">${escapeHTML(String(m.body || ''))}</div>
+          </details>`).join('')}
+          ${reports.length + scans.length === 0 ? '<p class="text-muted">Nessun rapporto disponibile. Invia Sonde Spia dalla Galassia.</p>' : !reports.length ? '' : `
             <div style="display:flex; flex-direction:column; gap:10px;">
               ${reports.map((r) => `
                 <div style="background:rgba(0,0,0,0.35); padding:12px; border-radius:8px; border:1px solid rgba(0,210,255,0.2);">

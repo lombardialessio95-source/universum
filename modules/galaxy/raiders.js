@@ -43,12 +43,12 @@
     if (!Number.isFinite(bunker)) throw Error('Razzia: bunker non rappresentabile.');
     // Stesso bunker, bonus massimo e floor del bottino ordinario; nessun
     // cambio di ordine o attribuzione dei resti tra i tre tipi di risorsa.
-    const ratio=Math.max(0.1,1-bunker*0.1);
+    const ratio=(100-2*bunker)/100;
     const demands=keys.map(k=>{
       const stock=Number(target.resources?.[k] ?? 0);
       if(!Number.isFinite(stock) || stock<0 || stock>Number.MAX_SAFE_INTEGER)
         throw Error('Razzia: saldo bersaglio non valido.');
-      return BigInt(Math.floor(stock*ratio*0.5));
+      return BigInt(Math.floor(stock*(k==='deuterium'?ratio:1)*0.5));
     });
     const load=keys.reduce((sum,k)=>sum+BigInt(amount(cargo[k],k)),0n);
     const free=BigInt(amount(survivors,'superstiti'))*BigInt(window.UniversumData.SHIPS[ship].cargo)

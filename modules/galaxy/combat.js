@@ -363,10 +363,10 @@
 
     const loot = { metal: 0, crystal: 0, deuterium: 0 };
     if (result === 'attacker_win' && !options.spyInterception) {
-      const bunkerLv = Math.min(9, Number(defenderData.buildings?.hiddenBunker || 0));
-      const unprotectedRatio = Math.max(0.1, 1 - bunkerLv * 0.1);
-      const maxLootM = Math.floor((defenderData.resources?.metal || 0) * unprotectedRatio * 0.5);
-      const maxLootC = Math.floor((defenderData.resources?.crystal || 0) * unprotectedRatio * 0.5);
+      const bunkerLv = Math.max(0, Math.min(9, Number(defenderData.buildings?.hiddenBunker) || 0));
+      const unprotectedRatio = (100 - bunkerLv * 2) / 100;
+      const maxLootM = Math.floor((defenderData.resources?.metal || 0) * 0.5);
+      const maxLootC = Math.floor((defenderData.resources?.crystal || 0) * 0.5);
       const maxLootD = Math.floor((defenderData.resources?.deuterium || 0) * unprotectedRatio * 0.5);
 
       let totalCargoCap = 0;

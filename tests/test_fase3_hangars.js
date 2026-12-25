@@ -59,9 +59,9 @@ test('F3 7: bersaglio libero — due battaglie indipendenti, bottino teorico 100
 });
 test('F3 8: limite contemporaneo delle stive e delle risorse protette',()=>{
  const p=fixture(2,100),h=H.normalizePlanet(p);H.changeLoad(p,h[0].id,50);H.changeLoad(p,h[1].id,50);
- const b=testRaid(p.mothershipHangars,{resources:{metal:10000,crystal:20000,deuterium:30000},buildings:{hiddenBunker:9}}, {metal:90000});
- assert.equal(sum(b.loot),3000); // 50% della frazione non protetta del pianeta.
- assert.equal(b.loot.metal,500);assert.equal(b.loot.crystal,1000);assert.equal(b.loot.deuterium,1500);
+ const b=testRaid(p.mothershipHangars,{resources:{metal:10000,crystal:20000,deuterium:30000},buildings:{hiddenBunker:9}}, {metal:0});
+ assert.equal(sum(b.loot),27300); // 50% della frazione non protetta del pianeta.
+ assert.equal(b.loot.metal,5000);assert.equal(b.loot.crystal,10000);assert.equal(b.loot.deuterium,12300);
  const full=testRaid(p.mothershipHangars,{}, {metal:100000});assert.equal(sum(full.loot),0);
 });
 test('F3 9: vittoria non obbligatoria — lo stallo dopo tre round permette bottino',()=>{

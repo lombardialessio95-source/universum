@@ -241,9 +241,9 @@
     const lostWithCarriers = Math.max(0,sum(ground.attackerSurvivors) - recoveredFighters);
     const resources = defender.resources || empty;
     const bunker = Math.min(9,asInt(defender.buildings?.hiddenBunker));
-    const protection = Math.max(.1,1-bunker*.1);
+    const protection = (100-2*bunker)/100;
     const keys = ['metal','crystal','deuterium'];
-    const available = keys.map(k=>Math.floor(asInt(resources[k]) * protection * .5));
+    const available = keys.map(k=>Math.floor(asInt(resources[k]) * (k==='deuterium' ? protection : 1) * .5));
     const rawCargo = keys.reduce((n,k)=>n+asInt(cargo[k]),0);
     const maxCargo = Math.max(0,carriers.length ? recovered.length * (window.UniversumData?.SHIPS?.mothership?.cargo || 0) - rawCargo : 0);
     const limit = Math.min(recoveredFighters*1000,maxCargo,available.reduce((a,b)=>a+b,0));

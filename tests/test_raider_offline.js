@@ -92,7 +92,7 @@ test('DEV Razzia: intercettazione reale condivisa, zero superstiti senza carico;
   assert.notEqual(partial.battle.debris.crystal,comparison.debris.crystal);
   const clean=R.resolve({...move,target:defended,draw:0.99,random:M.spyBattleRandom(123)});
   assert.equal(clean.intercepted,false);assert.equal(clean.ships.raider,100);
-  assert.deepEqual(plain(clean.loot),{metal:250,crystal:500,deuterium:125});
+  assert.deepEqual(plain(clean.loot),{metal:500,crystal:1000,deuterium:225});
 });
 test('DEV Razzia: distruzione completa al resolver offline, niente accredito o reset della ricarica',()=>{
   withSlot((read,write)=>{

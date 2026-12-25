@@ -13,7 +13,7 @@
 
 
 
-  async function getReports(uniId) {
+  async function getReports(uniId, propagateError = false) {
     const auth = getAuth();
     const db = getDB();
     const user = auth.currentUser;
@@ -23,7 +23,7 @@
       .orderBy('timestamp', 'desc')
       .limit(100)
       .get()
-      .catch(() => ({ docs: [] }));
+      .catch(error => { if (propagateError) throw error; return { docs: [] }; });
     return snap.docs.map((d) => ({ id: d.id, ...d.data() }));
   }
 
