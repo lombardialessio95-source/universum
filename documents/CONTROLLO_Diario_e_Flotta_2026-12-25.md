@@ -1,0 +1,55 @@
+# UNIVERSUM · Diario di bordo e selezione missione
+
+**Per CONTROLLO · 25 dicembre 2026 · Segnalazioni aperte**
+
+La priorità è aggiornare il Diario dopo una missione online. Due consegne e uno schieramento risultavano nei Rapporti mentre la Panoramica mostrava ancora eventi precedenti. Chi si affida al Diario può ripetere un ordine già eseguito. **Nessuna perdita di risorse o navi e nessun doppio invio sono stati osservati nei tre casi.**
+
+| ID | Priorità proposta | Esito |
+| --- | --- | --- |
+| D01 | Alta | Diario arretrato rispetto ai Rapporti. Osservato in partita e riprodotto con dati simulati. |
+| D02 | Media | Orario assente nel Diario per messaggi con il solo campo `timestamp`. Riprodotto durante la verifica. |
+| F01 | Media | «Attacca Bersaglio» resta preselezionato anche verso una propria colonia. Il ritorno automatico ad attacco dopo una scelta esplicita resta da verificare. |
+
+## Riscontri in partita
+
+Orari italiani del 25 dicembre. Nomi, coordinate e identificativi della partita sono omessi.
+
+| Ora | Evento | Verifica |
+| --- | --- | --- |
+| 17:48:25 | Rifornimento di una colonia propria | Accreditati 9.000 metallo, 6.400 cristallo e 1.800 deuterio. Consegna presente nei Rapporti, assente nel Diario anche cambiando pianeta. Visibile al successivo accesso. |
+| 18:47:40 | Seconda consegna | Presente nei Rapporti, assente dal Diario al controllo successivo. |
+| 18:50:25 | Schieramento | Presente nei Rapporti, assente dal Diario nello stesso controllo. |
+
+In attesa della verifica, prima di ripetere un ordine controllare i **Rapporti**, i movimenti e il saldo o la guarnigione a destinazione.
+
+## D01 · Diario arretrato
+
+**Riproduzione.** Entrare online con uno storico breve. Completare un trasporto tra pianeti propri, aprire Rapporti, tornare in Panoramica e cambiare pianeta. Ripetere con uno schieramento. Confrontare gli ultimi sei eventi, quindi rientrare nell’universo. Mantenere meno di sei eventi nuovi per escludere il normale limite del Diario.
+
+**Riscontro tecnico su C03.** [Ingresso nell’universo](https://github.com/lombardialessio95-source/universum/blob/a05a90dc8926d6fab50d786d2fe2785e18248bf1/modules/online/universes.js#L649-L657) legge fino a 20 messaggi e [li inserisce nello stato locale](https://github.com/lombardialessio95-source/universum/blob/a05a90dc8926d6fab50d786d2fe2785e18248bf1/modules/online/universes.js#L700-L707). Il [Diario](https://github.com/lombardialessio95-source/universum/blob/a05a90dc8926d6fab50d786d2fe2785e18248bf1/modules/ui/navigation.js#L184-L186) prende i primi sei da `uni.messages`. La [pagina Rapporti](https://github.com/lombardialessio95-source/universum/blob/a05a90dc8926d6fab50d786d2fe2785e18248bf1/ui-social.js#L15-L24) richiama [getReports](https://github.com/lombardialessio95-source/universum/blob/a05a90dc8926d6fab50d786d2fe2785e18248bf1/modules/online/communications.js#L16-L28) e riceve fino a 100 messaggi aggiornati. In questo percorso il risultato rimane nella pagina e non aggiorna la lista del Diario. Nella prova bastavano due messaggi per riprodurre lo scarto. Non è stato misurato un ritardo di rete.
+
+**Criterio di chiusura.** Dopo la conferma della missione, i sei eventi più recenti del destinatario devono comparire in ordine nel Diario senza nuovo accesso, anche senza aprire prima Rapporti. Verificare anche più di sei eventi, cambio pianeta, ritorno dalla sospensione e assenza di doppioni. Aggiornare la lista quando cambiano i dati, evitando letture a ogni ciclo di gioco o ridisegni del pianeta per il solo Diario.
+
+## D02 · Orario assente dopo l’aggiornamento della lista
+
+**Prova distinta da D01.** Caricare in entrambe le viste lo stesso messaggio online con `timestamp` valido e senza `time`. Il Diario mostra titolo e testo senza l’ora, mentre Rapporti mostra anche data e ora. Il difetto resta visibile anche dopo aver aggiornato la copia locale.
+
+Il [motore online](https://github.com/lombardialessio95-source/universum/blob/a05a90dc8926d6fab50d786d2fe2785e18248bf1/modules/online/combat-resolver.js#L1088-L1097) salva `timestamp`. [Rapporti](https://github.com/lombardialessio95-source/universum/blob/a05a90dc8926d6fab50d786d2fe2785e18248bf1/ui-social.js#L60-L73) legge `timestamp` oppure `time`, mentre il [Diario](https://github.com/lombardialessio95-source/universum/blob/a05a90dc8926d6fab50d786d2fe2785e18248bf1/modules/ui/navigation.js#L273-L281) controlla solo `time`.
+
+**Criterio di chiusura.** Stessa data e ora nelle due viste per un rapporto online. Preservare i messaggi offline con solo `time` e verificare che un messaggio senza data resti leggibile.
+
+## F01 · Missione proposta per il rifornimento
+
+Durante il primo tentativo di rifornimento il selettore mostrava «Attacca Bersaglio». Nessuna flotta è partita in quel tentativo. Il trasporto successivo è riuscito alle 17:48:25.
+
+**Prova.** Aprire Flotta con lo stato iniziale e inserire le coordinate della seconda colonia propria. La missione rimane «Attacca Bersaglio». Scegliere «Trasporta Risorse» e far aggiornare nuovamente le coordinate. Nella simulazione la scelta è rimasta «Trasporta Risorse». Non è dimostrato né un cambio forzato dopo la selezione né un attacco effettivo alla propria colonia.
+
+Lo [stato iniziale](https://github.com/lombardialessio95-source/universum/blob/a05a90dc8926d6fab50d786d2fe2785e18248bf1/ui-core.js#L34-L37) imposta `attack`. Il [selettore](https://github.com/lombardialessio95-source/universum/blob/a05a90dc8926d6fab50d786d2fe2785e18248bf1/modules/ui/fleet.js#L257-L266) riflette tale stato. I [gestori delle modifiche](https://github.com/lombardialessio95-source/universum/blob/a05a90dc8926d6fab50d786d2fe2785e18248bf1/modules/ui/fleet.js#L531-L547) [rileggono missione e coordinate](https://github.com/lombardialessio95-source/universum/blob/a05a90dc8926d6fab50d786d2fe2785e18248bf1/modules/ui/fleet.js#L472-L478) prima di ridisegnare la schermata.
+
+**Decisione per CONTROLLO.** Valutare una scelta esplicita tra le missioni ammesse quando la destinazione è propria. Prima di intervenire, provare su dispositivo il menu personalizzato, la modifica delle coordinate, del carico e delle navi. Verificare che missione visibile e ordine preparato coincidano e che restino disponibili le azioni militari consentite su pianeti occupati.
+
+## Versioni e limiti della verifica
+
+- **Fonte di progetto** · `UNIVERSUM_ATTUALE.zip`, README del 22/11/2026, cache `universum-deposits-current-build-v5`. Riferimenti locali in `modules/ui/navigation.js` righe 181 e 312–318, `ui-social.js` righe 15–24 e 61, `ui-core.js` riga 36 e `modules/ui/fleet.js` righe 121–122, 268–271 e 320–330.
+- **Confronto GitHub** · [main C03, a05a90d](https://github.com/lombardialessio95-source/universum/commit/a05a90dc8926d6fab50d786d2fe2785e18248bf1), release `r7a7a8e26a091722aab34`. Lo ZIP e C03 sono versioni diverse. La versione caricata dal dispositivo durante gli episodi non è stata identificata.
+- **Metodo** · Su entrambe le versioni sono state eseguite in Node.js le funzioni di visualizzazione e i gestori di modifica con DOM e risposte Firestore simulati. La prova isola il comportamento dell’interfaccia. Non riproduce i tempi reali di rete né l’interazione tattile. Nessuna nuova missione inviata, nessuna modifica al gioco, ai salvataggi o a Firebase.
