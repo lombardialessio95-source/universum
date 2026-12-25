@@ -73,3 +73,13 @@ Lo [stato iniziale](https://github.com/lombardialessio95-source/universum/blob/a
 **Atteso** · I posti occupati non superano la capacità indicata.  
 **Osservato** · Il riepilogo mostrava «Silo missilistico · 9/0 posti occupati», con zero posti in coda e zero liberi.  
 **Impatto** · Dal riepilogo non è possibile stabilire la capacità effettiva del silo. Nessun ordine missilistico impartito.
+
+
+## P01 · Produzione oraria in Panoramica
+
+**Ora italiana** · 25/12/2026, circa le 22:52  
+**Schermata** · Panoramica ed Edifici e risorse.  
+**Azione** · Al termine dell’ampliamento di una miniera, consultazione degli edifici per scegliere il lavoro successivo.  
+**Atteso** · La produzione oraria riportata in Panoramica riflette il nuovo livello della miniera.  
+**Osservato** · Il lavoro era sparito dalla coda e il saldo energetico era già cambiato. La Panoramica mostrava ancora la produzione di cristallo precedente e il numero di campi occupati precedente. All’apertura di Edifici e risorse la miniera risultava ampliata e la produzione indicata era più alta.  
+**Impatto** · Si può sottostimare la produzione disponibile. Nessuna perdita di risorse accertata. Non è nota la durata del disallineamento.
