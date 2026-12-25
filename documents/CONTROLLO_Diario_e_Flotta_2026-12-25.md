@@ -63,3 +63,13 @@ Lo [stato iniziale](https://github.com/lombardialessio95-source/universum/blob/a
 **Atteso** · Il cargo disponibile risulta selezionato e la stiva ha capacità positiva.  
 **Osservato** · Al controllo prima dell’invio, il cargo indicava una nave disponibile e zero selezionate. Il riepilogo mostrava capacità zero con carico inserito e viaggio di zero secondi. Non ho potuto distinguere un mancato recepimento del clic nel browser da una variazione della selezione nel gioco.  
 **Impatto** · Ho sospeso l’invio in questa configurazione. Nessuna missione partita da questa schermata.
+
+
+## S01 · Silo missilistico
+
+**Ora italiana** · 25/12/2026, circa le 22:50  
+**Schermata** · Difesa planetaria.  
+**Azione** · Apertura del pannello per consultare le difese disponibili.  
+**Atteso** · I posti occupati non superano la capacità indicata.  
+**Osservato** · Il riepilogo mostrava «Silo missilistico · 9/0 posti occupati», con zero posti in coda e zero liberi.  
+**Impatto** · Dal riepilogo non è possibile stabilire la capacità effettiva del silo. Nessun ordine missilistico impartito.
