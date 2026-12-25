@@ -53,3 +53,13 @@ Lo [stato iniziale](https://github.com/lombardialessio95-source/universum/blob/a
 - **Fonte di progetto** · `UNIVERSUM_ATTUALE.zip`, README del 22/11/2026, cache `universum-deposits-current-build-v5`. Riferimenti locali in `modules/ui/navigation.js` righe 181 e 312–318, `ui-social.js` righe 15–24 e 61, `ui-core.js` riga 36 e `modules/ui/fleet.js` righe 121–122, 268–271 e 320–330.
 - **Confronto GitHub** · [main C03, a05a90d](https://github.com/lombardialessio95-source/universum/commit/a05a90dc8926d6fab50d786d2fe2785e18248bf1), release `r7a7a8e26a091722aab34`. Lo ZIP e C03 sono versioni diverse. La versione caricata dal dispositivo durante gli episodi non è stata identificata.
 - **Metodo** · Su entrambe le versioni sono state eseguite in Node.js le funzioni di visualizzazione e i gestori di modifica con DOM e risposte Firestore simulati. La prova isola il comportamento dell’interfaccia. Non riproduce i tempi reali di rete né l’interazione tattile. Nessuna nuova missione inviata, nessuna modifica al gioco, ai salvataggi o a Firebase.
+
+
+## F02 · Selezione dello squadrone
+
+**Ora italiana** · 25/12/2026, circa le 22:47  
+**Schermata** · Flotta e missioni, selezione squadrone e gestione stiva.  
+**Azione** · Durante la preparazione di un trasporto, dopo aver impostato la destinazione ho premuto «Tutti» e inserito il carico.  
+**Atteso** · Il cargo disponibile risulta selezionato e la stiva ha capacità positiva.  
+**Osservato** · Al controllo prima dell’invio, il cargo indicava una nave disponibile e zero selezionate. Il riepilogo mostrava capacità zero con carico inserito e viaggio di zero secondi. Non ho potuto distinguere un mancato recepimento del clic nel browser da una variazione della selezione nel gioco.  
+**Impatto** · Ho sospeso l’invio in questa configurazione. Nessuna missione partita da questa schermata.
