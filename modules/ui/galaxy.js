@@ -144,6 +144,7 @@
                   ` : ''}
                   ${(isRealEnemy || isNeutralOutpost || isOfflineBot) ? `
                     <button type="button" class="btn btn-blue btn-sm btn-gal-action" data-act="quick-spy" data-p="${slot.coords.p}">${svgIcon('eye')} Spia</button>
+                    <button type="button" class="btn btn-red btn-sm btn-gal-action" data-act="missiles" data-p="${slot.coords.p}">Bombarda</button>
                     <button type="button" class="btn btn-red btn-sm btn-gal-action" data-act="prep-attack" data-p="${slot.coords.p}">${svgIcon('sword')} Attacca</button>
                     <button type="button" class="btn btn-creative btn-sm btn-gal-action" data-act="prep-embargo" data-p="${slot.coords.p}">Embargo</button>
                     <button type="button" class="btn btn-creative btn-sm btn-gal-action" data-act="prep-occupy" data-p="${slot.coords.p}">Occupa</button>
@@ -261,6 +262,14 @@
             (pl) => pl.coords.g === sysData.galaxy && pl.coords.s === sysData.system && pl.coords.p === pos
           );
           if (idx >= 0) UI.openRenamePlanetModal(idx);
+        } else if (act === 'missiles') {
+          const slot=sysData.slots.find(x=>Number(x.coords.p)===pos);
+          const origin=uni.planets[pIdx], M=window.UniversumMissiles;
+          if (!origin || !slot || UI.getActivePlanet()!==origin) return UI.toast('Seleziona un pianeta di partenza.','error');
+          try {
+            M.check(origin,uni.researches,slot.coords,1);
+            UI.missileOrder(uni,origin,M.IP,slot);
+          } catch (e) {UI.toast(e.message==='Scorte insufficienti.' ? 'Costruisci missili interplanetari in Difesa Planetaria.' : e.message,'error');}
         } else if (act === 'quick-spy') {
           try {
             if (st.isMultiplayerMode && window.UniversumMP?.launchOnlineFleet) {

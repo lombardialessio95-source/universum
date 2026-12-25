@@ -178,6 +178,12 @@
     const defClean = Object.assign({}, defenderData.defenses || {});
     const trapCount = Math.max(0, Math.floor(Number(defClean.spaceTrap || 0)));
     delete defClean.spaceTrap;
+    // Le scorte del silo non sono bersagli né unità combattenti.
+    const silo = {};
+    for (const id of ['antiBallisticMissile','interplanetaryMissile']) {
+      if (defClean[id]>0) silo[id]=defClean[id];
+      delete defClean[id];
+    }
 
     const defDefenseUnits = expandUnitPool(defClean, defenderData.tech || {}, true);
     let defenders = defFleetUnits.concat(defDefenseUnits);
@@ -407,7 +413,7 @@
       }
     }
 
-    const repairedDefenses = Object.assign({}, defenderDefenseSurvivors);
+    const repairedDefenses = Object.assign({}, defenderDefenseSurvivors, silo);
     for (const [id, initCnt] of Object.entries(defClean)) {
       const surv = defenderDefenseSurvivors[id] || 0;
       const lost = Math.max(0, initCnt - surv);

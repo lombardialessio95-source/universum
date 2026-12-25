@@ -189,7 +189,11 @@
     const Data = window.UniversumData;
     return `${_sectionHeader('Difese Planetarie', 'Catalogo delle difese installabili e relativi limiti.')}
     <div class="glass-panel" style="padding:12px; margin-bottom:10px;">
-      <p style="font-size:0.9rem;">Le difese <strong>non si spostano</strong> e non si possono inviare in missione. Dopo una battaglia, una parte delle difese distrutte può essere riparata automaticamente. Restano sempre sul pianeta dove le costruisci.</p>
+      <p style="font-size:0.9rem;">Le difese <strong>non si spostano</strong> e non si possono inviare in missione. Dopo una battaglia, una parte delle difese distrutte può essere riparata automaticamente. I missili nel silo restano fuori dalle battaglie ordinarie.</p>
+      <h3 style="margin:12px 0">Bombardamento planetario</h3>
+      <p>Costruisci il Silo missilistico negli Edifici. Ogni livello aggiunge 10 posti, inclusi quelli prenotati in coda. Dal livello 2 puoi produrre antibalistici da un posto. Dal livello 4, con Propulsore a Impulso 1, puoi costruire missili interplanetari da due posti. In Difesa Planetaria puoi smantellare le scorte senza rimborso.</p>
+      <p>In Galassia scegli Bombarda, indica la difesa prioritaria e conferma la quantità. La gittata è di 5 sistemi per livello di Impulso meno 1, nella stessa galassia. A livello 1 raggiungi 4 sistemi in entrambe le direzioni. Durante un embargo o un’occupazione il lancio da o verso il pianeta coinvolto è bloccato.</p>
+      <p>L’impatto è immediato. Ogni antibalistico distrugge una testata e si consuma. Ogni missile superstite infligge 12.000 danni, più il 10% per livello di Armi. Conta lo scafo delle difese, aumentato del 10% per livello di Corazze. Gli scudi non assorbono danni. Il danno residuo passa alle altre difese nell’ordine del menu. Le strutture distrutte non vengono riparate. Controlla l’esito in Rapporti.</p>
     </div>
     ${Object.values(Data.DEFENSES).map((d) => _dataCard(d, 'defense', { artId: d.id, badge: d.maxCount ? `Max ${d.maxCount}` : '' })).join('')}
     ${_linkTo('defense', 'VAI A DIFESA')}`;

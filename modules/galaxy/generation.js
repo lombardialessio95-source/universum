@@ -245,6 +245,7 @@
       crystalStorage: Math.max(2, Math.floor(mineBase / 3)),
       deuteriumTank: Math.max(2, Math.floor(mineBase / 3)),
       terraformer: powerMult >= 18 ? 2 : 0,
+      ...(powerMult>=7 ? {missileSilo:2} : {}),
       hiddenBunker: personality === 'Commerciante' ? 3 : 1
     };
 
@@ -269,6 +270,7 @@
       plasmaTurret: powerMult >= 12 ? Math.floor(1 + rng() * 3) : 0,
       smallShieldDome: powerMult >= 2 ? 1 : 0,
       largeShieldDome: powerMult >= 8 ? 1 : 0,
+      ...(powerMult>=7 ? {antiBallisticMissile:powerMult>=18 ? 10 : 4} : {}),
       spaceTrap: personality === 'Guerriero' ? Math.floor(2 * powerMult) : 0
     };
 

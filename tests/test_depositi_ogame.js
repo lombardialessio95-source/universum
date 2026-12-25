@@ -79,6 +79,9 @@ for (const id of Object.keys(D.SHIPS)) {
   if (!['hephaestusForge','prometheusOracle','raider'].includes(id)) goldenCosts['s:'+id] = D.SHIPS[id].cost;
 }
 for (const id of Object.keys(D.DEFENSES)) goldenCosts['d:'+id] = D.DEFENSES[id].cost;
+// I due nuovi elementi vengono verificati in test_missiles.js. Mantieni intatta la baseline.
+delete goldenCosts['b:missileSilo'];
+delete goldenCosts['d:interplanetaryMissile'];
 check(Object.keys(goldenCosts).length,71,'Numero cataloghi costi confronto baseline');
 const costDigest=crypto.createHash('sha256').update(JSON.stringify(goldenCosts)).digest('hex');
 check(costDigest,'e4664999747bdb4cb9771b035c4534806ee129d2ad49a444f847c9d04b9a5079',

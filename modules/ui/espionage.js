@@ -80,6 +80,7 @@
                     <strong>${escapeHTML(r.targetName)} [${r.key}] — ${escapeHTML(r.emperor || r.ownerName || '')}</strong>
                     <span class="badge badge-blue">Scansioni: ${r.scanCount || 1}</span>
                   </div>
+                  ${r.defenses ? `<p>Missili rilevati · Antibalistici ${formatNum(r.defenses.antiBallisticMissile || 0)} · Interplanetari ${formatNum(r.defenses.interplanetaryMissile || 0)}</p>` : ''}
                   <div style="font-size:0.9rem; margin-bottom:8px; display:flex; flex-wrap:wrap; gap:10px;">
                     <span>Risorse:</span>
                     <span class="cost-item text-metal">${resIconTag('metal')} ${formatNum(r.resources?.metal || 0)}</span>

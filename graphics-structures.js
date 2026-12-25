@@ -381,6 +381,20 @@
       c.fill();
     },
 
+    missileSilo(c) {
+      _drawCardBg(c,'#ff9955');
+      _drawPlanetarySurface(c,'#1c2031','#ff9955');
+      for(const [x,y] of [[35,48],[90,32],[63,66]]){
+        _drawMetallicHull(c,p=>{
+          p.moveTo(x-17,96);p.lineTo(x-17,y);p.lineTo(x+17,y);p.lineTo(x+17,96);
+        },'#1d283b','#829ab2','#ff9955');
+        c.beginPath();c.ellipse(x,y,18,8,0,0,2*Math.PI);
+        c.fillStyle='#061320';c.fill();c.strokeStyle='#ffad51';c.stroke();
+        c.beginPath();c.moveTo(x-6,y);c.lineTo(x,y-24);c.lineTo(x+6,y);
+        c.fillStyle='#ff563c';c.fill();
+        _drawPanelLines(c,[[x-12,y+15,x+12,y+15]],'#ffba58');
+      }
+    },
     hiddenBunker(c) {
       _drawCardBg(c, '#ffea00');
       _drawPlanetarySurface(c, '#1a1a22', '#ffea00');
@@ -1089,8 +1103,7 @@
       intergalacticResearchNetwork: RESEARCH_TECHS.intergalacticNetwork,
       lunarEngineering: RESEARCH_TECHS.lunarTech,
       gravitonTech: RESEARCH_TECHS.deathStarTech,
-      allianceDepot: RESEARCH_TECHS.jumpGateTech,
-      missileSilo: PLANETARY_BUILDINGS.hiddenBunker
+      allianceDepot: RESEARCH_TECHS.jumpGateTech
     })
   );
 })();

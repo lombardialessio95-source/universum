@@ -877,6 +877,24 @@
       }
     },
 
+    interplanetaryMissile(c) {
+      _drawCardBg(c, '#ff7043');
+      c.save();
+      c.translate(64,64);
+      c.rotate(Math.PI/5);
+      for(const x of [-10,10]) _drawEngineGlow(c,x,40,13,'#ff632b');
+      _drawMetallicHull(c,p=>{
+        p.moveTo(-26,38);p.lineTo(-11,6);p.lineTo(11,6);p.lineTo(26,38);
+      },'#362838','#af6270','#ff632b');
+      _drawMetallicHull(c,p=>{
+        p.moveTo(-11,34);p.lineTo(-11,-22);p.lineTo(0,-50);p.lineTo(11,-22);p.lineTo(11,34);
+      },'#283851','#ecf4ff','#ff7043');
+      c.fillStyle='#ff4937';
+      c.beginPath();c.moveTo(-10,-23);c.lineTo(0,-50);c.lineTo(10,-23);c.fill();
+      for(const y of [-12,13,22]) c.fillRect(-11,y,22,4);
+      c.restore();
+    },
+
     antiBallisticMissile(c) {
       _drawCardBg(c, '#00e676');
       _drawMetallicHull(c, (p) => {
@@ -951,7 +969,7 @@
     Object.assign({}, SHIP_RENDERERS, DEFENSE_RENDERERS, {
       deathstar: SHIP_RENDERERS.deathStar,
       antiBallisticMissiles: DEFENSE_RENDERERS.antiBallisticMissile,
-      interplanetaryMissiles: DEFENSE_RENDERERS.antiBallisticMissile,
+      interplanetaryMissiles: DEFENSE_RENDERERS.interplanetaryMissile,
       planetaryShield: DEFENSE_RENDERERS.largeShieldDome
     })
   );

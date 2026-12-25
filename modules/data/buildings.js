@@ -134,6 +134,12 @@
       factor: 2.0,
       requirements: { buildings: { naniteFactory: 1 }, researches: { energyTech: 12 } }
     },
+    missileSilo: {
+      id:'missileSilo', name:'Silo missilistico', category:'facility', icon:'🚀',
+      description:'10 posti per livello. Antibalistici dal livello 2, interplanetari dal 4. Gestisci le scorte in Difesa Planetaria.',
+      baseCost:{metal:20000,crystal:20000,deuterium:1000}, factor:2,
+      requirements:{buildings:{shipyard:2}}
+    },
     hiddenBunker: {
       id: 'hiddenBunker',
       name: 'Bunker Sotterraneo',

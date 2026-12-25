@@ -37,6 +37,7 @@
 
     const categoryOf = (r) => {
       const t = `${r.type || ''} ${r.title || ''}`.toLowerCase();
+      if (r.type === 'missile') return { label: 'BOMBARDAMENTO', badge: 'badge-red' };
       if (t.includes('spion') || t.includes('spy')) return { label: 'SPIONAGGIO', badge: 'badge-blue' };
       if (t.includes('occup')) return { label: 'OCCUPAZIONE', badge: 'badge-red' };
       if (t.includes('embargo') || t.includes('blocco')) return { label: 'EMBARGO', badge: 'badge-red' };

@@ -46,6 +46,8 @@
         Object.values(planet.services || {}).some(s=>s?.queue?.length))
       throw Error('Completa prima le code di costruzione, produzione, ricerca e servizi.');
     const next=current-1;
+    if (!isMoon && id==='missileSilo' && window.UniversumMissiles.storage(planet).used>next*10)
+      throw Error('Svuota prima i posti in eccesso nel silo.');
     const buildings={...body.buildings,[id]:next};
     if (!isMoon && id==='deuteriumSynth') buildings.deuteriumSynthesizer=next;
     const changed=isMoon ? {...planet,moon:{...planet.moon,buildings}} : {...planet,buildings};
@@ -271,6 +273,9 @@
     const service = !isDefense && window.UniversumServices?.ids.includes(unitId);
     const reservation = service && window.UniversumServices.quote(universe,unitId,qty);
     if (service && (!Number.isSafeInteger(qty) || qty > reservation.free)) throw Error('Limite imperiale delle navi specialistiche raggiunto.');
+    if (isDefense && unit.siloSlots && (!Number.isSafeInteger(qty) ||
+        qty*unit.siloSlots>window.UniversumMissiles.storage(planet).free))
+      throw Error('Spazio insufficiente nel silo. Anche i missili in coda occupano posti.');
     if (isDefense && unit.maxCount) {
       const existing = Number(planet.defenses[unitId] || 0);
       const queued = planet.defenseQueue

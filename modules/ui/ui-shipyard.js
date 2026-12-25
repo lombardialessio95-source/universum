@@ -22,6 +22,7 @@
     const dict = isDef ? Data.DEFENSES : Data.SHIPS;
     const ownedMap = isDef ? planet.defenses : planet.fleet;
 
+    const silo = isDef && window.UniversumMissiles?.storage(planet);
     const cards = Object.values(dict).filter((u) => isDef || u.specialConstruction !== 'bacino').map((u) => {
       const owned = Number(ownedMap[u.id] || 0);
       const specialist = window.UniversumServices?.ids.includes(u.id);
@@ -39,7 +40,9 @@
         while (maxAffordable && !isCreative && Object.entries(window.UniversumServices.quote(uni,u.id,maxAffordable).cost)
           .some(([k,v])=>planet.resources[k]<v)) maxAffordable--;
       }
-      const quantityMax = u.maxCount || 99999;
+      const spaces = u.siloSlots ? Math.floor(silo.free/u.siloSlots) : 99999;
+      maxAffordable=Math.min(maxAffordable,spaces);
+      const quantityMax = Math.max(1,Math.min(u.maxCount || 99999,spaces));
       return `
         <div class="glass-panel" style="padding:14px; display:flex; flex-direction:column; gap:10px;">
           <div style="display:flex; gap:12px; align-items:flex-start;">
@@ -47,7 +50,7 @@
             <div style="flex:1; min-width:0;">
               <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:6px; margin-bottom:4px;">
                 <strong style="font-size:1.05rem;">${escapeHTML(u.name)}</strong>
-                <span class="badge badge-green">In orbita: ${formatNum(owned)}</span>
+                <span class="badge badge-green">${u.siloSlots?'Nel silo':'In orbita'}: ${formatNum(owned)}</span>
               </div>
               <p class="text-muted" style="font-size:0.86rem;">${escapeHTML(u.description)}</p>
             </div>
@@ -74,9 +77,10 @@
             ).join('')}
             <button type="button" class="btn btn-blue btn-sm btn-qty-max" data-uid="${u.id}" data-max="${maxAffordable}">MAX</button>
           </div>
-          <button type="button" class="btn btn-green btn-produce-unit" data-uid="${u.id}" ${(!req.met && !isCreative) ? 'disabled' : ''}>
-            PRODUCI UNITÀ
+          <button type="button" class="btn btn-green btn-produce-unit" data-uid="${u.id}" ${(!spaces || (!req.met && !isCreative)) ? 'disabled' : ''}>
+            ${spaces ? 'PRODUCI UNITÀ' : 'SILO PIENO'}
           </button>
+          ${u.siloSlots && owned ? `<button type="button" class="btn btn-ghost btn-sm" data-scrap="${u.id}">Smantella scorte</button>` : ''}
         </div>
       `;
     }).join('');
@@ -86,11 +90,17 @@
         <button type="button" id="tab-btn-ships" class="btn ${!isDef ? 'btn-blue' : 'btn-ghost'}" style="flex:1;">${svgIcon('rocket')} CANTIERE NAVALE</button>
         <button type="button" id="tab-btn-defense" class="btn ${isDef ? 'btn-blue' : 'btn-ghost'}" style="flex:1;">${svgIcon('shield')} DIFESA PLANETARIA</button>
       </div>
+      ${silo ? `<section class="glass-panel" style="padding:14px;margin-bottom:12px">
+        <strong>Silo missilistico · ${silo.used}/${silo.capacity} posti occupati</strong>
+        <p>${silo.queued} posti in coda · ${silo.free} liberi · Gittata ${window.UniversumMissiles.range(uni.researches)} sistemi</p>
+        <p class="text-muted">Antibalistico 1 posto · Interplanetario 2 posti. Usa Galassia → Bombarda per lanciare.</p>
+      </section>` : ''}
       <div style="display:grid; grid-template-columns:repeat(auto-fill, minmax(min(100%, 310px), 1fr)); gap:12px;">
         ${cards}
       </div>
     `;
 
+    viewport.querySelectorAll('[data-scrap]').forEach(btn=>btn.addEventListener('click',()=>UI.missileOrder(uni,planet,btn.dataset.scrap)));
     document.getElementById('tab-btn-ships')?.addEventListener('click', () => {
       st.shipyardTab = 'ships';
       UI.switchView('shipyard');
@@ -198,7 +208,7 @@
       const u = dict[btn.dataset.uid];
       if (!u) return;
       const req = Data.checkRequirements(u.requirements, planet, uni, false);
-      setDisabled(btn, !isCreative && !req.met);
+      setDisabled(btn, (!isCreative && !req.met) || Boolean(u.siloSlots && window.UniversumMissiles.storage(planet).free<u.siloSlots));
     });
     document.querySelectorAll('.btn-qty-max').forEach((btn) => {
       const u = dict[btn.dataset.uid];
@@ -206,7 +216,8 @@
       if (window.UniversumServices?.ids.includes(u.id)) return;
       const cost = Engine.getUnitCostAdjusted(planet, u.id, isDef);
       const maxBy = (v, c) => (c > 0 ? Math.floor(v / c) : 999999);
-      const max = String(isCreative ? 100 : Math.max(0, Math.min(maxBy(res.metal, cost.metal), maxBy(res.crystal, cost.crystal), maxBy(res.deuterium, cost.deuterium), u.maxCount ? 1 : 99999)));
+      const limit=u.siloSlots ? Math.floor(window.UniversumMissiles.storage(planet).free/u.siloSlots) : 99999;
+      const max = String(Math.min(limit,isCreative ? 100 : Math.max(0, Math.min(maxBy(res.metal, cost.metal), maxBy(res.crystal, cost.crystal), maxBy(res.deuterium, cost.deuterium), u.maxCount ? 1 : 99999))));
       if (btn.dataset.max !== max) btn.dataset.max = max;
     });
   };

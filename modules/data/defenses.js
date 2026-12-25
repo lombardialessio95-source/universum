@@ -140,15 +140,23 @@
       icon: '🎯',
       description: 'Intercetta e distrugge in volo i missili interplanetari nemici prima dell’impatto.',
       cost: { metal: 8000, crystal: 0, deuterium: 2000 },
+      siloSlots: 1,
       hull: 8000,
-      shield: 1,
-      attack: 1,
+      shield: 0,
+      attack: 0,
       speed: 0,
       cargo: 0,
       fuelConsumption: 0,
       complexity: 4,
-      requirements: { buildings: { shipyard: 2 } },
+      requirements: { buildings: { shipyard: 2, missileSilo: 2 } },
       rapidFire: {}
+    },
+    interplanetaryMissile: {
+      id:'interplanetaryMissile', name:'Missile Interplanetario', icon:'🚀',
+      description:'Occupa 2 posti. Lancialo dalla Galassia contro le difese planetarie. Danno base 12.000. Nessuna riparazione automatica.',
+      cost:{metal:12500,crystal:2500,deuterium:10000}, siloSlots:2,
+      hull:15000, shield:0, attack:0, speed:0, cargo:0, fuelConsumption:0, complexity:5,
+      requirements:{buildings:{shipyard:2,missileSilo:4},researches:{impulseDrive:1}}, rapidFire:{}
     },
     spaceTrap: {
       id: 'spaceTrap',
