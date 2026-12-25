@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "version": "red859c14e18488dc2800",
+  "version": "re2b36704bbfcccc9290c",
   "workerHash": "e6113328911026127c7b936a2bc671e2eddf4a68cf7f6168b1138fb7daa1e923",
   "files": {
     "app.html": "ea1030474c6cfa383d9a12c35dc2f48164e7f4d5b3ded0cb01044ddb851bfbe3",
@@ -80,7 +80,7 @@
     "style.css": "707ffeb40008153131737aaaa16507a5ce285bb663e461ccd965c98c5f976fc0",
     "tutorial.js": "2be18f4128adec5d2cc4d8bcadcd95b9bf160bf23f91377298011cd9842b55b7",
     "ui-core.js": "fa5a6d0354d73bf3f3e309d64696323e14f18d91fc5169c438bafbe7e6df0816",
-    "ui-fleet-movements.js": "4fad68a34499dbd742f0b3669250391090650b518ef1ecbaedab082ceba8f4f7",
+    "ui-fleet-movements.js": "8317c7f73f00b8973298635b7b47494ff97c21a940c38e7acb44b91d6e0f6c5c",
     "ui-guide.js": "6eacbe0d45ef97df0e9c5aec793280cc38dd79ee16e41f79b2c16dc5ac6f9ac3",
     "ui-social.js": "8cf3795bc79c8ebf116110aff5f9d4ae3830b1cbb4fd2a35264bf5769c7f79b4",
     "update-client.js": "6dc4d60e8ab06b2959cb4e4e4cb05619bcd98c762f4a472518af2a2337b81e7f"

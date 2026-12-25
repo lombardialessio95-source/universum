@@ -10,6 +10,7 @@
     attack: { label: 'Attacco', badge: 'badge-red' },
     spy: { label: 'Spionaggio', badge: 'badge-blue' },
     raid: { label: 'Razzia', badge: 'badge-red' },
+    incursion: { label: 'Incursione Planetaria', badge: 'badge-red' },
     colonize: { label: 'Colonizzazione', badge: 'badge-green' },
     transport: { label: 'Trasporto', badge: 'badge-blue' },
     deploy: { label: 'Schieramento', badge: 'badge-green' },
@@ -174,8 +175,8 @@
                 const totalMs = Math.max(1000, endTs - startTs);
                 const progressPct = Math.min(100, Math.max(4, Math.round(((now - startTs) / totalMs) * 100)));
                 const fuelPct = Number(f.fuelPercent || f.speedPct || 100);
-                const expH = f.exploreHours || f.expeditionHours;
-                const ransomObj = f.ransomDemand || f.ransom;
+                const expH = ['explore','expedition'].includes(f.mission) && (f.exploreHours || f.expeditionHours);
+                const ransomObj = ['embargo','blockade','occupy'].includes(f.mission) && (f.ransomDemand || f.ransom);
                 const isGalatticaReturn = f.mission === 'galattica-return' || f.isGalatticaReturn;
 
                 const shipBadges = Object.entries(f.ships || {})
