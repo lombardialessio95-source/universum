@@ -83,3 +83,13 @@ Lo [stato iniziale](https://github.com/lombardialessio95-source/universum/blob/a
 **Atteso** · La produzione oraria riportata in Panoramica riflette il nuovo livello della miniera.  
 **Osservato** · Il lavoro era sparito dalla coda e il saldo energetico era già cambiato. La Panoramica mostrava ancora la produzione di cristallo precedente e il numero di campi occupati precedente. All’apertura di Edifici e risorse la miniera risultava ampliata e la produzione indicata era più alta.  
 **Impatto** · Si può sottostimare la produzione disponibile. Nessuna perdita di risorse accertata. Non è nota la durata del disallineamento.
+
+
+## A01 · Rapporto di assenza online
+
+**Ora italiana** · 25/12/2026, circa le 23:44  
+**Schermata** · Rapporto di assenza online e Panoramica al rientro.  
+**Azione** · Rientro nella partita online.  
+**Atteso** · Consultare il riepilogo della produzione maturata e lo stato delle lavorazioni.  
+**Osservato** · Il rapporto indicava un’assenza di 00:24:50 e «Produzione non ricostruibile dai salvataggi disponibili». Nella schermata iniziale sottostante una ricerca con fine prevista alle 23:31:59 figurava ancora attiva a 0 s.  
+**Impatto** · Dal rapporto non era possibile quantificare la produzione del periodo. Il primo fotogramma non permette di stabilire se la coda fosse ancora in aggiornamento. Nessuna perdita accertata.
