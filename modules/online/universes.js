@@ -646,7 +646,7 @@
 
     const fleetsInFlight = activeFleetsSnap.docs.map((d) => Object.assign({ id: d.id }, d.data()));
 
-    const msgQuery=uniRef.collection('messages').where('recipientUid','==',user.uid).orderBy('timestamp','desc').limit(20);
+    const msgQuery=uniRef.collection('messages').where('recipientUid','==',user.uid).orderBy('timestamp','desc').limit(recovered ? 20 : 6);
     const msgSnap = recovered ? requireServerSnapshot(await msgQuery.get({source:'server'})) :
       await msgQuery.get().catch(() => ({ docs: [] }));
     if (recovered) {

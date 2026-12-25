@@ -47,6 +47,14 @@
     const Siege = window.UniversumSiege;
     const pIdx = UI.getActivePlanetIndex();
     const planet = UI.getActivePlanet();
+    const targetKey = () => [st.fleetTarget.g,st.fleetTarget.s,st.fleetTarget.p].join(':');
+    const ownColony = uni.planets.find(p => p !== planet && p.coords &&
+      [p.coords.g,p.coords.s,p.coords.p].join(':') === targetKey());
+    // Su una colonia propria richiedi una scelta, senza togliere le azioni di liberazione.
+    if (st.attackChoice?.generation !== UI._ordinaryEntryGeneration || st.attackChoice?.key !== targetKey()) st.attackChoice = null;
+    if (st.fleetMission === 'attack' && ownColony && !ownColony.occupation && !ownColony.embargo && !st.attackChoice)
+      st.fleetMission = '';
+    if (!ownColony && !st.fleetMission) st.fleetMission = 'attack';
     const Hangars = window.UniversumHangars;
     const mothers = Hangars && Number(planet?.fleet?.mothership || 0) ? Hangars.normalizePlanet(planet) : [];
     if (st.fleetHangarPlanetId !== planet.id || st.fleetHangarGeneration !== UI._ordinaryEntryGeneration) {
@@ -255,6 +263,7 @@
           <div class="form-group">
             <label>Tipo Missione</label>
             <select id="flt-mission-select" class="form-control">
+              ${!st.fleetMission ? '<option value="" selected disabled>Colonia propria · scegli la missione</option>' : ''}
               <option value="attack" ${st.fleetMission === 'attack' ? 'selected' : ''}>Attacca Bersaglio</option>
               <option value="incursion" ${st.fleetMission === 'incursion' ? 'selected' : ''}>Incursione Planetaria (Navi Madre e Caccia imbarcati)</option>
               <option value="spy" ${st.fleetMission === 'spy' ? 'selected' : ''}>Spionaggio</option>
@@ -354,7 +363,7 @@
             ${raidError?`<div class="text-danger">Requisiti mancanti: ${escapeHTML(raidError)}</div>`:''}
           </div>` : ''}
           ${flightError ? `<div class="text-danger">${escapeHTML(flightError)}</div>` : ''}
-          <button type="button" id="btn-launch-fleet" class="btn btn-green" style="width:100%;" ${flightError || specialistCargoInvalid(st.fleetCargo) || usedSlots >= maxSlots || (st.fleetMission==='incursion' && raidError) ? 'disabled' : ''}>
+          <button type="button" id="btn-launch-fleet" class="btn btn-green" style="width:100%;" ${!st.fleetMission || flightError || specialistCargoInvalid(st.fleetCargo) || usedSlots >= maxSlots || (st.fleetMission==='incursion' && raidError) ? 'disabled' : ''}>
             ${svgIcon('rocket')} ${usedSlots >= maxSlots ? `SLOT FLOTTA PIENI (${usedSlots}/${maxSlots})` : 'INVIA FLOTTA IN MISSIONE'}
           </button>
         </div>
@@ -433,7 +442,7 @@
       }
       if (flightStats.specialistTravel) {
         const button = document.getElementById('btn-launch-fleet');
-        if (button) button.disabled=Boolean(flightError || usedSlots>=maxSlots || specialistCargoInvalid(current));
+        if (button) button.disabled=Boolean(!st.fleetMission || flightError || usedSlots>=maxSlots || specialistCargoInvalid(current));
       }
       const load = Object.values(current).reduce((a,b) => a + b, 0);
       const percent = cargoUsable ? Math.round(load / cargoUsable * 100) : 0;
@@ -507,7 +516,14 @@
       });
     });
 
-    document.getElementById('btn-fleet-all')?.addEventListener('click', () => {
+    // Il blur su una coordinata ricreava il pulsante tra mousedown e click.
+    const allButton = document.getElementById('btn-fleet-all');
+    allButton?.addEventListener('mousedown', e => {
+      if (e.button === 0 && document.activeElement?.matches('#flt-target-g,#flt-target-s,#flt-target-p,#flt-explore-hours,.fleet-ship-input'))
+        e.preventDefault();
+    });
+    allButton?.addEventListener('click', () => {
+      syncTarget();
       st.fleetHangarIds = [];
       for (const s of availableShips) st.fleetSelection[s.id] = getShipAvail(s.id);
       UI.renderCurrentView();
@@ -530,6 +546,7 @@
 
     document.getElementById('flt-mission-select')?.addEventListener('change', (e) => {
       syncTarget();
+      st.attackChoice = st.fleetMission === 'attack' && ownColony ? {generation:UI._ordinaryEntryGeneration,key:targetKey()} : null;
       if (e.target.value==='raid' || raiding) {
         st.fleetSelection={};
         st.fleetHangarIds=[];
@@ -558,6 +575,7 @@
     document.getElementById('btn-launch-fleet')?.addEventListener('click', async () => {
       if (UI.blockPendingMutation(uni)) return;
       syncTarget();
+      if (!st.fleetMission) return;
       try {
         let missionObj;
         const opts = {

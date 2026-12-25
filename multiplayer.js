@@ -28,6 +28,7 @@ window.UniversumMP = {
   resolveArrivedOnlineFleets: window.__UniversumMPModules.resolveArrivedOnlineFleets,
   migrateOnlineFleets: window.__UniversumMPModules.migrateOnlineFleets,
   repairStuckMissions: window.__UniversumMPModules.repairStuckMissions,
+  listenDiary: window.__UniversumMPModules.listenDiary,
   getReports: window.__UniversumMPModules.getReports,
   deleteReport: window.__UniversumMPModules.deleteReport,
   deleteAllReports: window.__UniversumMPModules.deleteAllReports,

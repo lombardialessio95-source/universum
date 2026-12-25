@@ -13,6 +13,21 @@
 
 
 
+  // Un solo flusso per sessione, senza interrogazioni a ogni tick.
+  function listenDiary(uniId, callback) {
+    const uid = getAuth()?.currentUser?.uid;
+    if (!uid || !uniId) return;
+    let active = true;
+    const stop = getDB().collection('online_universes').doc(uniId).collection('messages')
+      .where('recipientUid', '==', uid).orderBy('timestamp', 'desc').limit(6)
+      .onSnapshot({includeMetadataChanges:true}, snap => {
+        if (!active || getAuth()?.currentUser?.uid !== uid ||
+            snap.metadata?.fromCache || snap.metadata?.hasPendingWrites) return;
+        callback(snap.docs.map(d => d.data()));
+      }, error => console.warn('[MP] Diario non aggiornato:', error.code));
+    return () => { active = false; stop(); };
+  }
+
   async function getReports(uniId, propagateError = false) {
     const auth = getAuth();
     const db = getDB();
@@ -386,6 +401,6 @@
       }, () => {});
   }
 
-  Object.assign(G, { getReports, deleteReport, deleteAllReports, getLeaderboard, sendChatMessage, listenChat, _getPrivateChatId, getUniversePlayers, sendPrivateMessage, listenPrivateConversations, listenPrivateMessages, _deleteCollectionDocs, leaveOnlineUniverse, deleteOnlineUniverse, listenUniverseDeleted });
+  Object.assign(G, { listenDiary, getReports, deleteReport, deleteAllReports, getLeaderboard, sendChatMessage, listenChat, _getPrivateChatId, getUniversePlayers, sendPrivateMessage, listenPrivateConversations, listenPrivateMessages, _deleteCollectionDocs, leaveOnlineUniverse, deleteOnlineUniverse, listenUniverseDeleted });
 
 })();

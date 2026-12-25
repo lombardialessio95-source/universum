@@ -75,6 +75,19 @@
       ...groups.flatMap(group=>group.list.map(job=>[job.workId ||= S.uid(),job.endTime,job.nextUnitEndTime,job.remaining,job.reason]))
     ].join('|');
     if (table._stateKey === stateKey) return;
+    // Aggiorna i dati della stessa Panoramica solo quando cambiano le code.
+    if (table._stateKey !== undefined) {
+      const fields = document.getElementById('overview-fields');
+      if (fields) {
+        fields.textContent = `${D.getUsedFields(p)} / ${D.getMaxFields(p)}`;
+        const prod = window.UniversumEngine.getPlanetProduction(p,u);
+        for (const key of ['metal','crystal','deuterium']) {
+          const el = document.querySelector('.overview-production-value.text-' + key);
+          const value = prod[key+'PerHour'];
+          if (el) el.textContent = (value >= 0 ? '+' : '') + UI.formatNum(value);
+        }
+      }
+    }
     table._stateKey = stateKey;
     const rows = [];
     for (const id of S.ids) {
@@ -89,7 +102,7 @@
       const label = esc(line.dict[j.id]?.name || j.id);
       const end = line.lot ? j.nextUnitEndTime + (j.remaining-1)*j.unitDurationSec*1000 : j.endTime;
       const status = line.service ? (p.services[line.service].suspended?'Sospesa': 'In attesa') :
-        (line.lot && i ? 'In attesa' : !end ? 'Sospesa' : 'Attiva') + (j.serviceCost?' · automatica':' · manuale');
+        (line.lot && i ? 'In attesa' : !end ? 'Sospesa' : end <= Date.now() ? 'In aggiornamento' : 'Attiva') + (j.serviceCost?' · automatica':' · manuale');
       const start = line.lot ? j.nextUnitEndTime - j.unitDurationSec*1000 : j.startTime;
       const timing = end ? ` · fine ${new Date(end).toLocaleString('it-IT')} <span class="live-timer" data-end="${end}"></span>` : ' · fine da determinare';
       rows.push(`<div class="glass-panel" style="padding:10px"><strong>${label}</strong> · ${status} ·

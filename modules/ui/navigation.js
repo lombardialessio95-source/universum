@@ -169,6 +169,23 @@
   };
 
 
+  function diaryHTML(uni) {
+    const {escapeHTML} = UI;
+    const messages = (uni.messages || []).slice(0, 6);
+    return messages.map((m) => `
+              <div style="border-left:3px solid ${m.type === 'combat' ? 'var(--btn-red)' : 'var(--btn-blue)'}; padding-left:10px;">
+                <div style="font-weight:700; font-size:0.95rem;">${escapeHTML(m.title)}</div>
+                ${(m.timestamp || m.time) ? `<div class="text-muted" style="font-size:0.78rem;">${new Date(m.timestamp || m.time).toLocaleString('it-IT')}${m.type ? ` • ${escapeHTML(String(m.type).toUpperCase())}` : ''}</div>` : ''}
+                <div class="text-muted" style="font-size:0.88rem; white-space:pre-line;">${escapeHTML(m.body)}</div>
+              </div>
+            `).join('');
+  }
+
+  UI.refreshDiary = function () {
+    const panel = document.getElementById('overview-diary');
+    if (panel) panel.innerHTML = diaryHTML(UI.state.currentUniverse);
+  };
+
   UI.renderOverview = function (viewport) {
     const { escapeHTML, formatNum, formatDuration, svgIcon, resIconTag, artTag } = UI;
     const st = UI.state;
@@ -183,7 +200,6 @@
 
     const incoming = uni.incomingAttacks || [];
     const flights = uni.fleetsInFlight || [];
-    const messages = (uni.messages || []).slice(0, 6);
 
     viewport.innerHTML = `
       <div style="display:flex; flex-direction:column; gap:14px;">
@@ -207,7 +223,7 @@
               </div>
               <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px; font-size:0.95rem;">
                 <div>Coordinate: <strong class="text-crystal">[${planet.coords.g}:${planet.coords.s}:${planet.coords.p}]</strong></div>
-                <div>Campi: <strong>${usedFields} / ${maxFields}</strong></div>
+                <div>Campi: <strong id="overview-fields">${usedFields} / ${maxFields}</strong></div>
                 <div>Temperatura: <strong>${planet.minTemp}°C / ${planet.maxTemp}°C</strong></div>
                 <div>Velocità: <strong class="text-metal">${Engine.getEffectiveSpeed(uni)}x</strong></div>
               </div>
@@ -271,14 +287,8 @@
 
         <div class="glass-panel" style="padding:14px;">
           <h3 style="font-size:0.95rem; color:var(--res-crystal); margin-bottom:10px;">DIARIO DI BORDO</h3>
-          <div style="display:flex; flex-direction:column; gap:8px;">
-            ${messages.map((m) => `
-              <div style="border-left:3px solid ${m.type === 'combat' ? 'var(--btn-red)' : 'var(--btn-blue)'}; padding-left:10px;">
-                <div style="font-weight:700; font-size:0.95rem;">${escapeHTML(m.title)}</div>
-                ${m.time ? `<div class="text-muted" style="font-size:0.78rem;">${new Date(m.time).toLocaleString('it-IT')}${m.type ? ` • ${escapeHTML(String(m.type).toUpperCase())}` : ''}</div>` : ''}
-                <div class="text-muted" style="font-size:0.88rem; white-space:pre-line;">${escapeHTML(m.body)}</div>
-              </div>
-            `).join('')}
+          <div id="overview-diary" style="display:flex; flex-direction:column; gap:8px;">
+            ${diaryHTML(uni)}
           </div>
         </div>
       </div>

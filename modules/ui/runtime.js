@@ -64,7 +64,7 @@
   UI.cleanupMultiplayerListeners = function () {
     const st = UI.state;
     try { UI.stopChatListeners(); } catch (error) { console.warn('[MP] Arresto chat:',error); }
-    for (const key of ['unsubServerListener','unsubFleetsListener','unsubOwnFleetsListener','unsubOwnPlanetsListener']) {
+    for (const key of ['unsubServerListener','unsubFleetsListener','unsubOwnFleetsListener','unsubOwnPlanetsListener','unsubDiaryListener']) {
       const unsubscribe=st[key];st[key]=null;
       if (typeof unsubscribe==='function') {
         try { unsubscribe(); } catch (error) { console.warn('[MP] Arresto listener:',error); }
@@ -351,6 +351,17 @@
       st.galaxyG = home.coords.g;
       st.galaxyS = home.coords.s;
       st.fleetTarget = { g: home.coords.g, s: home.coords.s, p: home.coords.p };
+    }
+
+    if (window.UniversumMP?.listenDiary) {
+      st.unsubDiaryListener = window.UniversumMP.listenDiary(universe.id, reports => {
+        if (!isCurrent()) return;
+        // I rapporti locali del bacino usano time e non provengono da Firestore.
+        const local = (universe.messages || []).filter(m => m.time && !m.timestamp);
+        universe.messages = [...reports, ...local]
+          .sort((a,b) => (b.timestamp || b.time) - (a.timestamp || a.time)).slice(0, 6);
+        if (st.currentView === 'overview') UI.refreshDiary();
+      });
     }
 
     if (window.UniversumMP?.listenUniverseDeleted) {

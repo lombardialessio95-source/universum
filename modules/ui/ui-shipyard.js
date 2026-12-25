@@ -92,6 +92,7 @@
       </div>
       ${silo ? `<section class="glass-panel" style="padding:14px;margin-bottom:12px">
         <strong>Silo missilistico · ${silo.used}/${silo.capacity} posti occupati</strong>
+        ${silo.used > silo.capacity ? '<p class="text-muted">Le scorte oltre la capienza sono conservate. Per costruire altri missili, amplia il silo o libera posti.</p>' : ''}
         <p>${silo.queued} posti in coda · ${silo.free} liberi · Gittata ${window.UniversumMissiles.range(uni.researches)} sistemi</p>
         <p class="text-muted">Antibalistico 1 posto · Interplanetario 2 posti. Usa Galassia → Bombarda per lanciare.</p>
       </section>` : ''}
