@@ -44,8 +44,8 @@ Analisi sulla C05 ufficiale `r97fe2b5010d11ab70380`, main [69ec6f80af83cac023bf5
 
 | ID | Problema | Intervento previsto | Prove di diagnosi | Commit correzione | Stato |
 | --- | --- | --- | --- | --- | --- |
-| R01 | Riscatto dell'Occupazione azzerato durante la preparazione della flotta. | Conservare i tre importi durante ogni ridisegno della schermata e trasmettere esattamente il valore confermato, compreso lo zero volontario. | Chromium isolato 360/1280 px: invio diretto simulato corretto, dopo +10 tutti gli importi diventano zero. Firestore in memoria: importi non nulli preservati alla partenza e all'arrivo Legacy/V2. | — | APERTA — bug confermato, rinviato |
-| F03 | Attacco a una propria colonia libera senza conferma del rischio, anche dopo la scelta esplicita della missione. | Preferenza del PROPRIETARIO per allerta grafica dedicata prima della partenza, mantenendo la possibilità di attacco. Distinguere le azioni di liberazione e preservare il Mercante di Lune. Valutare eventuale divieto separatamente, senza introdurlo automaticamente. | Chromium isolato 360/1280 px: selezione Attacca e lancio simulato senza dialogo. Firestore in memoria: attaccante e difensore coincidono, combattimento risolto con perdite/bottino sulla colonia di prova. | — | APERTA — comportamento confermato, intervento rinviato |
+| R01 | Riscatto dell'Occupazione azzerato durante la preparazione della flotta. | La bozza viene conservata a ogni input e ridisegno; zero volontario preservato. | Chromium 360/1280, quantità, +10, Tutti, Azzera, coordinate, redraw, zero esplicito, invio online/offline simulato. Backend Legacy/V2, pagamento e rientro con regressioni esistenti. | 24a2fc6 | Completata, verificata e pubblicata (C06) |
+| F03 | Attacco a una propria colonia libera senza conferma del rischio, anche dopo la scelta esplicita della missione. | Allerta grafica dedicata prima della partenza da pianeta o Galattica, con conferma esplicita, mantenute liberazione e possibilità di attacco. | Chromium 360/1280, rifiuto, Escape, conferma, cambio account e ordine, Galattica, trasporto e liberazione; annullamento senza invio. | 24a2fc6 | Completata, verificata e pubblicata (C06) |
 
 ### R01 · Diagnosi riproducibile
 
@@ -63,3 +63,28 @@ Analisi sulla C05 ufficiale `r97fe2b5010d11ab70380`, main [69ec6f80af83cac023bf5
 - Criteri futuri: usare una conferma coerente con C05, nominando pianeta, coordinate e possibili perdite. Annullamento senza partenza, debiti o consumo di slot. Conferma esplicita riferita all'ordine effettivo, ricontrollo di stato/pianeta/account e proprietà prima del lancio, nessuna doppia partenza. Esaminare anche le partenze dalla Galattica, gli altri ordini ostili e la funzione Scaccia Flotta; non ostacolare trasporto, schieramento o liberazione. Mantenere inalterate le missioni già in viaggio e le meccaniche di creazione delle Lune. Nessun divieto generale richiesto.
 
 Limiti: prove client e motore online con browser isolato e Firestore simulato, regole Git esaminate staticamente; nessuna missione o pagamento reale, nessuna modifica a Firebase, diario o salvataggi.
+
+
+## C06 · 27 dicembre 2026
+
+Fonti · Diario HEAD [fa18435318c591ea3aa7b207024111933d558473](https://github.com/lombardialessio95-source/universum/commit/fa18435318c591ea3aa7b207024111933d558473), registro main 5214a0396acb3b99343421faa46639d7ae49e9af. Versione di partenza C05 `r97fe2b5010d11ab70380`, manifest ufficiale identico. Commit funzionale [24a2fc6f3bef2c30f6181dd95866bd0aa65d22fb](https://github.com/lombardialessio95-source/universum/commit/24a2fc6f3bef2c30f6181dd95866bd0aa65d22fb), release `r8276e67ed25f7e9c8198`. GitHub Actions e Pages completate con successo; confronto byte per byte del manifest, service worker e sei asset modificati, identici. 70/70 suite JavaScript, 45/45 casi B-TIME-01, sette script browser superati. Test mirati in [smoke_controllo_c06.py](../tests/smoke_controllo_c06.py), [test_b_time_01.js](../tests/test_b_time_01.js) e [test_mbatch_economy.js](../tests/test_mbatch_economy.js). Rapporto in Libreria `UNIVERSUM_C06_Rapporto.txt`.
+
+Le due voci dirette R01 e F03, sopra, sono state chiuse in questa release. F03 resta l'allerta di attacco proprio. F05 è il nuovo ID canonico assegnato alla diversa osservazione F03 del diario. F04 è preservato.
+
+| ID | Problema | Soluzione / esito | Prova mirata | Commit | Stato |
+| --- | --- | --- | --- | --- | --- |
+| F05 | F03 del diario: stima di viaggio e carburante con squadrone vuoto. | Trattino per il preventivo finché non si selezionano navi disponibili; invio disabilitato senza navi. | C05 mostra 1 D senza squadrone. C06 non mostra un costo/durata fittizi, su 360/1280. Preventivi reali invariati; regressioni navi speciali e missioni. | 24a2fc6 | Completata, verificata e pubblicata |
+| F04 | Countdown della Panoramica inizialmente --:-- pur con ETA disponibile. | Stessa formattazione dal primo rendering e in ogni tick, anche durante l'esplorazione. ETA mancante resta --:--. | ETA fissa 00:21:44 in entrambe le viste, due tick, cambio pianeta, hidden/rientro simulato, assenza ETA, ritorno ed esplorazione. | 24a2fc6 | Completata, verificata e pubblicata per il timer |
+| A04 | Intervallo "Assenza" ambiguo rispetto a due consultazioni del browser. | Dicitura "Periodo dall'ultimo salvataggio registrato" e spiegazione del periodo effettivamente coperto. Nessuna modifica all'economia. | Checkpoint sintetici 484 s e 2820 s, cristallo 567/h, corrispondenza integrale di produzione e saldo. Browser 00:08:04. | 24a2fc6 | Completata, verificata e pubblicata per la dicitura |
+| A02 | Testo accessibile "✓undefined" segnalato una volta al rientro. | Origine non identificata; nessun intervento speculativo. | Entrata online simulata con rapporto, nessun messaggio corrispondente; esaminate chiamate di notifica. | — | APERTA — non riprodotta, in osservazione |
+| A03 | Etichetta e percentuali del pianeta precedente in lettura interrotta. | Nessun difetto riprodotto; mantenuto il selettore. | Scelta effettiva di colonia con risorse diverse su 360/1280; testo del pulsante, titolo, pianeta effettivo e saldo coerenti. | — | APERTA — non riprodotta, in osservazione |
+
+### Limiti e diagnosi F04/A04
+
+- F04 · Rapporto di consegna e rientro registrato con il resolver puntuale o tardivo: deadline conservata, timestamp di completamento all'elaborazione, accredito nave una sola volta e nessuna nuova tratta. Le 34m37s tra i rapporti non misurano il volo. Riutilizzate anche le prove B-TIME-01 su esplorazione/entrambe le alias, con ETA preservata e nessun replay. Nessun riscontro di nave indisponibile dopo completamento fresco. Nessuna modifica al resolver, alla durata delle missioni o ai documenti flotta.
+- A04 · Le due letture distanti 47 minuti non determinano il checkpoint. Le finestre sintetiche di 8m04s e 47 minuti a tasso fisso producono accrediti corretti. Conservata la salvaguardia A01 e copertura solo dei pianeti verificabili.
+- F03 · Confirm in-game, ricontrollo del pianeta e della sessione locale e dell'ordine. Scaccia Flotta conserva il comportamento di liberazione, Mercante di Lune e combattimenti invariati. Nessun divieto generale né regola Firestore nuova. La proprietà è verificata nello stato del client, con i controlli di lancio server preesistenti.
+- A02/A03 · Restano da riprodurre eventuali discrepanze effettive nella partita, senza assumere come bug una lettura esterna interrotta. Non comunicare come correzioni.
+- Compatibilità online verificata con simulazione, browser Chromium e Firestore mock. Nessun accesso alla partita reale o scritture su salvataggi reali. Nessun intervento sul diario o sulle meccaniche di produzione, combattimento o viaggio.
+
+Comunicazioni C06 · R01, F03, F04, F05 e A04 pronte per il riepilogo unico, da confrontare con posta inviata. Nessuna email fra 00:00 e 07:00.
