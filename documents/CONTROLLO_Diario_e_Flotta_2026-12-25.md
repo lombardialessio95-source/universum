@@ -121,3 +121,13 @@ Lo [stato iniziale](https://github.com/lombardialessio95-source/universum/blob/a
 **Atteso** · Con lo squadrone vuoto, indicare che tempi e consumi dipendono dalle navi da scegliere oppure specificare che si tratta di una stima preliminare.  
 **Osservato** · Tutte le quantità erano a zero, la stiva indicava 0 / 0 e la missione era ancora da scegliere. Il modulo mostrava 1 D di carburante riservato e un viaggio di 19:26:50, poi 04:21:41 al cambio di destinazione.  
 **Impatto** · Si possono scambiare questi valori per tempi e costi di una flotta già configurata. Nessun invio in questa fase e nessun addebito accertato.
+
+
+## A04 · Intervallo coperto dal rapporto di assenza
+
+**Ora italiana** · 26/12/2026, circa le 14:40  
+**Schermata** · Rapporto di assenza online, Panoramica e Riepilogo imperiale.  
+**Azione** · Rientro online e consultazione delle scorte dopo una consegna.  
+**Atteso** · Poter ricostruire il periodo a cui si riferisce la produzione indicata.  
+**Osservato** · Tra le due letture nel browser sono trascorsi circa 47 minuti, dalle 13:53 alle 14:40. Il rapporto indicava «Assenza 00:08:04» e produzione calcolata per tutti i pianeti. Su un pianeta il cristallo era passato da circa 3.500 a 4.640 con una produzione indicata di 6.420 all’ora. La consegna riportata riguardava solo metallo. Dal browser non è possibile accertare la durata della disconnessione effettiva, eventuali accessi intermedi o altri movimenti nel frattempo.  
+**Impatto** · Il riepilogo non permette di riconciliare il saldo con tutto l’intervallo fra le letture. Nessuna perdita accertata.
