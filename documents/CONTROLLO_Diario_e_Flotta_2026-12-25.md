@@ -112,3 +112,12 @@ Lo [stato iniziale](https://github.com/lombardialessio95-source/universum/blob/a
 **Atteso** · Il testo del pulsante e la sua etichetta accessibile identificano lo stesso pianeta.  
 **Osservato** · In una lettura del browser l’etichetta indicava il pianeta precedente, mentre il testo del pulsante e il titolo degli edifici indicavano quello corrente. Anche le percentuali di riempimento lette dal browser coincidevano con quelle del pianeta precedente. La lettura è avvenuta dopo un’interruzione dello strumento di navigazione. Non è accertato se la discrepanza fosse presente nel gioco o solo nella lettura esterna.  
 **Impatto** · Identificazione incerta del pianeta dalla sola etichetta accessibile. Nessun ordine errato osservato.
+
+## F03 · Stima del viaggio senza navi selezionate
+
+**Ora italiana** · 26/12/2026, circa le 07:47  
+**Schermata** · Flotta e missioni, selezione squadrone e gestione stiva.  
+**Azione** · Apertura del modulo e scelta di un altro pianeta proprio prima di selezionare le navi e la missione.  
+**Atteso** · Con lo squadrone vuoto, indicare che tempi e consumi dipendono dalle navi da scegliere oppure specificare che si tratta di una stima preliminare.  
+**Osservato** · Tutte le quantità erano a zero, la stiva indicava 0 / 0 e la missione era ancora da scegliere. Il modulo mostrava 1 D di carburante riservato e un viaggio di 19:26:50, poi 04:21:41 al cambio di destinazione.  
+**Impatto** · Si possono scambiare questi valori per tempi e costi di una flotta già configurata. Nessun invio in questa fase e nessun addebito accertato.
