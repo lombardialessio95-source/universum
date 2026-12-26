@@ -140,3 +140,10 @@ Lo [stato iniziale](https://github.com/lombardialessio95-source/universum/blob/a
 **Atteso** · Leggere il tempo residuo del volo anche in Panoramica.  
 **Osservato** · In Panoramica il trasporto di andata mostrava `--:--` sia sul pianeta di arrivo sia su quello di partenza. Subito dopo, Movimento Flotta indicava 00:21:44 per lo stesso volo. Non è accertato quanto duri l’indicazione provvisoria.  
 **Impatto** · Per conoscere il tempo residuo è stato necessario aprire Movimento Flotta. Nessun ritardo del volo accertato.
+
+**Ora italiana** · 26/12/2026, 16:41 circa  
+**Schermata** · Panoramica, Diario di bordo e Rapporti.  
+**Azione** · Accesso online e controllo del rientro dello stesso trasporto.  
+**Atteso** · Poter distinguere l’orario di arrivo della nave da quello di registrazione del rapporto.  
+**Osservato** · Il viaggio indicato alla partenza era di 22 min 28 s. La consegna risulta alle 16:06:43. Al successivo accesso la Panoramica mostrava ancora il rientro con `0s`. Poco dopo non risultavano più voli e il rapporto di rientro riportava le 16:41:20, ossia 34 min 37 s dopo la consegna. Il browser non ha osservato il volo nell’intervallo. Non è verificata una durata identica delle due tratte.  
+**Impatto** · La nave era disponibile dopo l’aggiornamento. Dai dati visibili non si può stabilire da quando fosse riutilizzabile né se il rientro abbia subito un ritardo.
