@@ -1422,6 +1422,56 @@ input[type="number"]::-webkit-outer-spin-button { -webkit-appearance:none; margi
   .overview-production-value { font-size: clamp(0.75rem, 3.5vw, 0.95rem); }
 }
 
-.mine-production { display:grid; gap:4px; font-size:.88rem; }
-.mine-production input { width:100%; min-height:32px; accent-color:var(--res-crystal); }
-.mine-production output { display:inline; }
+/* Controllo produzione nel pannello già dedicato ai depositi. */
+.deposit-popover[data-resource="metal"] { --mine-accent: var(--res-metal); }
+.deposit-popover[data-resource="crystal"] { --mine-accent: var(--res-crystal); }
+.deposit-popover[data-resource="deuterium"] { --mine-accent: var(--res-deuterium); }
+.deposit-mine-control {
+  margin-top: 14px;
+  padding: 12px;
+  background: rgba(2, 8, 20, .58);
+  border: 1px solid rgba(171,209,231,.18);
+  border-radius: 8px;
+}
+.deposit-mine-heading { display:flex; align-items:center; justify-content:space-between; gap:8px; }
+.deposit-mine-heading label { color:#e6f0ff; font-weight:700; font-size:.86rem; }
+.deposit-mine-name { color:#abc5da; font-size:.76rem; margin-top:2px; }
+.deposit-mine-heading output {
+  color:var(--mine-accent,var(--res-crystal));
+  font-family:var(--font-display);
+  font-size:1.04rem; font-weight:700; font-variant-numeric:tabular-nums;
+}
+#deposit-mine-rate {
+  display:block; width:100%; height:36px; margin:4px 0 0;
+  accent-color:var(--mine-accent,var(--res-crystal));
+  cursor:pointer; touch-action:pan-y;
+}
+#deposit-mine-rate:focus-visible { outline:2px solid #b8eaff; outline-offset:2px; border-radius:5px; }
+#deposit-mine-rate:disabled { opacity:.55; cursor:wait; }
+.deposit-mine-scale { display:flex; justify-content:space-between; color:#abc5da; font-size:.72rem; }
+#deposit-mine-status:empty { display:none; }
+
+/* Conferme distruttive e priorità nel linguaggio visivo del gioco. */
+.action-confirmation {
+  position:fixed; inset:0; margin:auto;
+  width:min(440px,calc(100% - 28px)); max-height:calc(100dvh - 28px);
+  overflow:auto; padding:20px; border-radius:12px;
+  color:var(--text-main); background:var(--bg-panel-solid);
+  border:1px solid var(--border-bright);
+  box-shadow:0 12px 40px rgba(0,0,0,.7);
+}
+.action-confirmation::backdrop { background:rgba(2,2,10,.84); backdrop-filter:blur(5px); }
+.action-confirmation[data-danger="true"] { border-color:rgba(255,87,117,.65); }
+.action-confirm-header { display:flex; align-items:center; gap:12px; padding-bottom:14px; border-bottom:1px solid rgba(171,209,231,.16); }
+.action-confirm-header h3 { flex:1; font-size:1rem; color:var(--text-main); overflow-wrap:anywhere; }
+.action-confirm-icon { display:grid; place-items:center; flex:none; width:40px; height:40px; color:var(--res-crystal); border:1px solid currentColor; border-radius:8px; background:rgba(0,210,255,.07); }
+.action-confirmation[data-danger="true"] .action-confirm-icon { color:#ff8098; background:rgba(255,23,68,.08); }
+.action-confirm-icon svg { width:22px; height:22px; fill:none; stroke:currentColor; stroke-width:1.8; stroke-linecap:round; stroke-linejoin:round; }
+#action-confirm-message { margin:16px 0 20px; font-size:1rem; line-height:1.5; overflow-wrap:anywhere; }
+.action-confirm-buttons { display:grid; grid-template-columns:1fr 1fr; gap:10px; }
+.action-confirm-buttons .btn { min-height:44px; padding:8px; }
+#action-confirm-close { min-width:36px; min-height:36px; flex:none; }
+@media (max-width:380px) {
+  .action-confirmation { padding:15px; }
+  .action-confirm-header { gap:8px; }
+}

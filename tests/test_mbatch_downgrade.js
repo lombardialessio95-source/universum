@@ -111,13 +111,13 @@ test('M03: blocco code planetarie, lunari, ricerca e servizi',()=>{
   assert.equal(plan(u,p,'metalMine',2).buildings.metalMine,1);
 });
 
-test('M03: conferma UI vincolata al livello mostrato, rifiuto e annulla senza modifica',()=>{
+(async()=>{
   const u=uni(),p=u.planets[0];
   p.buildings.metalMine=7;
   const UI=win.UniversumUI;
   const messages=[], actions=[];
   let allow=false, confirmCount=0, click;
-  win.confirm=(msg)=>{assert.match(msg,/dal livello 7 al livello 6.*Nessun rimborso/);confirmCount++;return allow;};
+  UI.confirmAction=async ({message,accept})=>{assert.match(message,/dal livello 7 al livello 6.*Nessun rimborso/);assert.equal(accept,'Depotenzia');confirmCount++;return allow;};
   UI.state.currentUniverse=u;
   UI.getActivePlanet=()=>p;
   UI.toast=(msg)=>messages.push(msg);
@@ -127,17 +127,23 @@ test('M03: conferma UI vincolata al livello mostrato, rifiuto e annulla senza mo
   const button={dataset:{down:'metalMine',downLevel:'7'},addEventListener:(type,cb)=>{assert.equal(type,'click');click=cb;}};
   UI.bindEconomySettings({querySelectorAll:s=>s==='[data-down]'?[button]:[]},u,p);
   p.buildings.metalMine=8;
-  click();
+  await click();
   assert.equal(confirmCount,0);
   assert.match(messages[0],/livello è cambiato/);
   p.buildings.metalMine=7;
-  click();
+  await click();
   assert.equal(confirmCount,1);
   assert.equal(actions.length,0);
   allow=true;
-  click();
+  await click();
   assert.equal(confirmCount,2);
   assert.equal(actions.length,1);
   assert.equal(actions[0].action.level,7);
   assert.equal(actions[0].action.isMoon,false);
-});
+  // A completion while the confirmation is open must require a new confirmation.
+  UI.confirmAction=async ()=>{p.buildings.metalMine=8;return true;};
+  await click();
+  assert.equal(actions.length,1);
+  assert.match(messages.at(-1),/livello è cambiato/);
+  console.log('OK M03: conferma grafica, annulla, livello cambiato durante attesa');
+})().catch(error=>{console.error(error);process.exitCode=1;});

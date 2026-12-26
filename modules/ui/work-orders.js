@@ -132,11 +132,31 @@
           S.queue(u,p,id,panel.querySelector(`[data-choice="${id}"]`).value);
         } else if (button.dataset.job) {
           const action = button.dataset.action;
-          const question = action === 'cancel' ? (button.dataset.paid==='true'?
-            'Annullare solo questa lavorazione? Nessun rimborso. Le unità già prodotte restano disponibili.' :
-            'Eliminare questa programmazione? Nessuna risorsa è stata addebitata.') : 'Confermi il nuovo ordine?';
-          if (!window.confirm(question)) return;
-          change(u,p,button.dataset.job,action);
+          const workId = button.dataset.job;
+          const original = lines(u,p).find(line=>line.list.some(job=>job.workId===workId));
+          const job = original?.list.find(j=>j.workId===workId);
+          if (!job) throw Error('La lavorazione è già terminata o la lista è cambiata.');
+          const name = original.dict[job.id]?.name || job.id;
+          const paid = !original.service;
+          const generation = UI._ordinaryEntryGeneration;
+          const question = action === 'cancel' ? (paid ?
+            `${name}: annullare solo questa lavorazione? Nessun rimborso. Le unità già prodotte restano disponibili.` :
+            `${name}: eliminare questa programmazione? Nessuna risorsa è stata addebitata.`) :
+            `Confermi il nuovo ordine di ${name}?`;
+          if (!await UI.confirmAction({
+            title:action==='cancel' ? (paid?'Annulla lavorazione':'Elimina programmazione') : 'Modifica priorità',
+            message:question,
+            accept:action==='cancel' ? 'Elimina' : 'Conferma',
+            danger:action==='cancel'
+          })) return;
+          if (UI._ordinaryEntryGeneration!==generation || UI.state.currentUniverse!==u ||
+              UI.getActivePlanet()!==p || UI.state.economyMutation ||
+              window.__UniversumMPModules?.isOnlineSessionCurrent?.(u)===false || UI.blockPendingMutation(u)) return;
+          const current = lines(u,p).find(line=>line.list.some(j=>j.workId===workId));
+          if (!current || current.service!==original.service || current.dict!==original.dict ||
+              current.list.find(j=>j.workId===workId)?.id!==job.id)
+            throw Error('La lavorazione ha cambiato stato. Verifica la riga e conferma di nuovo.');
+          change(u,p,workId,action);
         } else return;
         S.advance(u,Date.now());
         refresh();

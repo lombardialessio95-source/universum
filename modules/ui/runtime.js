@@ -20,6 +20,7 @@
     let pending=UI.pendingDeparture(leaving);
     if (pending?.busy) { UI.toast('Verifica in corso: attendi la fine del tentativo.','info'); return; }
     UI._ordinaryEntryGeneration++;
+    UI.closeActionConfirmation?.();
     UI.closeResourceDeposit?.();
     if (leaving && !pending) {
       await UI.persistUniverseState();
@@ -44,6 +45,7 @@
 
   UI.exitToLobbyAfterServerRemoval = async function ({releaseGate = false} = {}) {
     UI._ordinaryEntryGeneration++;
+    UI.closeActionConfirmation?.();
     UI.closeResourceDeposit?.();
     const st = UI.state;
     UI.stopGameLoop();
@@ -281,6 +283,8 @@
 
   UI.startGame = function (universe) {
     UI._ordinaryEntryGeneration++;
+    UI.closeActionConfirmation?.();
+    UI.closeResourceDeposit?.();
     UI.cleanupMultiplayerListeners();
     const st = UI.state;
     st.isMultiplayerMode = false;
@@ -336,6 +340,8 @@
       return;
     }
     UI._ordinaryEntryGeneration++;
+    UI.closeActionConfirmation?.();
+    UI.closeResourceDeposit?.();
     UI.cleanupMultiplayerListeners();
     const st = UI.state;
     st.isMultiplayerMode = true;
@@ -438,7 +444,7 @@
       UI._ordinaryEntryGeneration++;
       UI.state.currentUniverse=null;
       UI.state.isMultiplayerMode=false;
-      for (const stop of [UI.stopGameLoop,UI.cleanupMultiplayerListeners,UI.closeResourceDeposit,UI.closeModal,UI.updateOrdinaryDeparturePanel]) {
+      for (const stop of [UI.stopGameLoop,UI.cleanupMultiplayerListeners,UI.closeResourceDeposit,UI.closeActionConfirmation,UI.closeModal,UI.updateOrdinaryDeparturePanel]) {
         try { stop?.(); } catch (e) { console.warn('[MP] Arresto dopo recupero:',e); }
       }
       document.getElementById('screen-game')?.classList.add('hidden');
@@ -455,7 +461,7 @@
     const guard=event=>{
       if (!UI.pendingDeparture() && !st.economyMutation) return;
       const target=event.target;
-      if (target?.closest?.('[data-at05-control],#btn-back-lobby')) return;
+      if (target?.closest?.('[data-at05-control],#btn-back-lobby,#action-confirm-cancel,#action-confirm-close')) return;
       if (target?.closest?.('#screen-game,#universal-modal,#mobile-menu-drawer')) {
         event.preventDefault();event.stopImmediatePropagation();UI.updateOrdinaryDeparturePanel();
       }

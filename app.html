@@ -25,6 +25,22 @@
   <!-- CONTENITORE TOAST -->
   <div id="toast-container"></div>
 
+  <!-- CONFERME DI GIOCO -->
+  <dialog id="action-confirmation" class="glass-panel action-confirmation" aria-labelledby="action-confirm-title" aria-describedby="action-confirm-message">
+    <div class="action-confirm-header">
+      <span class="action-confirm-icon" aria-hidden="true">
+        <svg viewBox="0 0 24 24"><path d="M12 3 22 21H2L12 3Z"/><path d="M12 9v5m0 3v.1"/></svg>
+      </span>
+      <h3 id="action-confirm-title"></h3>
+      <button type="button" class="btn btn-ghost btn-sm" id="action-confirm-close" aria-label="Chiudi conferma">✕</button>
+    </div>
+    <p id="action-confirm-message"></p>
+    <div class="action-confirm-buttons">
+      <button type="button" class="btn btn-ghost" id="action-confirm-cancel" autofocus>Indietro</button>
+      <button type="button" class="btn btn-red" id="action-confirm-accept">Conferma</button>
+    </div>
+  </dialog>
+
   <!-- MODALE UNIVERSALE -->
   <div id="universal-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true">
     <div class="modal-box glass-panel">
@@ -193,6 +209,18 @@
         <div><span>Deposito pieno tra</span><strong id="deposit-panel-time">—</strong></div>
       </div>
       <p id="deposit-panel-note" class="deposit-panel-note hidden"></p>
+      <section id="deposit-mine-control" class="deposit-mine-control hidden" aria-labelledby="deposit-mine-label">
+        <div class="deposit-mine-heading">
+          <div>
+            <label id="deposit-mine-label" for="deposit-mine-rate">Potenza della miniera</label>
+            <div id="deposit-mine-name" class="deposit-mine-name"></div>
+          </div>
+          <output id="deposit-mine-value" for="deposit-mine-rate">100%</output>
+        </div>
+        <input id="deposit-mine-rate" type="range" min="0" max="100" step="10" value="100" aria-label="Potenza della miniera">
+        <div class="deposit-mine-scale" aria-hidden="true"><span>0%</span><span>50%</span><span>100%</span></div>
+        <p id="deposit-mine-status" class="deposit-mine-name" role="status"></p>
+      </section>
     </div>
 
     <!-- BARRA RAPIDA MODALITÀ CREATIVA -->

@@ -7,9 +7,9 @@
 
   const UI = window.UniversumUI;
   const TYPES = Object.freeze({
-    metal: { name: 'Metallo', rate: 'metalPerHour' },
-    crystal: { name: 'Cristallo', rate: 'crystalPerHour' },
-    deuterium: { name: 'Deuterio', rate: 'deuteriumPerHour' }
+    metal: { name: 'Metallo', rate: 'metalPerHour', mine:'metalMine' },
+    crystal: { name: 'Cristallo', rate: 'crystalPerHour', mine:'crystalMine' },
+    deuterium: { name: 'Deuterio', rate: 'deuteriumPerHour', mine:'deuteriumSynth' }
   });
 
   let initialized = false;
@@ -18,6 +18,8 @@
   let triggerByType = null;
   let panel = null;
   let positionScheduled = false;
+  let mineDraft = null;
+  let mineSaving = false;
 
   const fmt = (num) => UI.formatNum(num);
   const setText = (id, value) => {
@@ -99,11 +101,80 @@
     panel.style.top = `${y}px`;
   }
 
+  function updateMineControl(planet, uni, metrics) {
+    const section = document.getElementById('deposit-mine-control');
+    const input = document.getElementById('deposit-mine-rate');
+    if (!section || !input) return;
+    const def = TYPES[selected];
+    const economy = window.__UniversumEngineModules;
+    const visible = metrics.fill !== 'unlimited' && typeof economy?.minePercentage === 'function';
+    section.classList.toggle('hidden', !visible);
+    if (!visible) return;
+    if (panel.dataset.resource!==selected) panel.dataset.resource = selected;
+    if (input.dataset.mineRate!==def.mine) input.dataset.mineRate = def.mine;
+    const name = window.UniversumData.BUILDINGS[def.mine].name;
+    setText('deposit-mine-name', name);
+    if (input.getAttribute('aria-label')!==`Potenza ${name}`) input.setAttribute('aria-label', `Potenza ${name}`);
+    const value = economy.minePercentage(planet,def.mine);
+    const editing = mineDraft?.planet===planet && mineDraft?.uni===uni && mineDraft?.type===selected;
+    if (!editing && input.value!==String(value)) input.value = String(value);
+    setText('deposit-mine-value', input.value+'%');
+    const blocked = mineSaving || !!UI.state.economyMutation || !!UI.pendingDeparture?.(uni);
+    if (input.disabled!==blocked) input.disabled=blocked;
+    setText('deposit-mine-status', mineSaving ? 'Salvataggio in corso…' :
+      blocked ? 'Attendi la conclusione della verifica.' : '');
+  }
+
+  function bindMineControl() {
+    const input = document.getElementById('deposit-mine-rate');
+    if (!input) return;
+    input.addEventListener('input', () => {
+      if (!selected || !cached || mineSaving || input.disabled) return;
+      mineDraft = {type:selected, planet:cached.planet, uni:cached.uni};
+      setText('deposit-mine-value', input.value+'%');
+    });
+    input.addEventListener('change', async () => {
+      const draft = mineDraft;
+      mineDraft = null;
+      if (!draft || mineSaving || input.disabled || selected!==draft.type ||
+          cached?.uni!==draft.uni || cached?.planet!==draft.planet ||
+          UI.state.currentUniverse!==draft.uni || UI.getActivePlanet()!==draft.planet) {
+        updatePanel();
+        return;
+      }
+      const {uni, planet, type} = draft;
+      const id = TYPES[type].mine;
+      const value = input.valueAsNumber;
+      if (value===window.__UniversumEngineModules.minePercentage(planet,id)) return;
+      mineSaving = true;
+      input.disabled = true;
+      setText('deposit-mine-status', 'Salvataggio in corso…');
+      try {
+        await UI.applyEconomyChange(uni,planet,{kind:'mineRate',id,value});
+      } catch (error) {
+        UI.toast(error.message,'error');
+      } finally {
+        mineSaving = false;
+        if (UI.state.currentUniverse===uni && UI.getActivePlanet()===planet) {
+          UI.updateTopBarNumbers();
+          UI.renderCurrentView();
+        } else updatePanel();
+      }
+    });
+    // Il tick aggiorna i dettagli, senza riportare indietro il cursore mentre lo si trascina.
+    input.addEventListener('blur', () => {
+      if (!mineDraft) return;
+      mineDraft = null;
+      updatePanel();
+    });
+  }
+
   function updatePanel() {
     if (!selected || !panel || !cached) return;
     const { planet, uni, info } = cached;
     const metrics = info[selected] || { fill: 'unknown' };
     panel.dataset.fill = metrics.fill;
+    updateMineControl(planet,uni,metrics);
     setText('deposit-panel-title', `Deposito di ${TYPES[selected].name}`);
     setText('deposit-panel-planet', planet.name || 'Pianeta selezionato');
     const meter = document.getElementById('deposit-panel-meter');
@@ -162,6 +233,7 @@
       triggerByType[selected].setAttribute('aria-expanded', 'false');
     }
     selected = null;
+    mineDraft = null;
     panel?.classList.add('hidden');
   }
 
@@ -185,6 +257,7 @@
     }
     if (!panel || Object.values(triggerByType).some((el) => !el)) return false;
     initialized = true;
+    bindMineControl();
     for (const [type, btn] of Object.entries(triggerByType)) {
       btn.addEventListener('click', () => open(type));
     }
@@ -225,11 +298,11 @@
       if (btn.getAttribute('aria-label') !== description) btn.setAttribute('aria-label', description);
     }
     const changedPlanet = cached?.planet?.id !== planet.id || cached?.uni !== uni;
+    if (changedPlanet && selected) close();
     cached = { planet, uni, info };
     if (selected) {
       updatePanel();
-      // Evita layout/reflow ogni secondo. Riposiziona solo al cambio pianeta.
-      if (changedPlanet) updatePosition();
+      // Evita layout/reflow ogni secondo.
     }
   };
 })();

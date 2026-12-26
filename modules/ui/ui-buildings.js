@@ -17,12 +17,8 @@
         UI.renderCurrentView();
       }
     };
-    viewport.querySelectorAll('[data-mine-rate]')?.forEach(input=>{
-      input.addEventListener('input',()=>{input.parentElement.querySelector('output').textContent=input.value+'%';});
-      input.addEventListener('change',()=>apply({kind:'mineRate',id:input.dataset.mineRate,value:input.valueAsNumber}));
-    });
     viewport.querySelectorAll('[data-down]')?.forEach(button=>{
-      button.addEventListener('click',()=>{
+      button.addEventListener('click',async ()=>{
         const id=button.dataset.down;
         const body=isMoon ? planet.moon : planet;
         const level=Number(button.dataset.downLevel);
@@ -33,8 +29,24 @@
           if (UI.state.currentUniverse===uni && UI.getActivePlanet()===planet) UI.renderCurrentView();
           return;
         }
-        if (cfg && level>0 && window.confirm(`Ridurre ${cfg.name} dal livello ${level} al livello ${level-1}? Nessun rimborso.`))
-          apply({kind:'downgrade',id,isMoon,level});
+        if (!cfg || level<=0 || UI.blockPendingMutation(uni)) return;
+        const generation = UI._ordinaryEntryGeneration;
+        const approved = await UI.confirmAction({
+          title:'Depotenzia edificio',
+          message:`Ridurre ${cfg.name} dal livello ${level} al livello ${level-1}? Nessun rimborso.`,
+          accept:'Depotenzia'
+        });
+        if (!approved || UI._ordinaryEntryGeneration!==generation || UI.state.currentUniverse!==uni ||
+            UI.getActivePlanet()!==planet || UI.state.economyMutation ||
+              window.__UniversumMPModules?.isOnlineSessionCurrent?.(uni)===false || UI.blockPendingMutation(uni)) return;
+        const currentBody = isMoon ? planet.moon : planet;
+        const currentLevel = Number(currentBody?.buildings?.[id] ?? (!isMoon && id==='deuteriumSynth' ? planet.buildings?.deuteriumSynthesizer : 0));
+        if (currentLevel!==level) {
+          UI.toast('Il livello è cambiato. Controlla la scheda prima di confermare.','error');
+          UI.renderCurrentView();
+          return;
+        }
+        await apply({kind:'downgrade',id,isMoon,level});
       });
     });
   };
@@ -105,9 +117,6 @@
             ${cost.crystal > 0 ? `<span class="cost-item" style="color:${hasC ? 'var(--res-crystal)' : 'var(--btn-red)'};">${resIconTag('crystal')} ${formatNum(cost.crystal)}</span>` : ''}
             ${cost.deuterium > 0 ? `<span class="cost-item" style="color:${hasD ? 'var(--res-deuterium)' : 'var(--btn-red)'};">${resIconTag('deuterium')} ${formatNum(cost.deuterium)}</span>` : ''}
           </div>
-          ${mine && !isCreative ? `<label class="mine-production">Produzione · <output>${rate}%</output>
-            <input type="range" min="0" max="100" step="10" value="${rate}" data-mine-rate="${b.id}" aria-label="Produzione ${escapeHTML(b.name)}">
-          </label>` : ''}
           ${curLv>0 ? `<button type="button" class="btn btn-ghost btn-sm" data-down="${b.id}" data-down-level="${curLv}">DEPOTENZIA A LV.${curLv-1}</button>` : ''}
           ${b.id === 'fusionReactor' ? `<div class="text-deuterium">
             Consumo attuale <strong id="fusion-current-fuel">${fuel(prod.fusionFuelPerHour)}</strong> D/h (<span id="fusion-current-nominal">${fuel(prod.fusionNominalFuelPerHour)}</span> D/h nominali)

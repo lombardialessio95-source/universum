@@ -287,8 +287,51 @@
   };
 
 
+  // Conferma in-game: il dialog nativo gestisce focus, Escape e blocco dello sfondo.
+  // La promise non conferma mai una seconda azione o una chiusura del dialogo.
+  let pendingActionConfirmation = null;
+  UI.closeActionConfirmation = function () {
+    pendingActionConfirmation?.finish(false);
+  };
+  UI.confirmAction = function ({title, message, accept='Conferma', danger=true}) {
+    if (pendingActionConfirmation || UI.state.economyMutation || UI.pendingDeparture?.()) return Promise.resolve(false);
+    const dialog = document.getElementById('action-confirmation');
+    if (!dialog || typeof dialog.showModal !== 'function' || dialog.open) return Promise.resolve(false);
+    UI.closeResourceDeposit?.();
+    const cancel = document.getElementById('action-confirm-cancel');
+    const confirm = document.getElementById('action-confirm-accept');
+    const close = document.getElementById('action-confirm-close');
+    const previousFocus = document.activeElement;
+    document.getElementById('action-confirm-title').textContent = title;
+    document.getElementById('action-confirm-message').textContent = message;
+    confirm.textContent = accept;
+    confirm.classList.toggle('btn-red', danger);
+    confirm.classList.toggle('btn-blue', !danger);
+    dialog.dataset.danger = String(danger);
+    return new Promise(resolve => {
+      const finish = result => {
+        if (pendingActionConfirmation?.finish !== finish) return;
+        pendingActionConfirmation = null;
+        cancel.onclick = confirm.onclick = close.onclick = dialog.oncancel = dialog.onclose = null;
+        if (dialog.open) dialog.close();
+        if (previousFocus?.isConnected) previousFocus.focus({preventScroll:true});
+        resolve(result);
+      };
+      pendingActionConfirmation = {finish};
+      cancel.onclick = close.onclick = () => finish(false);
+      confirm.onclick = () => finish(true);
+      dialog.oncancel = event => { event.preventDefault(); finish(false); };
+      dialog.onclose = () => { if (!dialog.open) finish(false); };
+      try { dialog.showModal(); cancel.focus(); }
+      catch (_) { finish(false); }
+    });
+  };
+
+
   UI.openModal = function (title, bodyHTML) {
     if (UI.pendingDeparture?.()) return;
+    UI.closeActionConfirmation();
+    UI.closeResourceDeposit?.();
     const modal = document.getElementById('universal-modal');
     const titleEl = document.getElementById('modal-title');
     const bodyEl = document.getElementById('modal-body');
@@ -300,6 +343,7 @@
 
 
   UI.closeModal = function () {
+    UI.closeActionConfirmation();
     const modal = document.getElementById('universal-modal');
     if (modal) modal.classList.add('hidden');
   };
