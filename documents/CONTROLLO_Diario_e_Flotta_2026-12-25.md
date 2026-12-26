@@ -93,3 +93,13 @@ Lo [stato iniziale](https://github.com/lombardialessio95-source/universum/blob/a
 **Atteso** · Consultare il riepilogo della produzione maturata e lo stato delle lavorazioni.  
 **Osservato** · Il rapporto indicava un’assenza di 00:24:50 e «Produzione non ricostruibile dai salvataggi disponibili». Nella schermata iniziale sottostante una ricerca con fine prevista alle 23:31:59 figurava ancora attiva a 0 s.  
 **Impatto** · Dal rapporto non era possibile quantificare la produzione del periodo. Il primo fotogramma non permette di stabilire se la coda fosse ancora in aggiornamento. Nessuna perdita accertata.
+
+
+## A02 · Testo al rientro online
+
+**Ora italiana** · 26/12/2026, circa le 02:40  
+**Schermata** · Panoramica con rapporto di assenza online aperto.  
+**Azione** · Rientro nella partita online.  
+**Atteso** · Un eventuale messaggio di conferma indica a quale evento si riferisce.  
+**Osservato** · Il browser riportava «✓undefined» in fondo al testo accessibile della pagina. Il rapporto mostrava la produzione maturata. Non è verificata la resa grafica della dicitura né la sua origine.  
+**Impatto** · Dal testo non si può identificare l’evento confermato. Nessuna perdita accertata.
