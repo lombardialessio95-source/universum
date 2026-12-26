@@ -36,3 +36,30 @@ Commit comune [8d27f9dcbae80450e6f78265c970db2e88160027](https://github.com/lomb
 | UI02 | Avvisi di depotenziamento e annullamento delle code privi di grafica dedicata. | Finestra di conferma coerente con il gioco; nome, conseguenze, Indietro e azione esplicita, chiusura senza conferma, verifica dei dati al momento dell'azione. | Rifiuto e accettazione, Escape e chiusura, livello cambiato, cambio account, cancellazione lotto senza perdere unità già prodotte. | Miglioria verificata e pubblicata |
 
 Nessuna variazione al diario, alle formule, al protocollo online o ai salvataggi reali. 70 suite JavaScript e sei scenari Chromium superati. Comunicazione diretta al PROPRIETARIO.
+
+
+## Segnalazioni dirette del PROPRIETARIO · 26 dicembre 2026 — Aperte per il prossimo controllo notturno (27 dicembre, ore 00:00)
+
+Analisi sulla C05 ufficiale `r97fe2b5010d11ab70380`, main [69ec6f80af83cac023bf5a6ea7959c9dd0e1d128](https://github.com/lombardialessio95-source/universum/commit/69ec6f80af83cac023bf5a6ea7959c9dd0e1d128). Manifest del sito identico. Il PROPRIETARIO ha chiesto soltanto la verifica immediata e ha rinviato qualunque correzione al prossimo aggiornamento notturno. Nessuna modifica applicata al gioco.
+
+| ID | Problema | Intervento previsto | Prove di diagnosi | Commit correzione | Stato |
+| --- | --- | --- | --- | --- | --- |
+| R01 | Riscatto dell'Occupazione azzerato durante la preparazione della flotta. | Conservare i tre importi durante ogni ridisegno della schermata e trasmettere esattamente il valore confermato, compreso lo zero volontario. | Chromium isolato 360/1280 px: invio diretto simulato corretto, dopo +10 tutti gli importi diventano zero. Firestore in memoria: importi non nulli preservati alla partenza e all'arrivo Legacy/V2. | — | APERTA — bug confermato, rinviato |
+| F03 | Attacco a una propria colonia libera senza conferma del rischio, anche dopo la scelta esplicita della missione. | Preferenza del PROPRIETARIO per allerta grafica dedicata prima della partenza, mantenendo la possibilità di attacco. Distinguere le azioni di liberazione e preservare il Mercante di Lune. Valutare eventuale divieto separatamente, senza introdurlo automaticamente. | Chromium isolato 360/1280 px: selezione Attacca e lancio simulato senza dialogo. Firestore in memoria: attaccante e difensore coincidono, combattimento risolto con perdite/bottino sulla colonia di prova. | — | APERTA — comportamento confermato, intervento rinviato |
+
+### R01 · Diagnosi riproducibile
+
+- In Flotta e missioni, modalità online simulata, scegliere Occupazione. Partire da valori iniziali 0/0/0, selezionare una flotta con capienza e destinazione valida. Impostare 12.500 M, 6.400 C, 1.800 D.
+- Premendo subito Invia flotta, il gestore trasmette i tre valori corretti. Ripetendo la preparazione e premendo invece il pulsante +10 dei Caccia Leggeri, i campi vengono ricreati a 0/0/0. Inviando dopo questo gesto, il gestore trasmette davvero zero.
+- `modules/ui/fleet.js` (C05, righe 84, 312–321, 477–519, 575–590): i campi del riscatto vengono copiati nello stato soltanto mediante syncTarget; alcuni gestori della composizione (per esempio +10) ridisegnano il form senza prima copiare i campi. Il valore può tornare anche a un importo precedente, non solo a zero. La causa non è una regola che impone sempre riscatto nullo.
+- `modules/online/fleet-control.js` (641–675) conserva il riscatto passato nelle opzioni; `modules/online/combat-resolver.js` (965, 988) lo copia nei dati di assedio. Prove con il motore online e Firestore simulato: il riscatto non nullo è presente nel documento flotta e nel marcatore di Occupazione alla risoluzione, sia nella versione Legacy sia V2.
+- Criteri futuri: verificare cambi di navi (+10, modifica quantità, Tutti, Azzera, hangar), coordinate, missione, carburante, carico, ridisegni online/offline, zero esplicito, movimenti, marcatore e pagamento. Non alterare importi delle missioni già partite.
+
+### F03 · Diagnosi riproducibile
+
+- La correzione F01 in C04 richiede una missione esplicita su colonia propria libera. In C05, inserire le coordinate di una diversa colonia propria, scegliere Attacca Bersaglio, selezionare navi e premere Invia flotta. Il gestore passa la missione al motore online senza ulteriore conferma. Riprodotto a 360 e 1280 pixel.
+- In Firestore simulato, partenza online di Caccia Leggeri e Cargo verso una colonia libera del medesimo proprietario: documento missione con attackerUid uguale a defenderUid. Il risolutore ha prodotto ritorno con bottino, addebito nell'inbox delle tre risorse e di un Caccia Leggero del difensore e detriti. Nessuna conferma grafica era prevista. La prova non è stata effettuata sulla partita reale.
+- `modules/online/fleet-control.js` (609–624) e `firestore.rules` (validHumanFleetTarget e validHumanFleetCreate) non escludono in generale l'attacco normale a una diversa colonia propria. `modules/online/combat-resolver.js` (776–855) combatte e applica il bottino; verifica il proprietario diverso soltanto per la conquista. Nel ramo di attacco normale online non è prevista la formazione automatica di una Luna; il Mercante di Lune resta una meccanica specifica. Offline il normale attacco verso un pianeta non BOT senza assedio può rientrare senza combattimento; verificare separatamente i percorsi.
+- Criteri futuri: usare una conferma coerente con C05, nominando pianeta, coordinate e possibili perdite. Annullamento senza partenza, debiti o consumo di slot. Conferma esplicita riferita all'ordine effettivo, ricontrollo di stato/pianeta/account e proprietà prima del lancio, nessuna doppia partenza. Esaminare anche le partenze dalla Galattica, gli altri ordini ostili e la funzione Scaccia Flotta; non ostacolare trasporto, schieramento o liberazione. Mantenere inalterate le missioni già in viaggio e le meccaniche di creazione delle Lune. Nessun divieto generale richiesto.
+
+Limiti: prove client e motore online con browser isolato e Firestore simulato, regole Git esaminate staticamente; nessuna missione o pagamento reale, nessuna modifica a Firebase, diario o salvataggi.
