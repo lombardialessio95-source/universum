@@ -147,3 +147,10 @@ Lo [stato iniziale](https://github.com/lombardialessio95-source/universum/blob/a
 **Atteso** · Poter distinguere l’orario di arrivo della nave da quello di registrazione del rapporto.  
 **Osservato** · Il viaggio indicato alla partenza era di 22 min 28 s. La consegna risulta alle 16:06:43. Al successivo accesso la Panoramica mostrava ancora il rientro con `0s`. Poco dopo non risultavano più voli e il rapporto di rientro riportava le 16:41:20, ossia 34 min 37 s dopo la consegna. Il browser non ha osservato il volo nell’intervallo. Non è verificata una durata identica delle due tratte.  
 **Impatto** · La nave era disponibile dopo l’aggiornamento. Dai dati visibili non si può stabilire da quando fosse riutilizzabile né se il rientro abbia subito un ritardo.
+
+**Ora italiana** · 26/12/2026, 18:40:53  
+**Schermata** · Movimento Flotta, Panoramica e Rapporti.  
+**Azione** · Controllo di una spedizione al rientro online.  
+**Atteso** · Poter confrontare il rientro previsto con gli orari del ritrovamento e del ritorno alla base.  
+**Osservato** · Movimento Flotta indicava il rientro alle 18:19:57. All’accesso successivo la Panoramica mostrava ancora l’andata con `--:--`. Poco dopo non risultavano più voli. I rapporti del ritrovamento e del rientro riportavano entrambi le 18:40:53, 20 min 56 s dopo la previsione. Il browser non ha osservato la partita all’ora prevista.  
+**Impatto** · Il carico risulta rientrato integro. Gli orari non consentono di distinguere un eventuale ritardo effettivo dalla registrazione contemporanea dei due eventi.
