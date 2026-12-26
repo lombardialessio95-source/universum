@@ -23,3 +23,16 @@ Rapporto in Libreria · `UNIVERSUM_C04_Rapporto.txt`. Prove mirate in [smoke_con
 - F01 · Nessun ritorno forzato ad attacco riprodotto dopo una scelta esplicita.
 - S01 · Le scorte pregresse possono superare la capienza per compatibilità con C03. Il conteggio è corretto.
 - A01 · La produzione non ricostruibile in presenza di una ricerca scaduta è una salvaguardia intenzionale, verificata anche in `tests/test_mbatch_economy.js`. Nessun riscontro di blocco persistente o di perdita. Restano invariati produzione, accrediti e avanzamento.
+
+## C05 · 26 dicembre 2026 — Migliorie grafiche richieste dal PROPRIETARIO
+
+Interventi di usabilità richiesti direttamente. Non sono nuovi bug del diario e rimangono separati dalle segnalazioni soggette a email di correzione.
+
+Commit comune [8d27f9dcbae80450e6f78265c970db2e88160027](https://github.com/lombardialessio95-source/universum/commit/8d27f9dcbae80450e6f78265c970db2e88160027). Release `r97fe2b5010d11ab70380` pubblicata su GitHub Pages. Verifica Actions superata, manifest, worker e sette asset modificati confrontati byte per byte con la versione testata. Rapporto in Libreria `UNIVERSUM_C05_Rapporto.txt`.
+
+| ID | Richiesta | Intervento | Verifiche | Stato |
+| --- | --- | --- | --- | --- |
+| UI01 | Regolatori delle miniere poco integrati nelle schede degli edifici. | Tre cursori nei rispettivi pannelli delle risorse disponibili, colori e percentuali per risorsa, mantenute le meccaniche e la persistenza. | Chromium 320/360/1280, tastiera, tocco/mouse, cambio di pianeta, rollback, Creative, reload e salvataggio online simulato. | Miglioria verificata e pubblicata |
+| UI02 | Avvisi di depotenziamento e annullamento delle code privi di grafica dedicata. | Finestra di conferma coerente con il gioco; nome, conseguenze, Indietro e azione esplicita, chiusura senza conferma, verifica dei dati al momento dell'azione. | Rifiuto e accettazione, Escape e chiusura, livello cambiato, cambio account, cancellazione lotto senza perdere unità già prodotte. | Miglioria verificata e pubblicata |
+
+Nessuna variazione al diario, alle formule, al protocollo online o ai salvataggi reali. 70 suite JavaScript e sei scenari Chromium superati. Comunicazione diretta al PROPRIETARIO.
