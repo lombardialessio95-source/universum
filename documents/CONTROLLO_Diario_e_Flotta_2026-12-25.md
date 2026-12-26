@@ -131,3 +131,12 @@ Lo [stato iniziale](https://github.com/lombardialessio95-source/universum/blob/a
 **Atteso** · Poter ricostruire il periodo a cui si riferisce la produzione indicata.  
 **Osservato** · Tra le due letture nel browser sono trascorsi circa 47 minuti, dalle 13:53 alle 14:40. Il rapporto indicava «Assenza 00:08:04» e produzione calcolata per tutti i pianeti. Su un pianeta il cristallo era passato da circa 3.500 a 4.640 con una produzione indicata di 6.420 all’ora. La consegna riportata riguardava solo metallo. Dal browser non è possibile accertare la durata della disconnessione effettiva, eventuali accessi intermedi o altri movimenti nel frattempo.  
 **Impatto** · Il riepilogo non permette di riconciliare il saldo con tutto l’intervallo fra le letture. Nessuna perdita accertata.
+
+## F04 · Tempo residuo del volo in Panoramica
+
+**Ora italiana** · 26/12/2026, circa le 15:44  
+**Schermata** · Panoramica, Movimenti flotta e Movimento Flotta.  
+**Azione** · Consultazione delle code e del volo dopo la partenza di un trasporto.  
+**Atteso** · Leggere il tempo residuo del volo anche in Panoramica.  
+**Osservato** · In Panoramica il trasporto di andata mostrava `--:--` sia sul pianeta di arrivo sia su quello di partenza. Subito dopo, Movimento Flotta indicava 00:21:44 per lo stesso volo. Non è accertato quanto duri l’indicazione provvisoria.  
+**Impatto** · Per conoscere il tempo residuo è stato necessario aprire Movimento Flotta. Nessun ritardo del volo accertato.
