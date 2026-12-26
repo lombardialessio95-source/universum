@@ -154,3 +154,12 @@ Lo [stato iniziale](https://github.com/lombardialessio95-source/universum/blob/a
 **Atteso** · Poter confrontare il rientro previsto con gli orari del ritrovamento e del ritorno alla base.  
 **Osservato** · Movimento Flotta indicava il rientro alle 18:19:57. All’accesso successivo la Panoramica mostrava ancora l’andata con `--:--`. Poco dopo non risultavano più voli. I rapporti del ritrovamento e del rientro riportavano entrambi le 18:40:53, 20 min 56 s dopo la previsione. Il browser non ha osservato la partita all’ora prevista.  
 **Impatto** · Il carico risulta rientrato integro. Gli orari non consentono di distinguere un eventuale ritardo effettivo dalla registrazione contemporanea dei due eventi.
+
+## COL01 · Astrofisica non limita il numero di colonie
+
+**Ora italiana** · 27/12/2026, dopo mezzanotte, ora esatta non rilevata. Segnalazione aperta, da correggere.  
+**Schermata** · Ricerche, Cantiere Navale, Flotta e Missioni, Guida.  
+**Azione di gioco** · Fondare un’altra colonia su una posizione libera con una Colonizzatrice, a parità di livello di Astrofisica. Verifica del codice online e offline, senza invii di prova in partita.  
+**Atteso** · Il livello di Astrofisica determina quante colonie si possono fondare oltre al pianeta madre. Raggiunto il limite, il gioco segnala il requisito mancante prima della partenza. La formula esatta resta da definire.  
+**Osservato** · La guida richiama i requisiti di Astrofisica. Per costruire la Colonizzatrice basta Astrofisica 1 insieme agli altri requisiti di cantiere e propulsione. Nei controlli di partenza e arrivo esaminati, il gioco verifica la presenza della nave e la disponibilità della posizione, ma non confronta il numero di colonie con il livello di Astrofisica.  
+**Impatto** · Si potrebbero fondare ulteriori colonie senza progredire nella ricerca, con un vantaggio economico che altera il bilanciamento. Il superamento del limite non è stato provato in una partita reale.
