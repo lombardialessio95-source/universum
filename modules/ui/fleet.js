@@ -102,6 +102,8 @@
       const validQty = Math.min(getShipAvail(sid), Math.max(0, Math.floor(Number(quantity) || 0)));
       return sum + validQty * Number(Data.SHIPS[sid]?.cargo || 0);
     }, 0);
+    const hasSelectedShips = availableShips.some(ship =>
+      Math.min(getShipAvail(ship.id), Math.max(0, Math.floor(Number(st.fleetSelection[ship.id]) || 0))) > 0);
     let flightStats, flightError='';
     try {
       const path=st.isMultiplayerMode ? 'online' : Siege?.launchEnhancedFleet ? 'enhanced' : 'direct';
@@ -123,7 +125,7 @@
       ? Galaxy.getFleetSpeedAndFuel(uni, st.fleetSelection, dist, st.fleetFuelPercent).fuelCost
       : flightStats.fuelCost;
     const holdFuelCost=flightStats.holdFuelCost || 0;
-    const fuelReserved = Math.max(0, Math.ceil(Number(ordinaryFuel) || 0) + invictusJumpFuel + holdFuelCost);
+    const fuelReserved = hasSelectedShips ? Math.max(0, Math.ceil(Number(ordinaryFuel) || 0) + invictusJumpFuel + holdFuelCost) : 0;
     const cargoUsable = Math.max(0, Math.floor(cargoCapacity - fuelReserved));
     const raidWait = raiding ? Math.max(0,Math.ceil(((uni.raidReadyAt || 0)-Date.now())/1000)) : 0;
     const raidActive = raiding && (uni.fleetsInFlight || []).some(f=>(f.mission==='raid' || Boolean(f.raidTargetId)) && !f.resolved && ['outbound','returning'].includes(f.status));
@@ -331,7 +333,7 @@
             <div class="fleet-cargo-meter" role="progressbar" aria-label="Occupazione stiva" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${cargoUsable ? Math.min(100, Math.round(cargoLoaded * 100 / cargoUsable)) : 0}">
               <div id="flt-cargo-meter-fill" style="width:${cargoUsable ? Math.min(100, Math.round(cargoLoaded * 100 / cargoUsable)) : 0}%"></div>
             </div>
-            <p class="text-muted fleet-cargo-status" id="flt-cargo-status" aria-live="polite">Carico ${formatNum(cargoLoaded)} / ${formatNum(cargoUsable)} · Carburante riservato ${formatNum(fuelReserved)} D</p>
+            <p class="text-muted fleet-cargo-status" id="flt-cargo-status" aria-live="polite">Carico ${formatNum(cargoLoaded)} / ${formatNum(cargoUsable)} · Carburante riservato ${hasSelectedShips ? formatNum(fuelReserved) + ' D' : '— (seleziona le navi)'}</p>
             <div class="fleet-cargo-grid">
               ${[
                 { key: 'metal', label: 'Metallo', short: 'm' },
@@ -350,8 +352,8 @@
 
           <div style="background:rgba(0,0,0,0.4); padding:12px; border-radius:8px; margin-bottom:14px; display:flex; justify-content:space-between; flex-wrap:wrap; gap:8px;">
             <span>Distanza: <strong>${formatNum(dist)}</strong></span>
-            <span>Viaggio: <strong class="text-crystal">${formatDuration(flightStats.durationSec)}</strong></span>
-            <span>Carburante: <strong class="text-deuterium">${formatNum(fuelReserved)} D</strong>${invictusJumpFuel ? ` <small>(viaggio ${formatNum(ordinaryFuel)} + salto ${formatNum(invictusJumpFuel)})</small>` : ''}${holdFuelCost ? ` <small>(viaggio ${formatNum(ordinaryFuel)} + permanenza ${formatNum(holdFuelCost)})</small>` : ''}</span>
+            <span>Viaggio: <strong class="text-crystal">${hasSelectedShips ? formatDuration(flightStats.durationSec) : '—'}</strong></span>
+            <span>Carburante: <strong class="text-deuterium">${hasSelectedShips ? formatNum(fuelReserved) + ' D' : '—'}</strong>${invictusJumpFuel ? ` <small>(viaggio ${formatNum(ordinaryFuel)} + salto ${formatNum(invictusJumpFuel)})</small>` : ''}${holdFuelCost ? ` <small>(viaggio ${formatNum(ordinaryFuel)} + permanenza ${formatNum(holdFuelCost)})</small>` : ''}</span>
           </div>
 
           ${st.fleetMission==='incursion' ? `<div class="glass-panel" style="padding:10px; margin-bottom:10px;">
@@ -363,7 +365,7 @@
             ${raidError?`<div class="text-danger">Requisiti mancanti: ${escapeHTML(raidError)}</div>`:''}
           </div>` : ''}
           ${flightError ? `<div class="text-danger">${escapeHTML(flightError)}</div>` : ''}
-          <button type="button" id="btn-launch-fleet" class="btn btn-green" style="width:100%;" ${!st.fleetMission || flightError || specialistCargoInvalid(st.fleetCargo) || usedSlots >= maxSlots || (st.fleetMission==='incursion' && raidError) ? 'disabled' : ''}>
+          <button type="button" id="btn-launch-fleet" class="btn btn-green" style="width:100%;" ${!hasSelectedShips || !st.fleetMission || flightError || specialistCargoInvalid(st.fleetCargo) || usedSlots >= maxSlots || (st.fleetMission==='incursion' && raidError) ? 'disabled' : ''}>
             ${svgIcon('rocket')} ${usedSlots >= maxSlots ? `SLOT FLOTTA PIENI (${usedSlots}/${maxSlots})` : 'INVIA FLOTTA IN MISSIONE'}
           </button>
         </div>
@@ -442,7 +444,7 @@
       }
       if (flightStats.specialistTravel) {
         const button = document.getElementById('btn-launch-fleet');
-        if (button) button.disabled=Boolean(!st.fleetMission || flightError || usedSlots>=maxSlots || specialistCargoInvalid(current));
+        if (button) button.disabled=Boolean(!hasSelectedShips || !st.fleetMission || flightError || usedSlots>=maxSlots || specialistCargoInvalid(current));
       }
       const load = Object.values(current).reduce((a,b) => a + b, 0);
       const percent = cargoUsable ? Math.round(load / cargoUsable * 100) : 0;
@@ -452,7 +454,7 @@
       if (meter) meter.setAttribute('aria-valuenow', String(Math.min(100, percent)));
       const status = document.getElementById('flt-cargo-status');
       if (status) {
-        status.textContent = `Carico ${formatNum(load)} / ${formatNum(cargoUsable)} · Carburante riservato ${formatNum(fuelReserved)} D`;
+        status.textContent = `Carico ${formatNum(load)} / ${formatNum(cargoUsable)} · Carburante riservato ${hasSelectedShips ? formatNum(fuelReserved) + ' D' : '— (seleziona le navi)'}`;
         status.classList.toggle('fleet-cargo-overload', load > cargoUsable || cargoKeys.some(k => current[k] > cargoAvailable(k)));
       }
     };
@@ -478,6 +480,18 @@
     viewport.querySelectorAll('.fleet-cargo-input').forEach(input =>
       input.addEventListener('input', cargoUpdateDisplay));
 
+    // La bozza resta nello stato anche se un altro controllo ricrea il modulo.
+    const syncRansom = () => {
+      st.fleetRansom = {
+        metal: Math.max(0, Number(document.getElementById('flt-ransom-m')?.value) || 0),
+        crystal: Math.max(0, Number(document.getElementById('flt-ransom-c')?.value) || 0),
+        deuterium: Math.max(0, Number(document.getElementById('flt-ransom-d')?.value) || 0)
+      };
+    };
+    for (const id of ['flt-ransom-m','flt-ransom-c','flt-ransom-d']) {
+      viewport.querySelector('#'+id)?.addEventListener('input', syncRansom);
+    }
+
     const syncTarget = () => {
       st.fleetTarget.g = Math.max(1, Number(document.getElementById('flt-target-g').value) || 1);
       st.fleetTarget.s = Math.max(1, Number(document.getElementById('flt-target-s').value) || 1);
@@ -489,11 +503,7 @@
       st.fleetCargo.metal = Math.max(0, Number(document.getElementById('flt-cargo-m').value) || 0);
       st.fleetCargo.crystal = Math.max(0, Number(document.getElementById('flt-cargo-c').value) || 0);
       st.fleetCargo.deuterium = Math.max(0, Number(document.getElementById('flt-cargo-d').value) || 0);
-      st.fleetRansom = {
-        metal: Math.max(0, Number(document.getElementById('flt-ransom-m')?.value) || 0),
-        crystal: Math.max(0, Number(document.getElementById('flt-ransom-c')?.value) || 0),
-        deuterium: Math.max(0, Number(document.getElementById('flt-ransom-d')?.value) || 0)
-      };
+      syncRansom();
     };
 
     viewport.querySelectorAll('.fleet-ship-input').forEach((inp) => {
@@ -572,10 +582,13 @@
         for (const target of targets) select.add(new Option(target.name + ' — ' + target.owner, target.id));
       } catch (error) { UI.toast(error.message, 'error'); }
     });
-    document.getElementById('btn-launch-fleet')?.addEventListener('click', async () => {
-      if (UI.blockPendingMutation(uni)) return;
+    let launching = false;
+    const button = document.getElementById('btn-launch-fleet');
+    button?.addEventListener('click', async () => {
+      if (launching || UI.blockPendingMutation(uni)) return;
       syncTarget();
-      if (!st.fleetMission) return;
+      if (!st.fleetMission || !hasSelectedShips) return;
+      launching = true;
       try {
         let missionObj;
         const opts = {
@@ -591,6 +604,23 @@
           carrierIds: explicitCarriers.length && explicitCarriers.length===Math.floor(Number(st.fleetSelection.mothership)||0) ? explicitCarriers.slice() : null
         };
 
+        const order = () => JSON.stringify([st.fleetTarget,st.fleetMission,st.fleetSelection,st.fleetCargo,
+          st.fleetFuelPercent,st.fleetExploreHours,st.fleetBlackHole,st.fleetRansom,st.fleetHangarIds,
+          viewport.querySelector('#gal-target')?.value]);
+        const warning = UI.ownPlanetAttack(uni,st.fleetTarget,st.fleetMission);
+        if (warning) {
+          const signature = order(), generation = UI._ordinaryEntryGeneration;
+          const uid = window.fbAuth?.currentUser?.uid, multiplayer = st.isMultiplayerMode;
+          if (!await UI.confirmOwnPlanetAttack(warning)) return;
+          const current = UI.ownPlanetAttack(uni,st.fleetTarget,st.fleetMission);
+          if (!button.isConnected || UI.state.currentUniverse!==uni || st.currentView!=='fleet' ||
+              UI.getActivePlanet()!==planet || generation!==UI._ordinaryEntryGeneration ||
+              multiplayer!==st.isMultiplayerMode || uid!==window.fbAuth?.currentUser?.uid ||
+              !current || current.id!==warning.id || order()!==signature || UI.blockPendingMutation(uni)) {
+            UI.toast('Ordine cambiato: controlla la flotta prima di confermare.','info');
+            return;
+          }
+        }
         if (st.isMultiplayerMode && window.UniversumMP?.launchOnlineFleet) {
           missionObj = await window.UniversumMP.launchOnlineFleet(
             uni,
@@ -637,7 +667,7 @@
         if (err.code==='flight-quote-changed') UI.renderCurrentView();
         UI.playSound('error');
         UI.toast(err.message, 'error');
-      }
+      } finally { launching = false; }
     });
   };
 })();

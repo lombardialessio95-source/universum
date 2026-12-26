@@ -276,6 +276,37 @@
   };
 
 
+  // Stessa rappresentazione dal primo fotogramma e nei tick successivi.
+  UI.formatFleetDeadline = function (end, now = Date.now()) {
+    const timestamp = Number(end);
+    return Number.isFinite(timestamp) && timestamp > 0
+      ? UI.formatDuration(Math.max(0, Math.ceil((timestamp-now)/1000))) : '--:--';
+  };
+
+  UI.ownPlanetAttack = function (uni, coords, mission) {
+    if (!['attack','destroyMoon','embargo','blockade','occupy','incursion','raid'].includes(mission)) return null;
+    const target = uni.planets.find(p => p.coords && ['g','s','p'].every(k => Number(p.coords[k])===Number(coords?.[k])));
+    if (!target) return null;
+    // Un attacco alla flotta occupante è un ordine di liberazione.
+    if (mission==='attack') {
+      const now = Date.now(), uid = window.fbAuth?.currentUser?.uid;
+      const incoming = (uni.incomingSieges || []).some(s =>
+        ['g','s','p'].every(k => Number(s.targetCoords?.[k])===Number(coords?.[k])) &&
+        window.UniversumOccupation?.mayEngage(s,now));
+      const occupation = target.occupation && target.occupation.occupierUid!==uid &&
+        (!Number(target.occupation.endAt) || Number(target.occupation.endAt)>now);
+      const embargo = target.embargo && target.embargo.attackerUid!==uid;
+      if (incoming || occupation || embargo) return null;
+    }
+    return target;
+  };
+
+  UI.confirmOwnPlanetAttack = target => UI.confirmAction({
+    title:'ATTENZIONE: PIANETA PROPRIO',
+    message:`Stai per inviare una missione ostile verso ${target.name} [${target.coords.g}:${target.coords.s}:${target.coords.p}], un tuo pianeta. Potresti perdere navi, difese o risorse. Vuoi continuare?`,
+    accept:'Invia comunque'
+  });
+
   UI.toast = function (msg, type = 'info') {
     const container = document.getElementById('toast-container');
     if (!container) return;

@@ -198,7 +198,7 @@
                         ${expH ? `<span class="badge badge-creative">Esplorazione: ${expH}h</span>` : ''}
                         ${isGalatticaReturn ? '<span class="badge badge-creative">5% velocità</span>' : ''}
                       </div>
-                      <span class="font-display text-energy live-timer" data-end="${endTs}" style="font-size:1.05rem;">${formatDuration((endTs - now) / 1000)}</span>
+                      <span class="font-display text-energy live-timer" data-end="${endTs || 0}" style="font-size:1.05rem;">${UI.formatFleetDeadline(endTs,now)}</span>
                     </div>
 
                     ${exploration && Number(f.returnTime) > 0 ? `<div class="text-muted" style="font-size:0.83rem; margin-bottom:8px;">

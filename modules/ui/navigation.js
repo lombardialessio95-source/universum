@@ -200,6 +200,7 @@
 
     const incoming = uni.incomingAttacks || [];
     const flights = uni.fleetsInFlight || [];
+    const now = Date.now();
 
     viewport.innerHTML = `
       <div style="display:flex; flex-direction:column; gap:14px;">
@@ -207,7 +208,7 @@
           <div class="glass-panel" style="padding:14px; border-color:var(--btn-red); background:rgba(255,23,68,0.18);">
             <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
               <strong style="color:#ff5252; font-family:var(--font-display);">${svgIcon('alert')} ALLARME ATTACCO OSTILE IN ARRIVO (${incoming.length})</strong>
-              <span class="badge badge-red live-timer" data-end="${incoming[0].arrivalTime}">--:--</span>
+              <span class="badge badge-red live-timer" data-end="${Number(incoming[0].arrivalTime) || 0}">${UI.formatFleetDeadline(incoming[0].arrivalTime,now)}</span>
             </div>
             <p style="font-size:0.95rem; margin-top:6px;">${escapeHTML(incoming[0].attackerName)} diretto verso [${incoming[0].targetCoords.g}:${incoming[0].targetCoords.s}:${incoming[0].targetCoords.p}]</p>
           </div>
@@ -269,15 +270,21 @@
           ${flights.length === 0 ? '<p class="text-muted">Nessuna flotta in transito.</p>' : `
             <div style="display:flex; flex-direction:column; gap:8px;">
               ${flights.map((f) => {
-                const targetTs = f.status === 'outbound' ? f.arrivalTime : f.returnTime;
+                const outbound = f.status==='outbound';
+                const exploration = window.UniversumMissionsCore?.getExplorationTimeline(f);
+                const exploring = outbound && exploration?.zoneArrivalTime > 0 &&
+                  now >= exploration.zoneArrivalTime && now < exploration.explorationEndTime;
+                const targetTs = exploring ? exploration.explorationEndTime
+                  : outbound && exploration?.zoneArrivalTime > 0 ? exploration.zoneArrivalTime
+                  : Number(outbound ? f.arrivalTime : f.returnTime);
                 return `
                   <div style="display:flex; justify-content:space-between; align-items:center; background:rgba(0,0,0,0.35); padding:10px; border-radius:8px;">
                     <div>
                       <strong style="text-transform:uppercase; color:var(--res-crystal);">${escapeHTML(f.mission)}</strong>
-                      <span class="badge ${f.status === 'outbound' ? 'badge-green' : 'badge-blue'}">${f.status === 'outbound' ? 'ANDATA' : 'RIENTRO'}</span>
+                      <span class="badge ${f.status === 'outbound' ? 'badge-green' : 'badge-blue'}">${exploring ? 'IN ESPLORAZIONE' : outbound ? 'ANDATA' : 'RIENTRO'}</span>
                       <div class="text-muted" style="font-size:0.85rem;">[${f.originCoords.g}:${f.originCoords.s}:${f.originCoords.p}] → [${f.targetCoords.g}:${f.targetCoords.s}:${f.targetCoords.p}]</div>
                     </div>
-                    <span class="font-display text-energy live-timer" data-end="${targetTs}">--:--</span>
+                    <span class="font-display text-energy live-timer" data-end="${targetTs || 0}">${UI.formatFleetDeadline(targetTs,now)}</span>
                   </div>
                 `;
               }).join('')}

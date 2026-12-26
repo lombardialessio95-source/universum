@@ -128,6 +128,20 @@ function world() {
   assert.ok(gained<gross);
   console.log('PASS M07 manutenzione navi di servizio netta, senza fattura inventata se manca il checkpoint');
 }
+// A04: the report covers the verified checkpoint, not two browser readings.
+for (const seconds of [484, 47*60]) {
+  const u=world(),p=u.planets[0],end=start+seconds*1000;
+  setTime(end);
+  const profile={lastSeen:start,serviceRevision:4,serviceCheckpoint:start};
+  const tracker=online.buildAbsenceTracker(u.planets,profile,profile.lastSeen,end);
+  const rate=E.getPlanetProduction(p,u).crystalPerHour;
+  assert.equal(tracker.size,2);
+  online.restoreServices(u,u.planets,profile,end,{production:tracker});
+  assert.equal(Math.floor(tracker.get(p.id).crystal),Math.floor(rate*seconds/3600));
+  assert.equal(u.planets[0].resources.crystal,Math.floor(1000+rate*seconds/3600));
+  console.log('PASS A04 checkpoint',seconds,'seconds, same rate',rate);
+}
+setTime(start+hour);
 (async()=>{
   let state={lastSeen:start,nickname:'P',serviceRevision:4};
   let revision=0;

@@ -208,9 +208,7 @@
       if (!st.isMultiplayerMode) window.UniversumTutorial?.check();
       UI.refreshAffordabilityButtons?.();
       document.querySelectorAll('.live-timer').forEach((el) => {
-        const endTs = Number(el.dataset.end || 0);
-        const remSec = Math.max(0, Math.ceil((endTs - now) / 1000));
-        const value = UI.formatDuration(remSec);
+        const value = UI.formatFleetDeadline(el.dataset.end, now);
         if (el.textContent !== value) el.textContent = value;
       });
     }, 1000);
@@ -424,7 +422,8 @@
     if (report) {
       delete universe.onlineAbsenceReport;
       UI.openModal('RAPPORTO DI ASSENZA ONLINE', `
-        <p>Assenza <strong>${UI.formatDuration(report.seconds)}</strong></p>
+        <p>Periodo dall'ultimo salvataggio registrato: <strong>${UI.formatDuration(report.seconds)}</strong></p>
+        <p class="text-muted">Il periodo parte dal precedente salvataggio online. Il tempo tra due consultazioni della schermata può essere diverso.</p>
         ${report.covered ? `<p>Produzione netta maturata sui pianeti verificabili (${report.covered}/${report.total})</p>
         <div>Metallo <strong class="text-metal">${UI.formatNum(report.gained.metal)}</strong></div>
         <div>Cristallo <strong class="text-crystal">${UI.formatNum(report.gained.crystal)}</strong></div>

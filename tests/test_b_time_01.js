@@ -32,6 +32,18 @@ test('online continuo: nessun anticipo, ETA esatta, un solo accredito',async()=>
 test('assenza andata, rientro prima di ETA originale',async()=>{const f=fixture();await tick(f,arrive+H);assert.equal(state(f).status,'returning');assert.equal(state(f).arrivalTime,back);assert.equal(state(f).returnTime,back);delivered(f);await tick(f,back);returned(f);});
 test('assenza durante ritorno già committato',async()=>{const f=fixture();await tick(f,arrive);const cargo=clone(state(f).cargo);assert.deepEqual(cargo,zero);await tick(f,back+3*24*H);returned(f);delivered(f);await noReplay(f);});
 for(const offset of [0,1,2*24*H,7*24*H]) test('assenza intera missione, ritardo '+offset+'ms, snapshot listener immutato',async()=>{const f=fixture();await tick(f,back+offset);returned(f);delivered(f);assert.equal(state(f).returnTime,back);await noReplay(f);});
+test('F04 rapporti: registrazione puntuale o tardiva, stessa ETA e accrediti unici',async()=>{
+ for(const late of [false,true]){
+   const f=fixture(), at=late?back+2077000:back;
+   if(!late) await tick(f,arrive);
+   await tick(f,at);
+   returned(f);delivered(f);assert.equal(state(f).returnTime,back);
+   assert.equal(state(f).completedAt,at);
+   const times=[...store.entries()].filter(([k,v])=>k.startsWith(t+'/messages/') && v.recipientUid==='u1').map(([,v])=>v.timestamp).sort();
+   assert.deepEqual(times,late?[at,at]:[arrive,back]);
+   await noReplay(f);
+ }
+});
 test('richiamo già in ritorno: non modificare l’ETA',async()=>{const f=fixture({mission:'recall',status:'returning',phase:'IN RITORNO',arrivalTime:arrive,returnTime:arrive});await tick(f,arrive-1);assert.equal(state(f).returnTime,arrive);await tick(f,arrive+H);returned(f);assert.deepEqual(inbox(home).resources,f.f.cargo);assert.equal(inbox(target).resources,undefined);});
 test('legacy con timestamp coincidenti: non dedurre un ritorno storico',async()=>{const f=fixture({returnTime:arrive});await tick(f,back);assert.equal(state(f).status,'returning');assert.equal(state(f).returnTime,back+60000);});
 test('rientro storico con ETA futura indistinguibile da rientro valido',async()=>{const f=fixture({status:'returning',phase:'IN RITORNO',arrivalTime:back+3*H,returnTime:back+3*H,cargo:zero});await tick(f,back);assert.equal(state(f).status,'returning');assert.equal(state(f).returnTime,back+3*H);});

@@ -563,10 +563,13 @@
     });
     updateSendState();
 
-    document.getElementById('btn-gal-fleet-send')?.addEventListener('click', async () => {
-      if (UI.blockPendingMutation(uni)) return;
+    let launching = false;
+    document.getElementById('btn-gal-fleet-send')?.addEventListener('click', async event => {
+      if (launching || UI.blockPendingMutation(uni)) return;
+      const button = event.currentTarget;
+      launching = true;
       try {
-        const target = st.fleetTarget;
+        const target = st.fleetTarget && {...st.fleetTarget};
         const mission = st.fleetMission;
         const selection = Object.assign({}, st.fleetSelection || {});
         const cargo = Object.assign({ metal: 0, crystal: 0, deuterium: 0 }, st.fleetCargo || {});
@@ -587,6 +590,22 @@
               Math.floor(Number(document.getElementById('gal-fleet-explore-hours')?.value) || st.fleetExploreHours || 1)))
           } : {})
         };
+        const warning = UI.ownPlanetAttack(uni,target,mission);
+        if (warning) {
+          const order = () => JSON.stringify([st.fleetTarget,st.fleetMission,st.fleetSelection,st.fleetCargo,
+            st.fleetFuelPercent,st.fleetExploreHours,Galaxy.findGalattica(uni,galId)?.coords]);
+          const signature = order(), generation = UI._ordinaryEntryGeneration;
+          const uid = window.fbAuth?.currentUser?.uid, multiplayer = st.isMultiplayerMode;
+          if (!await UI.confirmOwnPlanetAttack(warning)) return;
+          const current = UI.ownPlanetAttack(uni,target,mission);
+          if (!button.isConnected || UI.state.currentUniverse!==uni || st.currentView!=='galattica-fleet' ||
+              st.currentGalatticaFleetId!==galId || generation!==UI._ordinaryEntryGeneration ||
+              multiplayer!==st.isMultiplayerMode || uid!==window.fbAuth?.currentUser?.uid ||
+              !current || current.id!==warning.id || order()!==signature || UI.blockPendingMutation(uni)) {
+            UI.toast('Ordine cambiato: controlla la flotta prima di confermare.','info');
+            return;
+          }
+        }
         if (st.isMultiplayerMode) await window.__UniversumMPModules.launchGalattica(uni,galId,target,mission,selection,cargo,options);
         else {
           Galaxy.launchFleet(uni,0,target,mission,selection,cargo,options);
@@ -602,7 +621,7 @@
       } catch (err) {
         UI.playSound('error');
         UI.toast(err.message, 'error');
-      }
+      } finally { launching = false; }
     });
   };
 })();
