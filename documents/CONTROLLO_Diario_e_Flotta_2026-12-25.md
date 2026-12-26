@@ -103,3 +103,12 @@ Lo [stato iniziale](https://github.com/lombardialessio95-source/universum/blob/a
 **Atteso** · Un eventuale messaggio di conferma indica a quale evento si riferisce.  
 **Osservato** · Il browser riportava «✓undefined» in fondo al testo accessibile della pagina. Il rapporto mostrava la produzione maturata. Non è verificata la resa grafica della dicitura né la sua origine.  
 **Impatto** · Dal testo non si può identificare l’evento confermato. Nessuna perdita accertata.
+
+## A03 · Selettore del pianeta
+
+**Ora italiana** · 26/12/2026, circa le 07:03  
+**Schermata** · Edifici e risorse, barra superiore.  
+**Azione** · Dopo il controllo di una miniera, apertura del selettore per passare a un altro pianeta.  
+**Atteso** · Il testo del pulsante e la sua etichetta accessibile identificano lo stesso pianeta.  
+**Osservato** · In una lettura del browser l’etichetta indicava il pianeta precedente, mentre il testo del pulsante e il titolo degli edifici indicavano quello corrente. Anche le percentuali di riempimento lette dal browser coincidevano con quelle del pianeta precedente. La lettura è avvenuta dopo un’interruzione dello strumento di navigazione. Non è accertato se la discrepanza fosse presente nel gioco o solo nella lettura esterna.  
+**Impatto** · Identificazione incerta del pianeta dalla sola etichetta accessibile. Nessun ordine errato osservato.
