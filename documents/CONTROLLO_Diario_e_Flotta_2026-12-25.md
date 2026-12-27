@@ -177,3 +177,12 @@ Lo [stato iniziale](https://github.com/lombardialessio95-source/universum/blob/a
 **Verifica nella stessa Panoramica** · In una seconda prova, su intervalli di 7 secondi, il consumo è passato dal 74,9% con il pianeta in movimento al 4,1% fermando solo l’animazione e all’86,2% riattivandola. Le percentuali sommano il tempo CPU dei processi di Chromium, con il 100% equivalente a un core logico. Il test non misura la CPU totale del computer della partita reale di Zurg. L’entità del consumo con accelerazione hardware resta da verificare.
 
 **Verifica richiesta prima della chiusura** · Esaminare i ridisegni in `modules/ui/planet-canvas.js`. Confrontare prima e dopo a parità di condizioni **con animazione attiva in entrambe le misure** e riportare i valori. Controllare fluidità, cambio pianeta, uscita e rientro in Panoramica e ripresa dopo il ritorno alla scheda, senza avviare più cicli di animazione contemporaneamente.
+
+## E01 · Avviso energetico e comando di costruzione
+
+**Ora italiana** · 27/12/2026, 11:50  
+**Schermata** · Edifici & Risorse, scheda della miniera di metallo.  
+**Azione di gioco** · Consultazione del potenziamento durante la produzione di satelliti solari.  
+**Atteso** · Avviso energetico e disponibilità del comando coerenti al variare dell’energia.  
+**Osservato** · Con saldo +131 il pulsante era disabilitato. Al passaggio a +159 il pulsante risultava abilitato, ma nella stessa lettura dell’interfaccia compariva ancora «Energia insufficiente».  
+**Impatto** · Indicazioni discordanti sulla possibilità di avviare il potenziamento. La sola osservazione non stabilisce la durata della discordanza né l’esistenza di un blocco effettivo.
