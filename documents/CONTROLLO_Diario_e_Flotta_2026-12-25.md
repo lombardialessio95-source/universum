@@ -186,3 +186,8 @@ Lo [stato iniziale](https://github.com/lombardialessio95-source/universum/blob/a
 **Atteso** · Avviso energetico e disponibilità del comando coerenti al variare dell’energia.  
 **Osservato** · Con saldo +131 il pulsante era disabilitato. Al passaggio a +159 il pulsante risultava abilitato, ma nella stessa lettura dell’interfaccia compariva ancora «Energia insufficiente».  
 **Impatto** · Indicazioni discordanti sulla possibilità di avviare il potenziamento. La sola osservazione non stabilisce la durata della discordanza né l’esistenza di un blocco effettivo.
+
+
+## NAV01 · Passaggio da Classifica a Panoramica
+
+**27/12/2026, 20:48 italiane · Classifica online.** Durante il calcolo della classifica è stata selezionata Panoramica. **Atteso** · Visualizzare la panoramica e le code. **Osservato** · Alla lettura successiva era visibile la classifica completa con il focus sul pulsante Panoramica. L’attesa di 10 secondi per il Diario è scaduta nello strumento del browser. Il focus da solo non conferma che il gioco abbia recepito il cambio di schermata. Causa non accertata. **Impatto** · In quel passaggio non è stato possibile leggere le code dalla Panoramica.
