@@ -419,7 +419,7 @@
           continue;
         }
       }
-      let newlyColonizedPlanet = null;
+      let newlyColonizedPlanet = null, colonyRevision = null;
       const creditRef = fleetNorm.status === 'returning' && !fleetNorm.originGalatticaKey
         ? await _resolveCreditRef(uniRef, fleetNorm.attackerUid, fleetNorm.originCoords)
         : null;
@@ -434,7 +434,7 @@
           await stageOccupationActivationAttempt(uniRef,fleetRef,fDoc.data(),preSnap,resolverUid);
         await db.runTransaction(async (tx) => {
           galCredit=null; localReturning=null; committedReturn=null; resolutionApplied=false;
-          newlyColonizedPlanet=null; spyResolutionApplied=false; activationDeferred=false;
+          newlyColonizedPlanet=null; colonyRevision=null; spyResolutionApplied=false; activationDeferred=false;
           const freshFleetSnap = await tx.get(fleetRef);
           if (!freshFleetSnap.exists || freshFleetSnap.data().resolved) return;
           const fleet = normalizeOnlineFleet(freshFleetSnap.data(), fDoc.id);
@@ -659,7 +659,27 @@
             reportTitle = `Schieramento Completato su ${targetPlanet.name}`;
             reportBody = completeNow ? 'La flotta si è unita alla guarnigione locale.' : 'Carico e unità ordinarie consegnati. Le speciali rientrano al Bacino.';
           } else if (fleet.mission === 'colonize') {
-            if (!targetPlanet && (returnShips.colonyShip || 0) >= 1) {
+            let colonyError='';
+            let profileRef, profile, ownedCount;
+            if (!targetPlanet && (returnShips.colonyShip || 0)>=1) {
+              // Firestore web tx.get accepts documents, not queries. Read the
+              // profile inside the transaction BEFORE querying actual ownership.
+              // Every successful colonization advances the same profile revision,
+              // so a simultaneous transaction must repeat the ownership query.
+              if (fleet.attackerUid!==resolverUid) return;
+              profileRef=uniRef.collection('players').doc(fleet.attackerUid);
+              profile=(await tx.get(profileRef)).data();
+              if (!profile || profile.ordinaryDispatchReceipt?.acknowledged===false) return;
+              if (profile.serviceRevision!=null && (!Number.isSafeInteger(profile.serviceRevision) || profile.serviceRevision<0)) return;
+              const owned=await uniRef.collection('planets').where('ownerUid','==',fleet.attackerUid).get({source:'server'});
+              if (owned.metadata?.fromCache) return;
+              // Re-read listed documents transactionally: a concurrent loss is
+              // counted according to the same snapshot as the colony creation.
+              const bodies=await Promise.all(owned.docs.map(d=>tx.get(d.ref)));
+              ownedCount=bodies.filter(d=>d.exists&&d.data().ownerUid===fleet.attackerUid).length;
+              colonyError=window.UniversumData.colonyLimitError(profile.researches?.astrophysics,ownedCount);
+            }
+            if (!targetPlanet && (returnShips.colonyShip || 0) >= 1 && !colonyError) {
               const newColony = createStarterPlanetDoc(
                 uniId,
                 fleet.targetCoords,
@@ -690,13 +710,17 @@
               newColony.fleet = {};
               const shipsLeftAfterColony = Object.values(returnShips).reduce((a, q) => a + Math.max(0, Number(q) || 0), 0);
               completeNow = shipsLeftAfterColony <= 0;
+              const beforeRevision=profile.serviceRevision ?? 0;
+              if (beforeRevision>=Number.MAX_SAFE_INTEGER) return;
+              tx.update(profileRef,{planetCount:ownedCount+1,serviceRevision:beforeRevision+1});
+              colonyRevision={before:beforeRevision,after:beforeRevision+1};
               tx.set(targetPlanetRef, newColony);
               newlyColonizedPlanet = newColony;
               reportTitle = `Nuova Colonia Fondata [${fleet.targetCoords.g}:${fleet.targetCoords.s}:${fleet.targetCoords.p}]`;
               reportBody = 'Il pianeta è ora sotto il tuo comando.' + (shipsLeftAfterColony > 0 ? ' Il resto della flotta sta rientrando alla base.' : '');
             } else {
               reportTitle = `Colonizzazione Fallita [${fleet.targetCoords.g}:${fleet.targetCoords.s}:${fleet.targetCoords.p}]`;
-              reportBody = 'Lo slot era già occupato. La Colonizzatrice rientra alla base.';
+              reportBody = (colonyError || 'Lo slot era già occupato o la Colonizzatrice non era disponibile.')+' La flotta rientra alla base.';
             }
           } else if (fleet.mission === 'recycle' && targetPlanet) {
             const {collected,remaining} = window.__UniversumGalaxyModules.collectDebris(returnShips, returnCargo, targetPlanet.debris);
@@ -1143,6 +1167,8 @@
           } else {
             localUni.fleetsInFlight = (localUni.fleetsInFlight || []).filter((f) => f.id !== fDoc.id);
           }
+          if (colonyRevision && (localUni.serviceRevision ?? 0)===colonyRevision.before)
+            localUni.serviceRevision=colonyRevision.after;
           if (newlyColonizedPlanet && !localUni.planets.some((p) => p.id === newlyColonizedPlanet.id)) {
             localUni.planets.push(newlyColonizedPlanet);
             window.UniversumUI?.refreshPlanetSelector?.();

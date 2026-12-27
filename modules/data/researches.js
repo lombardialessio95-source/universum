@@ -98,7 +98,7 @@
       id: 'astrophysics',
       name: 'Astrofisica',
       icon: '🔭',
-      description: 'Permette spedizioni profonde, nuove colonie e sblocca la Nave Madre al livello 8.',
+      description: 'Permette spedizioni profonde; ogni livello dispari consente una nuova colonia oltre al pianeta madre (nessun tetto fisso). Sblocca la Nave Madre al livello 8.',
       baseCost: { metal: 4000, crystal: 8000, deuterium: 4000 },
       factor: 1.75,
       requirements: { buildings: { researchLab: 3 }, researches: { espionageTech: 4, impulseDrive: 3 } }

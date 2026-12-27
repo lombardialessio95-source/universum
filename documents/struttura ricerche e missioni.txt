@@ -121,7 +121,7 @@ Effetto/desrizione dal catalogo: Potenzia il calcolo tattico: sblocca +1 slot fl
 RICERCA: Astrofisica [astrophysics]
 Costo base Metallo 4000, Cristallo 8000, Deuterio 4000; crescita ×1.75 per livello.
 Requisiti: buildings: researchLab Lv.3; researches: espionageTech Lv.4, impulseDrive Lv.3.
-Effetto/desrizione dal catalogo: Permette spedizioni profonde, nuove colonie e sblocca la Nave Madre al livello 8.
+Effetto/desrizione dal catalogo: Permette spedizioni profonde; colonie consentite = floor((Astrofisica + 1)/2), oltre al pianeta madre, senza contare lune o imporre un tetto fisso. Colonie già fondate conservate. Sblocca la Nave Madre al livello 8.
 
 RICERCA: Rete Intergalattica di Ricerca [intergalacticNetwork]
 Costo base Metallo 240000, Cristallo 400000, Deuterio 160000; crescita ×2 per livello.

@@ -1475,3 +1475,7 @@ input[type="number"]::-webkit-outer-spin-button { -webkit-appearance:none; margi
   .action-confirmation { padding:15px; }
   .action-confirm-header { gap:8px; }
 }
+
+/* The overview panels sit on a flat game background. Avoid repeatedly
+   filtering it in software while the planet canvas animates. */
+.overview-panel-group > .glass-panel { backdrop-filter:none; -webkit-backdrop-filter:none; }

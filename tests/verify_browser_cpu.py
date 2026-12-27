@@ -6,7 +6,7 @@ Non fa parte delle suite Node/GitHub Actions e non richiede rete.
 """
 from pathlib import Path
 from sys import argv
-import re
+import re, os
 from playwright.sync_api import sync_playwright
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -24,6 +24,10 @@ def capture(browser, root, planet):
     page.set_content('<html><body><section id="screen-game"><canvas id="overview-planet-canvas" width="170" height="170"></canvas></section></body></html>')
     page.evaluate('''() => {
       window.UniversumUI={state:{planetAnimId:null,planetAnimAngle:0,currentView:'overview'}};
+      // Deterministic phase and clock: real IntersectionObserver callbacks
+      // can arrive between synthetic steps with a wall-clock timestamp.
+      Object.defineProperty(performance,'now',{configurable:true,value:()=>0});
+      window.IntersectionObserver=undefined;
       let next=1;const slots=new Map();
       window.requestAnimationFrame=cb=>{const id=next++;slots.set(id,cb);return id;};
       window.cancelAnimationFrame=id=>slots.delete(id);
@@ -51,7 +55,7 @@ def capture(browser, root, planet):
 
 def main():
     with sync_playwright() as playwright:
-        browser = playwright.chromium.launch(headless=True, executable_path='/usr/bin/chromium', args=['--no-sandbox'])
+        browser = playwright.chromium.launch(headless=True, executable_path=os.environ.get('CHROME_BIN','/usr/bin/chromium'), args=['--no-sandbox'])
         variants=[('standard',{'maxTemp':25,'fieldsMax':210}),
                   ('freddo con Luna',{'maxTemp':-35,'fieldsMax':300,'moon':{'name':'Luna'}}),
                   ('caldo con Bacino',{'maxTemp':75,'fieldsMax':275,'bacinoSpaziale':{'status':'active'}})]

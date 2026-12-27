@@ -176,15 +176,24 @@
     };
     if (st.currentView === 'buildings') {
       const prodNow = Engine.getPlanetProduction(planet, uni);
+      const put = (id,value) => {
+        const el=document.getElementById(id);
+        if (el && el.textContent!==value) el.textContent=value;
+        return el;
+      };
+      put('building-energy-produced',UI.formatNum(prodNow.energyProduced));
+      put('building-energy-consumed',UI.formatNum(prodNow.energyConsumed));
+      const balance=put('building-energy-balance',(prodNow.energyBalance>=0?'+':'')+UI.formatNum(prodNow.energyBalance));
+      if (balance) balance.style.color=prodNow.energyBalance>=0?'var(--btn-green)':'#ff5252';
       document.querySelectorAll('.btn-build-structure').forEach((btn) => {
         const b = Data.BUILDINGS[btn.dataset.bid];
         if (!b) return;
         const curLv = Number(planet.buildings?.[b.id] || 0);
         const cost = Data.getBuildingCost(b.id, curLv + 1, false);
         const req = Data.checkRequirements(b.requirements, planet, uni, false);
-        const techLv = Number(uni.researches?.energyTech || 0);
-        const energyDelta = Data.getBuildingEnergyDelta(b.id, curLv + 1, planet.maxTemp, techLv) - Data.getBuildingEnergyDelta(b.id, curLv, planet.maxTemp, techLv);
+        const energyDelta = UI.buildingEnergyDelta(uni,planet,b.id,curLv);
         const energyOk = isCreative || energyDelta >= 0 || (prodNow.energyBalance + energyDelta) >= 0;
+        document.querySelector(`[data-energy-warning="${b.id}"]`)?.classList.toggle('hidden',energyOk);
         const canBuild = isCreative || (req.met && energyOk && res.metal >= cost.metal && res.crystal >= cost.crystal && res.deuterium >= cost.deuterium && (planet.buildQueue || []).length === 0 && (!b.maxLevel || curLv < b.maxLevel));
         setDisabled(btn, !canBuild);
       });

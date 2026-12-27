@@ -264,8 +264,11 @@
     if (mission === 'spy' && !cleanFleet.espionageProbe) {
       throw new Error('Devi inviare almeno una Sonda Spia per la missione Spionaggio.');
     }
-    if (mission === 'colonize' && !cleanFleet.colonyShip) {
-      throw new Error('Devi includere almeno una Colonizzatrice.');
+    if (mission === 'colonize') {
+      if (!cleanFleet.colonyShip) throw new Error('Devi includere almeno una Colonizzatrice.');
+      const D=window.UniversumData;
+      const error=D.colonyLimitError(universe.researches?.astrophysics,universe.planets.length,D.pendingColonizations(universe.fleetsInFlight));
+      if (error) throw Error(error);
     }
     if (mission === 'recycle' && !cleanFleet.recycler) {
       throw new Error('Devi includere almeno una Riciclatrice.');

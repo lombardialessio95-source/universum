@@ -84,7 +84,7 @@ async function main(){
     const a=await client(context,'A',true),b=await client(context,'B',false);
     assert.equal(a.uid,b.uid);
     const stamp=Date.now()-3;
-    const u=uni(1),p=u.planets[0];
+    const u=uni(1),p=u.planets[0];u.researches.astrophysics=3;
     Object.assign(p,{coords:home,ownerUid:a.uid,ownerName:'Pilot',isNpc:false,lastUpdated:stamp,
       resources:stock,buildings:{},fleet:{},defenses:{},serviceRevision:0,mothershipHangars:[],
       bacinoSpaziale:{status:'active',startedAt:123,invictusActive:0,crepuscolo:{status:'travelling'}}});

@@ -182,7 +182,21 @@
   }
 
 
+  function colonyCapacity(level) {
+    const n=Number(level);
+    return Math.floor((Math.max(0,Number.isFinite(n)?Math.floor(n):0)+1)/2);
+  }
+  function colonyLimitError(level,planetCount,pending=0) {
+    const founded=Math.max(0,planetCount-1);
+    const reserved=founded+Math.max(0,pending);
+    if (reserved<colonyCapacity(level)) return '';
+    return `Limite colonie: ${founded}/${colonyCapacity(level)}${pending ? ` (+${pending} in viaggio)` : ''}. Per la prossima serve Astrofisica Lv.${2*reserved+1}.`;
+  }
+  function pendingColonizations(flights) {
+    return (flights || []).filter(f=>f.mission==='colonize' && f.status==='outbound' && !f.resolved).length;
+  }
   window.UniversumData = {
+    colonyCapacity, colonyLimitError, pendingColonizations,
     BUILDINGS,
     MOON_BUILDINGS,
     BACINO_SPAZIALE,

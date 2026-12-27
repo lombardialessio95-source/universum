@@ -61,7 +61,7 @@ setTime(t);
   const slot=galaxy.generateProceduralSlot;
   galaxy.generateProceduralSlot=()=>({ownerType:'empty',fieldsMax:200});
   const cargo={metal:30,crystal:20,deuterium:10};
-  const u=uni(1);
+  const u=uni(1);u.researches.astrophysics=3;
   const fleet={mission:'colonize',status:'outbound',targetCoords:{g:1,s:10,p:8},fleet:{colonyShip:1},cargo};
   try {
     assert.equal(galaxy.handleMissionArrival(u,fleet,t),'remove');

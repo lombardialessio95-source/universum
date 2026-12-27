@@ -551,8 +551,16 @@
     const carrierHangars=cleanShips.mothership && H ?
       H.select(planet,cleanShips.mothership,options.carrierIds || null,normalizedMission === 'incursion') : [];
     if (normalizedMission === 'incursion') H.validateMission(cleanShips,carrierHangars);
-    if (normalizedMission === 'colonize' && !cleanShips.colonyShip) {
-      throw new Error('Devi includere almeno una Colonizzatrice per fondare una colonia.');
+    if (normalizedMission === 'colonize') {
+      if (!cleanShips.colonyShip) throw Error('Devi includere almeno una Colonizzatrice.');
+      const [owned,flights]=await Promise.all([
+        uniRef.collection('planets').where('ownerUid','==',user.uid).get({source:'server'}),
+        uniRef.collection('fleets').where('attackerUid','==',user.uid).where('resolved','==',false).get({source:'server'})
+      ]);
+      if (owned.metadata?.fromCache || flights.metadata?.fromCache) throw Error('Verifica colonie non disponibile.');
+      const D=window.UniversumData;
+      const error=D.colonyLimitError(universeObj.researches?.astrophysics,owned.docs.length,D.pendingColonizations(flights.docs.map(d=>d.data())));
+      if (error) throw Error(error);
     }
     if (normalizedMission === 'spy' && !cleanShips.espionageProbe) {
       throw new Error('Devi includere almeno una Sonda Spia.');

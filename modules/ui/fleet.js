@@ -143,6 +143,10 @@
         Galaxy.validateOrdinaryFlight(flightStats,{metal:0,crystal:0,deuterium:0},0,0,Date.now(),holdFuelCost,invictusJumpFuel,[planet.coords,st.fleetTarget]);
       } catch(e) { flightError=e.message; }
     }
+    if (st.fleetMission==='colonize') {
+      const D=window.UniversumData;
+      flightError=D.colonyLimitError(uni.researches?.astrophysics,uni.planets.length,D.pendingColonizations(uni.fleetsInFlight)) || flightError;
+    }
     const cargoLoaded = ['metal', 'crystal', 'deuterium'].reduce((n, key) =>
       n + Math.max(0, Math.floor(Number(st.fleetCargo[key]) || 0)), 0);
     const specialistCargoInvalid = values => flightStats.specialistTravel && (

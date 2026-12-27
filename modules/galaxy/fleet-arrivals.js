@@ -224,6 +224,13 @@
         return;
       }
 
+      const error=window.UniversumData.colonyLimitError(universe.researches?.astrophysics,universe.planets.length);
+      if (error) {
+        addMessage(universe,'fleet',`Colonizzazione Fallita [${key}]`,error+' La flotta torna alla base.');
+        flt.status='returning';
+        return;
+      }
+
       flt.fleet.colonyShip = Math.max(0, (flt.fleet.colonyShip || 1) - 1);
       flt.ships = Object.assign({}, flt.fleet);
 

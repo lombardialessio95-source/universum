@@ -140,9 +140,17 @@
     const uni = st.currentUniverse;
 
     if (st.isMultiplayerMode && window.UniversumMP?.getLeaderboard) {
+      const request = UI._leaderboardRequest = {};
+      const entry = UI._ordinaryEntryGeneration;
+      const uid = window.fbAuth?.currentUser?.uid;
+      const current = () => UI._leaderboardRequest === request && st.currentView === 'highscore' &&
+        st.currentUniverse === uni && st.isMultiplayerMode && UI._ordinaryEntryGeneration === entry &&
+        window.fbAuth?.currentUser?.uid === uid && viewport.isConnected !== false &&
+        !UI.pendingDeparture?.(uni);
       viewport.innerHTML = `<div class="glass-panel" style="padding:20px; text-align:center;"><p class="text-muted">Calcolo classifica imperatori reali...</p></div>`;
       try {
         const players = await window.UniversumMP.getLeaderboard(uni.id);
+        if (!current()) return;
         const myUid = window.fbAuth?.currentUser?.uid;
 
         viewport.innerHTML = `
@@ -179,6 +187,7 @@
           });
         });
       } catch (err) {
+        if (!current()) return;
         viewport.innerHTML = `<div class="glass-panel" style="padding:16px;"><p style="color:#ff5252;">Errore classifica: ${escapeHTML(err.message)}</p></div>`;
       }
       return;

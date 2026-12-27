@@ -19,9 +19,9 @@ const galaxy={coordKey:(g,s,p)=>[g,s,p].join(':'),generateProceduralSlot:()=>({
   type:'empty',ownerType:'empty',...gx.colonyTemperature(coords),fieldsMax:200
 })};
 vm.runInNewContext(read('modules/galaxy/fleet-arrivals.js'),
-  {window:{__UniversumGalaxyModules:galaxy,UniversumOccupation:require('./helpers/game').win.UniversumOccupation},Date,console,Math});
+  {window:{UniversumData:require('./helpers/game').D,__UniversumGalaxyModules:galaxy,UniversumOccupation:require('./helpers/game').win.UniversumOccupation},Date,console,Math});
 function runOffline(cargo){
-  const u={emperor:'Alice',planets:[{id:'home'}],galaxyDeltas:{},messages:[]};
+  const u={emperor:'Alice',researches:{astrophysics:1},planets:[{id:'home'}],galaxyDeltas:{},messages:[]};
   const fleet={mission:'colonize',targetCoords:copy(coords),fleet:{colonyShip:1},
     cargo:copy(cargo),status:'outbound'};
   galaxy.handleMissionArrival(u,fleet,Date.now());
@@ -36,12 +36,13 @@ let msgCounter=0;
 class Ref {
   constructor(p){this.key=p;this.id=p.split('/').pop();}
   collection(name){return new Collection(this.key+'/'+name);}
-  async get(){const value=store.get(this.key);return {exists:value!==undefined,id:this.id,
+  async get(){const value=store.get(this.key);return {exists:value!==undefined,id:this.id,ref:this,
     data:()=>value===undefined?null:copy(value)};}
 }
 class Collection {
   constructor(p){this.key=p;}
   doc(id){return new Ref(this.key+'/'+(id||'msg_'+(++msgCounter)));}
+  where(field,op,value){return {get:async()=>({docs:await Promise.all([...store.keys()].filter(k=>k.startsWith(this.key+'/')&&store.get(k)[field]===value).map(k=>new Ref(k).get()))})};}
 }
 const db={
   collection:name=>new Collection(name),
@@ -72,7 +73,7 @@ const G={
 const variables={SERVER_LIMIT:3,SERVER_LIMIT_MESSAGE:'max',
   _leaderboardCache:new Map(),_playersCache:new Map(),_privateCleanupDone:new Set(),
   _systemCache:new Map(),FLEET_SCHEMA_VERSION:3};
-const win={__UniversumMPModules:G,__UniversumMPVariables:variables,__UniversumGalaxyModules:gx,
+const win={UniversumData:require('./helpers/game').D,__UniversumMPModules:G,__UniversumMPVariables:variables,__UniversumGalaxyModules:gx,
   fbAuth:{currentUser:{uid:'alice'}},UniversumEngine:null};
 vm.runInNewContext(read('modules/online/universes.js'),{window:win,console,Date,Math});
 vm.runInNewContext(read('modules/online/combat-resolver.js'),{window:win,console,Date,Math});
@@ -94,6 +95,8 @@ G.getLiveFleetDocs=uniId=>[...store.keys()].filter(k=>k.startsWith(rootPath+'/fl
 
 async function resolveOnline(cargo,{preexisting=false,extraShips=false}={}){
   const id='fleet_'+(++seq),planetRef=rootPath+'/planets/'+key(coords);
+  store.set(rootPath+'/players/alice',{serviceRevision:0,researches:{astrophysics:1}});
+  store.set(rootPath+'/planets/1_1_6',{id:'planet_home',ownerUid:'alice'});
   const old=preexisting?{
     ...G.createStarterPlanetDoc('d25',coords,'alice','Alice','Colonia storica',false),
     resources:{metal:87234,crystal:45012,deuterium:9311},

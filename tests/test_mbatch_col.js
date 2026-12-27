@@ -27,7 +27,7 @@ function fixture(ships,opts={}) {
     cargo:clone(cargo),carrierHangars:ships.mothership?[clone(hangar)]:[]};
 }
 function offline(ships,{occupied=false,late=false}={}){
-  const u=game.uni(1), flt=fixture(ships),p=u.planets[0];
+  const u=game.uni(1), flt=fixture(ships),p=u.planets[0];u.researches.astrophysics=1;
   p.bacinoSpaziale={status:'active',startedAt:123,invictusActive:0,crepuscolo:{status:'travelling'}};
   u.fleetsInFlight=[flt];
   const G=game.win.__UniversumGalaxyModules;
@@ -69,6 +69,7 @@ function offline(ships,{occupied=false,late=false}={}){
 function online(ships,opts={}) {
   time(start);
   const {uni}=setup(),f=fixture(ships,opts),key=t+'/fleets/'+f.id;
+  uni.researches.astrophysics=1;store.get(t+'/players/u1').researches.astrophysics=1;
   const G=win.__UniversumMPModules;
   win.UniversumUI.state.currentUniverse=uni;
   uni.fleetsInFlight=[clone(f)];

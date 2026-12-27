@@ -54,6 +54,14 @@
   // =========================================================
   // EDIFICI & RISORSE
   // =========================================================
+  UI.buildingEnergyDelta = function(uni,planet,id,level) {
+    const Data = window.UniversumData;
+    const economy = window.__UniversumEngineModules;
+    const tech = Number(uni.researches?.energyTech || 0);
+    const nominal = Data.getBuildingEnergyDelta(id,level+1,planet.maxTemp,tech) -
+      Data.getBuildingEnergyDelta(id,level,planet.maxTemp,tech);
+    return economy?.mineIds?.includes(id) ? nominal * economy.minePercentage(planet,id)/100 : nominal;
+  };
   UI.renderBuildings = function (viewport) {
     const { escapeHTML, formatNum, formatDuration, svgIcon, resIconTag, artTag } = UI;
     const st = UI.state;
@@ -77,14 +85,13 @@
       const buildSec = Engine.getBuildingBuildTime(uni, planet, b.id, nextLv, false);
 
       const techLv = Number(uni.researches?.energyTech || 0);
-      const energyCur = Data.getBuildingEnergyDelta(b.id, curLv, planet.maxTemp, techLv);
       const energyNext = Data.getBuildingEnergyDelta(b.id, nextLv, planet.maxTemp, techLv);
       const nextFusion = b.id === 'fusionReactor' && !isCreative
         ? Engine.getPlanetProduction({ ...planet, buildings: { ...planet.buildings, fusionReactor: nextLv } }, uni)
         : null;
       const mine=economy?.mineIds?.includes(b.id);
       const rate=mine ? economy.minePercentage(planet,b.id) : 100;
-      const energyDelta = (energyNext - energyCur)*rate/100;
+      const energyDelta = UI.buildingEnergyDelta(uni,planet,b.id,curLv);
       const energyAfter = prod.energyBalance + energyDelta;
       const energyInsufficient = !isCreative && energyDelta < 0 && energyAfter < 0;
       const prodGain = (resId) => {
@@ -124,7 +131,7 @@
           </div>` : ''}
           <div style="display:flex; justify-content:space-between; align-items:center; gap:10px; margin-top:auto;">
             <span style="font-size:0.88rem; display:inline-flex; align-items:center;">${svgIcon('clock')} ${isCreative ? '<strong class="text-metal">ISTANTANEO (0s)</strong>' : formatDuration(buildSec)}</span>
-            <span style="font-size:0.82rem; color:${energyNext >= 0 ? 'var(--res-energy)' : '#ffab40'};">${svgIcon('bolt')} Energia: ${energyNext >= 0 ? '+' : ''}${formatNum(energyNext)}${nextFusion ? ` (effettiva +${formatNum(nextFusion.fusionEnergy)}, al ${Math.round(nextFusion.fusionFraction * 100)}% del combustibile)` : ''}${prodGain('metal') > 0 ? ` • +${formatNum(prodGain('metal'))}/h Metallo` : ''}${prodGain('crystal') > 0 ? ` • +${formatNum(prodGain('crystal'))}/h Cristallo` : ''}${prodGain('deuterium') > 0 ? ` • +${formatNum(prodGain('deuterium'))}/h Deuterio` : ''}${energyInsufficient ? ' • <strong style="color:#ff5252;">Energia insufficiente</strong>' : ''}</span>
+            <span style="font-size:0.82rem; color:${energyNext >= 0 ? 'var(--res-energy)' : '#ffab40'};">${svgIcon('bolt')} Energia: ${energyNext >= 0 ? '+' : ''}${formatNum(energyNext)}${nextFusion ? ` (effettiva +${formatNum(nextFusion.fusionEnergy)}, al ${Math.round(nextFusion.fusionFraction * 100)}% del combustibile)` : ''}${prodGain('metal') > 0 ? ` • +${formatNum(prodGain('metal'))}/h Metallo` : ''}${prodGain('crystal') > 0 ? ` • +${formatNum(prodGain('crystal'))}/h Cristallo` : ''}${prodGain('deuterium') > 0 ? ` • +${formatNum(prodGain('deuterium'))}/h Deuterio` : ''}<strong data-energy-warning="${b.id}" style="color:#ff5252;" class="${energyInsufficient ? '' : 'hidden'}"> • Energia insufficiente</strong></span>
             <button type="button" class="btn btn-green btn-sm btn-build-structure" data-bid="${b.id}" ${canBuild ? '' : 'disabled'}>
               ${b.maxLevel && curLv >= b.maxLevel ? 'MAX' : `COSTRUISCI LV.${nextLv}`}
             </button>
@@ -136,8 +143,8 @@
     viewport.innerHTML = `
       <h2 style="font-size:1.1rem; color:var(--res-crystal); margin-bottom:12px;">EDIFICI PLANETARI — ${escapeHTML(planet.name)}</h2>
       <div class="glass-panel" style="padding:12px; margin-bottom:12px; display:flex; flex-wrap:wrap; gap:14px; font-size:0.92rem;">
-        <span>Energia totale: <strong class="text-energy">${formatNum(prod.energyProduced)}</strong> disponibile / <strong style="color:#ffab40;">${formatNum(prod.energyConsumed)}</strong> usata</span>
-        <span>Saldo: <strong style="color:${prod.energyBalance >= 0 ? 'var(--btn-green)' : '#ff5252'};">${prod.energyBalance >= 0 ? '+' : ''}${formatNum(prod.energyBalance)}</strong></span>
+        <span>Energia totale: <strong id="building-energy-produced" class="text-energy">${formatNum(prod.energyProduced)}</strong> disponibile / <strong id="building-energy-consumed" style="color:#ffab40;">${formatNum(prod.energyConsumed)}</strong> usata</span>
+        <span>Saldo: <strong id="building-energy-balance" style="color:${prod.energyBalance >= 0 ? 'var(--btn-green)' : '#ff5252'};">${prod.energyBalance >= 0 ? '+' : ''}${formatNum(prod.energyBalance)}</strong></span>
         <span class="text-metal">+${formatNum(prod.metalPerHour)}/h Metallo</span>
         <span class="text-crystal">+${formatNum(prod.crystalPerHour)}/h Cristallo</span>
         <span class="text-deuterium">${prod.deuteriumPerHour >= 0 ? '+' : ''}${formatNum(prod.deuteriumPerHour)}/h Deuterio</span>

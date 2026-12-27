@@ -203,7 +203,7 @@
     const now = Date.now();
 
     viewport.innerHTML = `
-      <div style="display:flex; flex-direction:column; gap:14px;">
+      <div class="overview-panel-group" style="display:flex; flex-direction:column; gap:14px;">
         ${incoming.length > 0 ? `
           <div class="glass-panel" style="padding:14px; border-color:var(--btn-red); background:rgba(255,23,68,0.18);">
             <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
