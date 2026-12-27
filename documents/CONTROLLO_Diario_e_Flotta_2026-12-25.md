@@ -165,3 +165,15 @@ Lo [stato iniziale](https://github.com/lombardialessio95-source/universum/blob/a
 **Compatibilità con le partite esistenti** · Tutte le colonie già fondate rimangono al proprietario e pienamente operative, anche se superano la capacità attuale. Contano tutte per le fondazioni successive. Senza aumenti automatici della ricerca, chi possiede `C` colonie può fondare la prossima da Astrofisica `2 × C + 1`. Per esempio, con 4 colonie e Astrofisica 1 si mantengono tutte e quattro. Al livello 7 si è in regola e dal livello 9 si può fondare la quinta.  
 **Osservato** · La guida richiama i requisiti di Astrofisica. Per costruire la Colonizzatrice basta Astrofisica 1 insieme agli altri requisiti di cantiere e propulsione. Nei controlli di partenza e arrivo esaminati, il gioco verifica la presenza della nave e la disponibilità della posizione, ma non confronta il numero di colonie con il livello di Astrofisica.  
 **Impatto** · Si potrebbero fondare ulteriori colonie senza progredire nella ricerca, con un vantaggio economico che altera il bilanciamento. Il superamento del limite non è stato provato in una partita reale.
+
+## CPU01 · Consumo CPU molto elevato in Panoramica
+
+**27/12/2026 · Priorità alta · Aperta, da correggere al prossimo controllo.**
+
+**Richiesta del PROPRIETARIO** · Ridurre sensibilmente il consumo di CPU mantenendo il pianeta animato, visibile e fluido in Panoramica, online e offline. Conservare l’aspetto e la velocità di rotazione. Spegnere l’animazione o sostituirla con un’immagine statica non risolve la segnalazione.
+
+**Prova su C06** · Release `r8276e67ed25f7e9c8198`, Chromium 133 a 1280 × 820 con accelerazione GPU disabilitata, partita locale simulata con quattro pianeti, scheda visibile e nessuna interazione. La mediana di tre misure da 10 secondi è stata del **79,0% in Panoramica**, del 3,3% in Galassia e del 2,7% in Movimento Flotta.
+
+**Verifica nella stessa Panoramica** · In una seconda prova, su intervalli di 7 secondi, il consumo è passato dal 74,9% con il pianeta in movimento al 4,1% fermando solo l’animazione e all’86,2% riattivandola. Le percentuali sommano il tempo CPU dei processi di Chromium, con il 100% equivalente a un core logico. Il test non misura la CPU totale del computer della partita reale di Zurg. L’entità del consumo con accelerazione hardware resta da verificare.
+
+**Verifica richiesta prima della chiusura** · Esaminare i ridisegni in `modules/ui/planet-canvas.js`. Confrontare prima e dopo a parità di condizioni **con animazione attiva in entrambe le misure** e riportare i valori. Controllare fluidità, cambio pianeta, uscita e rientro in Panoramica e ripresa dopo il ritorno alla scheda, senza avviare più cicli di animazione contemporaneamente.
