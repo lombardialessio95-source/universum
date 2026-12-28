@@ -378,7 +378,7 @@
     const now = Date.now();
     const raidDoc = {
       schemaVersion: FLEET_SCHEMA_VERSION,
-      mission: 'attack',
+      mission: 'attack', combatVersion:1,
       status: 'outbound',
       phase: 'IN VIAGGIO',
       attackerUid: `npc_raid_${uniId}_${now}`,

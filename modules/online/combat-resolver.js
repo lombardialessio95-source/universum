@@ -427,7 +427,7 @@
       const explorationDraws=[];
       // Stessa estrazione in un retry della transazione, come F-EXP.
       // Non è una ricevuta persistente né un RNG autorevole server.
-      let spyDraw, spySeed, spyResolutionApplied=false, activationDeferred=false;
+      let attackSeed, spyDraw, spySeed, spyResolutionApplied=false, activationDeferred=false;
 
       try {
         if (fleetNorm.status==='outbound' && fleetNorm.mission==='occupy' && fleetNorm.occupationRulesVersion===2)
@@ -592,18 +592,14 @@
                 ? (await tx.get(uniRef.collection('players').doc(currentOwner))).data()?.researches || {}
                 : targetPlanet.tech || {};
               const myEsp=Number(fleet.attackerTech?.espionageTech || 0), defEsp=Number(defTech.espionageTech || 0);
-              const diff=myEsp-defEsp+Math.floor(Math.sqrt(probes));
               const logic=window.__UniversumGalaxyModules;
               const targetProtected=targetPlanet.embargo && targetPlanet.embargo.attackerUid!==fleet.attackerUid ||
                 targetPlanet.occupation && targetPlanet.occupation.occupierUid!==fleet.attackerUid;
               const canFight=fleet.spyTargetId && !targetProtected && currentOwner!==fleet.attackerUid;
               const chance=canFight ? logic.spyInterceptionChance(probes,myEsp,defEsp,targetPlanet.fleet) : 0;
               const list=logic.formatUnitList;
-              const res=targetPlanet.resources;
               reportTitle=`Rapporto Spionaggio su ${targetPlanet.name} [${fleet.targetKey}]`;
-              reportBody=`Risorse: ${Math.floor(res.metal)} M, ${Math.floor(res.crystal)} C, ${Math.floor(res.deuterium)} D.` +
-                (diff>=0 ? ` Flotta: ${list(targetPlanet.fleet)}.` : ' Flotta: non rilevata.') +
-                (diff>=1 ? ` Difese: ${list(targetPlanet.defenses)}.` : ' Difese: non rilevate.');
+              reportBody=logic.spySummary(logic.spySnapshot(probes,myEsp,defEsp,targetPlanet,defTech));
               if (chance>0 && (spyDraw ?? (spyDraw=Math.random()))<chance) {
                 const seed=spySeed ?? (spySeed=Math.floor(Math.random()*4294967296));
                 // Constant space and identical combat in SDK transaction retries.
@@ -819,6 +815,11 @@
 
             if (targetPlanet.fleet?.mothership) window.UniversumHangars?.normalizePlanet(targetPlanet);
             const defendingHangars = targetPlanet.mothershipHangars || [];
+            const ordinary=fleet.mission==='attack' && fleet.combatVersion===1;
+            if (ordinary) {
+              if (targetWasNpc) defenderTech=targetPlanet.tech || defenderTech;
+              attackSeed ??= Math.floor(Math.random()*4294967296);
+            }
             const combat = window.UniversumGalaxy.resolveCombat(
               fleet.ships,
               fleet.attackerTech,
@@ -831,6 +832,8 @@
                 moon: targetPlanet.moon || null
               },
               {
+                ...(ordinary ? {ordinaryAttack:true,cargo:returnCargo,
+                  random:window.__UniversumGalaxyModules.spyBattleRandom(attackSeed)} : {}),
                 ...(returnHangars.length ? {attackerTags:{mothership:returnHangars.map(h=>h.id)}} : {}),
                 ...(defendingHangars.length ? {defenderTags:{mothership:defendingHangars.map(h=>h.id)}} : {})
               }

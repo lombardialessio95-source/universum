@@ -196,14 +196,27 @@
     try {
       const AudioContextClass = window.AudioContext || window.webkitAudioContext;
       if (!AudioContextClass) return;
-      if (!st.audioCtx) st.audioCtx = new AudioContextClass();
-      if (st.audioCtx.state === 'suspended') st.audioCtx.resume();
+      if (!['click','complete','success','alarm','error'].includes(type)) return;
+      if (!st.audioCtx || st.audioCtx.state==='closed') st.audioCtx = new AudioContextClass();
+      const ctx=st.audioCtx;
+      clearTimeout(st.audioIdle);
+      if (ctx.state!=='running' || st.audioSuspending) ctx.resume().catch(()=>{});
 
       const now = st.audioCtx.currentTime;
       const osc = st.audioCtx.createOscillator();
       const gain = st.audioCtx.createGain();
       osc.connect(gain);
-      gain.connect(st.audioCtx.destination);
+      gain.connect(ctx.destination);
+      st.audioVoices=(st.audioVoices || 0)+1;
+      osc.onended=()=>{
+        osc.disconnect(); gain.disconnect();
+        if (--st.audioVoices || ctx!==st.audioCtx) return;
+        st.audioIdle=setTimeout(()=>{
+          if (st.audioVoices || ctx!==st.audioCtx || ctx.state!=='running') return;
+          st.audioSuspending=true;
+          ctx.suspend().catch(()=>{}).finally(()=>{st.audioSuspending=false;});
+        },350);
+      };
 
       if (type === 'click') {
         osc.type = 'sine';

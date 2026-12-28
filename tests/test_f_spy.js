@@ -22,6 +22,19 @@ function offline(ships,cargo,gal=false,legacy=false){
 }
 function arrive(t,r){setTime(t.f.arrivalTime);random(r,()=>G.processFleetsAndBots(t.u,now()));}
 function finish(t){setTime(t.f.returnTime);G.processFleetsAndBots(t.u,now());}
+for(const d of [-3,-2,0,2,3])for(let n=1;n<=16;n++){
+ const t=offline({espionageProbe:n},zero(),false,true);
+ setTime(t.f.arrivalTime);
+ const slot=G.generateProceduralSlot(t.u,t.target.g,t.target.s,t.target.p);
+ if(slot.tech.espionageTech<d) continue;
+ t.f.spyDepartureTech={espionageTech:slot.tech.espionageTech-d};
+ t.u.researches.espionageTech=99;
+ arrive(t,.99);
+ const r=t.u.spyReports[0],offset={[-3]:-9,[-2]:-4,0:0,2:4,3:9}[d];
+ for(const [limit,k] of [[2,'fleet'],[3,'defenses'],[5,'buildings'],[7,'tech']])eq(r[k],n>=limit+offset?slot[k]:null);
+ finish(t);finish(t);assert.equal(t.u.spyReports.length,1);
+}
+setTime(epoch);
 // Oracle indipendente: odds, monotonia e soglie.
 const risk=logic.spyInterceptionChance;
 let comparisons=0;
@@ -64,7 +77,8 @@ for (const gal of [false,true])for(const ships of [{espionageProbe:1},{espionage
  assert.equal(t.f.arrivalTime,arrival);assert.equal(t.f.returnTime,back);
  const report=t.u.spyReports[0];
  eq(report.resources,slot.resources);
- const diff=tech.espionageTech-slot.tech.espionageTech+Math.floor(Math.sqrt(ships.espionageProbe));
+ const gap=slot.tech.espionageTech-tech.espionageTech, diff=ships.espionageProbe-gap*Math.abs(gap)-2;
+ eq(report.buildings,diff>=3?slot.buildings:null);eq(report.tech,diff>=5?slot.tech:null);
  eq(report.fleet,diff>=0?slot.fleet:null);eq(report.defenses,diff>=1?slot.defenses:null);
  eq(t.u.galaxyDeltas[t.key].debris,combat?logic.mergeSpyDebris(slot.debris,combat.debris):slot.debris);
  if(combat){eq(t.u.galaxyDeltas[t.key].fleetOverride,combat.defenderFleetSurvivors);eq(t.u.galaxyDeltas[t.key].defensesOverride,combat.repairedDefenses);}
@@ -138,13 +152,74 @@ function seed(uni,id,ships,cargo,opts={}){
 const resolve=()=>MP.resolveArrivedOnlineFleets('F3',1);
 async function draw(r,fn){const old=Math.random;Math.random=typeof r==='function'?r:()=>r;try{return await fn();}finally{Math.random=old;}}
 function secondClient(ids){
- const window={...win,fbAuth:{currentUser:{uid:'u2',displayName:'Bob'}},UniversumUI:{state:{}}};
+ const window={...win,__UniversumMPModules:{},__UniversumMPVariables:{},fbAuth:{currentUser:{uid:'u2',displayName:'Bob'}},UniversumUI:{state:{}}};
  const box={...sandbox,window};vm.createContext(box);for(const name of modulesOnline)vm.runInContext(fs.readFileSync(path.join(base,'modules','online',name),'utf8'),box,{filename:name});
  const m=window.__UniversumMPModules;m.getLiveFleetDocs=()=>ids.map(id=>({id,ref:docRef(t+'/fleets/'+id),data:()=>clone(store.get(t+'/fleets/'+id))}));m.processEmbargoFleets=async()=>{};m._mpNotifyError=(_,e)=>{throw e;};return m;
 }
 async function replay(){const snap=clone([...store]);await resolve();eq([...store],snap);}
 (async()=>{
  let groups=0;
+ // F06 (diary F05): the quick command needs two probes, one cannot start it.
+ {
+  const {uni,p}=fixture();
+  p.fleet={espionageProbe:1};store.set(origin,clone(p));
+  await assert.rejects(()=>MP.launchOnlineFleet(uni,0,{g:1,s:3,p:2},'spy',{espionageProbe:2}),/Navi insufficienti/);
+  assert.equal(store.get(origin).fleet.espionageProbe,1);
+  assert.equal(api.getLiveFleetDocs().length,0);
+ }
+ for(const gal of [false,true]){
+  const {uni,p}=fixture({fleet:{},defenses:{}});
+  const ships={battleship:3},load=zero();
+  p.fleet=clone(ships);store.set(origin,clone(p));let f;
+  if(gal){uni.galattiche=[{id:'g-com',coords:{g:1,s:5,p:1},resources:clone(p.resources),orbitingFleet:clone(ships),mothershipHangars:[]}];f=await api.launchGalattica(uni,'g-com',{g:1,s:3,p:2},'attack',ships,load,{fuelPercent:50});}
+  else f=await MP.launchOnlineFleet(uni,0,{g:1,s:3,p:2},'attack',ships,load,{fuelPercent:50});
+  const ref=docRef(t+'/fleets/'+f.id);
+  assert.equal(store.get(ref.path).combatVersion,1);
+  await ref.update({arrivalTime:Date.now()-1});await resolve();eq(store.get(ref.path).ships,ships);
+  await ref.update({arrivalTime:Date.now()-1,returnTime:Date.now()-1});await resolve();assert.equal(store.get(ref.path).resolved,true);
+  await replay();
+ }
+ // C08 independent online thresholds, no hidden values or private keys.
+ for(const d of [-3,-2,0,2,3])for(let n=1;n<=16;n++){
+  const {uni}=fixture({fleet:{smallCargo:13},defenses:{rocketLauncher:17},buildings:{solarPlant:19,internal:888}}, {espionageTech:8+d,weaponsTech:7});
+  seed(uni,'scan',{espionageProbe:n},zero());
+  await draw(.99,resolve);
+  const msg=reports()[0].body;
+  const offset={[-3]:-9,[-2]:-4,0:0,2:4,3:9}[d];
+  for(const [limit,token] of [[2,'× 13'],[3,'× 17'],[5,'× 19'],[7,'× 7']])assert.equal(msg.includes(token),n>=limit+offset,msg);
+  assert(!msg.includes('888'));await replay();
+ }
+ for(const mode of ['retry','race','before','after','normal','legacy','npc']){
+  const {uni,enemy}=fixture({fleet:{lightFighter:12},defenses:{rocketLauncher:3},resources:{metal:20000,crystal:20000,deuterium:20000},buildings:{},isNpc:mode==='npc',tech:{weaponsTech:4}},{weaponsTech:4});
+  const ships={battleship:10,lightFighter:5},load={metal:30,crystal:10,deuterium:10};
+  const {f,ref}=seed(uni,'fight',ships,load,{mission:'attack',spyTargetId:undefined,combatVersion:mode==='legacy'?undefined:1});
+  const before=clone([...store]);
+  const expected=game.G.resolveCombat(ships,f.attackerTech,enemy,{ordinaryAttack:true,cargo:load,random:logic.spyBattleRandom(0)});
+  if(mode==='retry')spyRetryPath=target;
+  if(mode==='before')spyFailBefore=true;
+  if(mode==='after')spyFailAfter=true;
+  if(mode==='race'){
+    const second=secondClient([f.id]);await draw(0,()=>Promise.all([resolve(),second.resolveArrivedOnlineFleets('F3',1)]));
+  } else if(mode==='before'||mode==='after'){
+    await assert.rejects(()=>draw(0,resolve),/injected/);
+    if(mode==='before'){eq([...store],before);await draw(0,resolve);}
+  } else await draw(0,resolve);
+  const after=store.get(ref.path);
+  assert.equal(after.status,'returning');await replay();
+  if(mode!=='legacy'){
+    eq(after.ships,expected.attackerSurvivors);
+    eq(store.get(target).defenses,expected.repairedDefenses);
+    for(const k of Object.keys(load)){
+      assert.equal(after.cargo[k],load[k]+expected.loot[k]);
+      const victim=store.get(target);assert.equal(victim.resources[k]+(victim.inbox?.resources?.[k]||0),20000-expected.loot[k]);
+    }
+  }
+  assert.equal(reports().filter(x=>x.recipientUid==='u1').length,1);
+  await ref.update({arrivalTime:Date.now()-1,returnTime:Date.now()-1});await resolve();
+  eq(store.get(origin).inbox.fleet,after.ships);
+  eq(store.get(origin).inbox.resources,after.cargo);await replay();
+ }
+ console.log('C08 80 online thresholds and 7 combat transaction groups OK');
  for(const gal of [false,true]){
   const {uni,p}=fixture({fleet:{solarSatellite:1},defenses:{}});
   const ships={espionageProbe:2,smallCargo:1},load={metal:3,crystal:2,deuterium:1};
@@ -170,7 +245,8 @@ async function replay(){const snap=clone([...store]);await resolve();eq([...stor
   eq(store.get(target).resources,enemy.resources);
   assert.equal(after.status,alive?'returning':'completed');
   const msg=reports().find(v=>v.recipientUid==='u1').body;
-  const diff=tech-8+Math.floor(Math.sqrt(ships.espionageProbe));
+  const diff=ships.espionageProbe+(tech-8)*Math.abs(tech-8)-2;
+  assert.equal(msg.includes("Ricerche: non rilevate."),diff<5);
   assert.equal(msg.includes('Flotta: non rilevata.'),diff<0);
   assert.equal(msg.includes('Difese: non rilevate.'),diff<1);
   assert(!msg.includes('mother-valid-1'));assert.equal(reports().length,battle?2:1);

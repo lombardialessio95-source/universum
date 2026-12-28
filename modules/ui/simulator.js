@@ -21,7 +21,7 @@
             resources: report.resources || { metal: 0, crystal: 0, deuterium: 0 },
             buildings: report.buildings || {},
             moon: report.hasMoon ? { name: 'Luna' } : null
-          });
+          }, {ordinaryAttack:true});
           const winPct = combat.result === 'attacker_win' ? 95 : combat.result === 'draw' ? 50 : 5;
           res = {
             uncertaintyPct: 5,

@@ -68,8 +68,41 @@
     return {diff,catchChance,intercepted,probesLost};
   }
 
-  // F-SPY-FINALE: curva di rischio UNIVERSUM. Le soglie del rapporto
-  // sono indipendenti dall'intercettazione e rimangono quelle storiche.
+  // ESP01. Snapshot before interception. Never serialize the entire planet.
+  function spySnapshot(probes, own, other, planet, research) {
+    if (!Number.isSafeInteger(probes) || probes<1 || !planet) return null;
+    const d=other-own;
+    const score=probes-d*Math.abs(d);
+    const data=window.UniversumData;
+    function known(threshold, map, catalog) {
+      if (!(score>=threshold) || !map) return null;
+      return Object.fromEntries(Object.entries(map).filter(([id,n]) =>
+        Object.hasOwn(catalog,id) && Number.isSafeInteger(n) && n>=0));
+    }
+    return {
+      resources:Object.fromEntries(['metal','crystal','deuterium'].filter(k=>Number.isFinite(planet.resources?.[k])).map(k=>[k,planet.resources[k]])),
+      fleet:known(2,planet.fleet,data.SHIPS), defenses:known(3,planet.defenses,data.DEFENSES),
+      buildings:known(5,planet.buildings,data.BUILDINGS), tech:known(7,research,data.RESEARCHES)
+    };
+  }
+
+  function spySummary(report) {
+    const data=window.UniversumData;
+    const lines=['Risorse: '+['metal','crystal','deuterium'].map((k,i)=>
+      (Number.isFinite(report.resources?.[k]) ? Math.floor(report.resources[k]) : '?')+' '+['M','C','D'][i]).join(', ')+'.'];
+    for (const [label,key,catalog,unknown] of [
+      ['Flotta','fleet',data.SHIPS,'non rilevata'],['Difese','defenses',data.DEFENSES,'non rilevate'],
+      ['Edifici','buildings',data.BUILDINGS,'non rilevati'],['Ricerche','tech',data.RESEARCHES,'non rilevate']
+    ]) {
+      const map=report[key];
+      const values=Object.entries(map || {}).filter(([id,n])=>Object.hasOwn(catalog,id) && Number.isSafeInteger(n) && n>=0)
+        .map(([id,n])=>catalog[id].name+' × '+n);
+      const empty=map && !Object.keys(map).length && (key==='fleet'||key==='defenses');
+      lines.push(label+': '+(values.join(', ') || (empty?'nessuna unità':unknown))+'.');
+    }
+    return lines.join('\n');
+  }
+
   function spyInterceptionChance(probes, attackerLevel, defenderLevel, fleet) {
     if (!Number.isSafeInteger(probes) || probes<=0) return 0;
     let ships = 0;
@@ -169,6 +202,63 @@
       remaining:{metal:metal-takeM,crystal:crystal-takeC}};
   }
 
+  // COM01. Only new ordinary attack orders opt in. Other missions retain
+  // the old engine, including the full structural integrity used in traps.
+  const standard=new Set(['smallCargo','largeCargo','lightFighter','heavyFighter','cruiser',
+    'battleship','bomber','battlecruiser','colonyShip','recycler','espionageProbe','solarSatellite','deathStar']);
+  function prepareOrdinary(pool,tech) {
+    for (const u of pool) {
+      if (!u.isDefense && !standard.has(u.id)) continue;
+      const spec=(u.isDefense ? window.UniversumData.DEFENSES : window.UniversumData.SHIPS)[u.id];
+      // Reduce the surviving hull in the same proportion after any trap damage.
+      const integrity=u.hull/u.maxHull;
+      u.maxHull=Math.floor(spec.hull*(10+Number(tech?.armourTech || 0))/100);
+      u.hull=Math.max(1,Math.ceil(u.maxHull*integrity));
+      u.maxShield=spec.shield*(10+Number(tech?.shieldingTech || 0))/10;
+      u.attack=spec.attack*(10+Number(tech?.weaponsTech || 0))/10;
+    }
+  }
+
+  function ordinaryVolley(shooters,targets,invictus,random) {
+    // Membership remains fixed for the whole round, including destroyed shooters.
+    let alive=targets.length;
+    for (const shooter of shooters) {
+      const power=shooter.attack;
+      if (!power) continue;
+      let rf, previous, repeated=0;
+      do {
+        // Fail explicitly on a stuck injected RNG. Never truncate a valid chain.
+        const draw=random();
+        repeated=draw===previous ? repeated+1 : 0;
+        if (repeated>4096) throw Error('Generatore di bersagli bloccato.');
+        previous=draw;
+        const t=targets[Math.floor(draw*targets.length)];
+        rf=shooter.rapidFire[t.id] || 1;
+        if (t.hull<=0 || (t.id==='crepuscolo' && invictus<4)) continue;
+        if (t.shield>0 && power*100<=t.maxShield) continue;
+        if (power>=t.shield) {
+          t.hull-=power-t.shield;
+          t.shield=0;
+        } else {
+          // Whole percentage points of the round's original shield.
+          const steps=Math.floor(power*100/t.maxShield+1e-10);
+          t.shield=Math.max(0,Math.round((t.shield-steps*t.maxShield/100)*1e9)/1e9);
+        }
+        if (t.hull>0 && t.hull<t.maxHull*.7 && random()<1-t.hull/t.maxHull) t.hull=0;
+        if (t.hull<=0 && --alive===0) return;
+      } while (rf>1 && random()>=1/rf);
+    }
+  }
+
+  function ordinaryLoot(loot,free,m,c,d) {
+    loot.metal=Math.min(m,Math.floor(free/3)); free-=loot.metal;
+    loot.crystal=Math.min(c,Math.floor(free/2)); free-=loot.crystal;
+    loot.deuterium=Math.min(d,free); free-=loot.deuterium;
+    const extra=Math.min(m-loot.metal,Math.ceil(free/2));
+    loot.metal+=extra;
+    loot.crystal+=Math.min(c-loot.crystal,free-extra);
+  }
+
   function resolveCombat(attackerFleet, attackerTech, defenderData, options = {}) {
     const Data = window.UniversumData;
     const random = options.random || Math.random;
@@ -211,6 +301,11 @@
       log.push(`💥 ${trapCount} Trappole Spaziali detonate prima del contatto: ${totalTrapDamage.toLocaleString()} danni inflitti (${destroyedByTraps} navi attaccanti distrutte).`);
     }
 
+    const ordinary=options.ordinaryAttack===true && !options.spyInterception && !options.maxRounds;
+    if (ordinary) {
+      prepareOrdinary(attackers,attackerTech);
+      prepareOrdinary(defenders,defenderData.tech);
+    }
     let roundsPlayed = 0;
     const maxRounds = options.maxRounds === 3 ? 3 : 6;
     for (let round = 1; round <= maxRounds; round++) {
@@ -220,6 +315,13 @@
       for (const u of attackers) u.shield = u.maxShield;
       for (const u of defenders) u.shield = u.maxShield;
 
+      if (ordinary) {
+        ordinaryVolley(attackers,defenders,attackerInvictusCount,random);
+        ordinaryVolley(defenders,attackers,defenderInvictusCount,random);
+        attackers=attackers.filter(u=>u.hull>0);
+        defenders=defenders.filter(u=>u.hull>0);
+        continue;
+      }
       for (let i = 0; i < attackers.length; i++) {
         const shooter = attackers[i];
         if (shooter.attack <= 0) continue;
@@ -382,7 +484,10 @@
       }
 
       const desiredTotal = maxLootM + maxLootC + maxLootD;
-      if (desiredTotal > 0 && totalCargoCap > 0) {
+      if (ordinary) {
+        const loaded=['metal','crystal','deuterium'].reduce((sum,k)=>sum+Math.max(0,Number(options.cargo?.[k])||0),0);
+        ordinaryLoot(loot,Math.max(0,Math.floor(totalCargoCap-loaded)),maxLootM,maxLootC,maxLootD);
+      } else if (desiredTotal > 0 && totalCargoCap > 0) {
         const ratio = Math.min(1, totalCargoCap / desiredTotal);
         loot.metal = Math.floor(maxLootM * ratio);
         loot.crystal = Math.floor(maxLootC * ratio);
@@ -499,7 +604,7 @@
         moon: targetSlot.moon
       };
 
-      const res = resolveCombat(attackerFleet, attackerTech, simDef);
+      const res = resolveCombat(attackerFleet, attackerTech, simDef,{ordinaryAttack:true});
       if (res.result === 'attacker_win') wins++;
       else if (res.result === 'draw') draws++;
       else losses++;
@@ -547,6 +652,6 @@
     };
   }
 
-  Object.assign(G, { evaluateEspionage, spyInterceptionChance, spyBattleRandom, mergeSpyDebris, resolveSpyInterception, expandUnitPool, summarizePool, resolveCombat, simulateBattle, repairDestroyedDefenses, collectDebris });
+  Object.assign(G, { spySnapshot, spySummary, evaluateEspionage, spyInterceptionChance, spyBattleRandom, mergeSpyDebris, resolveSpyInterception, expandUnitPool, summarizePool, resolveCombat, simulateBattle, repairDestroyedDefenses, collectDebris });
 
 })();

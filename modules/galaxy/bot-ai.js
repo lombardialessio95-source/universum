@@ -54,7 +54,7 @@
           buildings: targetPlanet.buildings,
           moon: targetPlanet.moon,
           bacinoSpaziale: targetPlanet.bacinoSpaziale || null
-        }, defenderHangars.length ? {defenderTags:{mothership:defenderHangars.map(h=>h.id)}} : {});
+        }, {ordinaryAttack:atk.combatVersion===1, ...(defenderHangars.length ? {defenderTags:{mothership:defenderHangars.map(h=>h.id)}} : {})});
         if (defenderHangars.length) {
           const survivors=new Set(combat.defenderTagsAlive?.mothership || []);
           targetPlanet.mothershipHangars=defenderHangars.filter(h=>survivors.has(h.id));
@@ -139,7 +139,7 @@
 
       const warnSec = Math.max(45, Math.floor(300 / Math.sqrt(universe.speed || 10)));
       universe.incomingAttacks.push({
-        id: 'raid_' + now,
+        id: 'raid_' + now, combatVersion:1,
         attackerName: `Flotta Predoni Lv.${lv}`,
         originCoords: { g: targetP.coords.g, s: Math.max(1, targetP.coords.s - 3), p: 7 },
         targetPlanetId: targetP.id,

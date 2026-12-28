@@ -143,7 +143,7 @@
                     <button type="button" class="btn btn-blue btn-sm btn-gal-action" data-act="rename-player" data-p="${slot.coords.p}">${svgIcon('edit')} Rinomina</button>
                   ` : ''}
                   ${(isRealEnemy || isNeutralOutpost || isOfflineBot) ? `
-                    <button type="button" class="btn btn-blue btn-sm btn-gal-action" data-act="quick-spy" data-p="${slot.coords.p}">${svgIcon('eye')} Spia</button>
+                    <button type="button" class="btn btn-blue btn-sm btn-gal-action" data-act="quick-spy" data-p="${slot.coords.p}">${svgIcon('eye')} Spia (2 sonde)</button>
                     <button type="button" class="btn btn-red btn-sm btn-gal-action" data-act="missiles" data-p="${slot.coords.p}">Bombarda</button>
                     <button type="button" class="btn btn-red btn-sm btn-gal-action" data-act="prep-attack" data-p="${slot.coords.p}">${svgIcon('sword')} Attacca</button>
                     <button type="button" class="btn btn-creative btn-sm btn-gal-action" data-act="prep-embargo" data-p="${slot.coords.p}">Embargo</button>

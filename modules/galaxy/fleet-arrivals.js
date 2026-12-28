@@ -153,7 +153,7 @@
         const tech=flt.spyDepartureTech || universe.researches || {};
         const myEsp = Number(tech.espionageTech || 0);
         const defEsp = Number(slot.tech?.espionageTech || 0);
-        const diff=myEsp-defEsp+Math.floor(Math.sqrt(probes));
+        const scan=G.spySnapshot(probes,myEsp,defEsp,slot,slot.tech);
         const chance=G.spyInterceptionChance(probes,myEsp,defEsp,slot.fleet);
         const combat=chance>0 && Math.random()<chance
           ? G.resolveSpyInterception(flt.fleet,tech,slot,flt.carrierHangars,[],G.spyBattleRandom(Math.floor(Math.random()*4294967296)))
@@ -174,11 +174,7 @@
           tier: slot.tier,
           personality: slot.personality,
           scanCount: prevScans + 1,
-          resources: Object.assign({}, slot.resources),
-          fleet: diff >= 0 ? Object.assign({}, slot.fleet) : null,
-          defenses: diff >= 1 ? Object.assign({}, slot.defenses) : null,
-          buildings: diff >= 2 ? Object.assign({}, slot.buildings) : null,
-          tech: diff >= 3 ? Object.assign({}, slot.tech) : null,
+          ...scan,
           hasMoon: Boolean(slot.moon)
         };
         universe.spyReports.unshift(report);
@@ -562,6 +558,7 @@
 
       const hangars = flt.carrierHangars || [];
       const combat = resolveCombat(flt.fleet, universe.researches, slot, { allowBacinoDestruction: flt.mission === 'destroyMoon',
+        ordinaryAttack:flt.mission==='attack' && flt.combatVersion===1, cargo:flt.cargo,
         ...(hangars.length ? {attackerTags:{mothership:hangars.map(h=>h.id)}} : {}) });
       if (hangars.length) {
         const alive = new Set(combat.attackerTagsAlive?.mothership || []);

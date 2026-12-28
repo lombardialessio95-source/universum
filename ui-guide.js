@@ -336,7 +336,7 @@
   function renderSpy() {
     return `${_sectionHeader('Spionaggio & Simulatore', 'Come leggere i report e prevedere una battaglia.')}
     <div class="glass-panel" style="padding:14px;">
-      <p style="font-size:0.9rem; margin-bottom:6px;"><strong>Report di spionaggio:</strong> più sonde invii e più alta è la tua Tecnologia Spionaggio, più dettagli vedi (risorse, flotte, difese, edifici, tecnologie).</p>
+      <p style="font-size:0.9rem; margin-bottom:6px;"><strong>Report di spionaggio:</strong> a parità di tecnologia servono 1 sonda per le risorse, 2 per la flotta, 3 per le difese, 5 per gli edifici e 7 per le ricerche. Se sei indietro di due livelli aggiungi 4 sonde per i dettagli. Se sei avanti di due, sottrai 4 (minimo una). La scansione rapida invia 2 sonde.</p>
       <p style="font-size:0.9rem; margin-bottom:6px;"><strong>Incertezza:</strong> leggi la qualità e le stime del rapporto prima di trattare i valori come certi.</p>
       <p style="font-size:0.9rem;"><strong>Simulatore:</strong> nella scheda Spionaggio puoi simulare una battaglia usando la composizione disponibile per vedere probabilità di vittoria, perdite attese e detriti stimati.</p>
     </div>

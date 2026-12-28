@@ -9,7 +9,7 @@
   // =========================================================
   let archiveRequest = 0;
   UI.renderEspionageAndSim = async function (viewport) {
-    const { escapeHTML, formatNum, svgIcon, resIconTag, artTag } = UI;
+    const { escapeHTML, formatNum, svgIcon, artTag } = UI;
     const st = UI.state;
     const uni = st.currentUniverse;
     const Data = window.UniversumData;
@@ -29,6 +29,20 @@
       }
       scans = messages.filter(m => m.type === 'spy' && /^((Rapporto )?Spionaggio)\b/i.test(m.title || ''));
     }
+    // Manual export only. Never copy titles, coordinates, owners or loss reports.
+    const manual = (text) => {
+      const clean=text.split(/ Intercettazione| Sonde perse:/)[0];
+      if (!clean.startsWith('Risorse:')) return '';
+      return `<details style="margin:8px 0;overflow-wrap:anywhere">
+        <summary style="cursor:pointer">Dati per simulatori esterni · copia manuale</summary>
+        <p>Solo difensore. Dati mancanti o non rilevati sono ignoti. Riparti da una scheda vuota.
+        Unità esclusive e regole diverse possono rendere la stima parziale. Nessun invio automatico.</p>
+        <textarea readonly aria-label="Riepilogo difensore" rows="6" style="width:100%;box-sizing:border-box">${escapeHTML('Difensore · dati mancanti ignoti\n'+clean)}</textarea>
+        <button type="button" class="btn btn-blue btn-sm copy-spy">Copia riepilogo</button>
+        <span role="status"></span>
+        <a href="https://battlesim.logserver.org/it" target="_blank" rel="noopener noreferrer">Apri BattleSim senza dati</a>
+      </details>`;
+    };
     const selectedReport = reports.find((r) => r.id === st.selectedSpyReportId) || null;
     const planet = UI.getActivePlanet();
     const combatShips = Object.values(Data.SHIPS).filter((s) => s.attack > 0 && !s.normalShipyardOnly && s.id !== 'solarSatellite');
@@ -41,7 +55,8 @@
               <h2 style="font-size:1.05rem; color:var(--btn-gold);">SIMULATORE TATTICO — ${escapeHTML(selectedReport.targetName)} [${selectedReport.key}]</h2>
               <button type="button" id="btn-close-sim" class="btn btn-ghost btn-sm"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true" style="vertical-align:middle"><path d="M5 5l14 14M19 5L5 19"/></svg> CHIUDI</button>
             </div>
-            <div id="sim-results-panel" style="background:rgba(0,0,0,0.45); padding:12px; border-radius:10px; margin-bottom:12px;"></div>
+            ${['fleet','defenses','tech','buildings'].some(k=>!selectedReport[k]) ? '<p role="alert">Scansione incompleta. Le forze e le tecnologie ignote possono cambiare il risultato. Stima indicativa.</p>' : ''}
+          <div id="sim-results-panel" style="background:rgba(0,0,0,0.45); padding:12px; border-radius:10px; margin-bottom:12px;"></div>
             <div style="display:flex; flex-direction:column; gap:8px; margin-bottom:14px;">
               ${combatShips.map((s) => {
                 const maxOwned = Math.max(Number(planet.fleet[s.id] || 0), (uni.creativeMode && !st.isMultiplayerMode) ? 500 : 0);
@@ -71,31 +86,40 @@
           ${scans.map(m => `<details style="margin:10px 0">
             <summary style="cursor:pointer">${escapeHTML(String(m.title))} · ${escapeHTML(new Date(m.timestamp).toLocaleString('it-IT'))}</summary>
             <div style="white-space:pre-wrap;overflow-wrap:anywhere">${escapeHTML(String(m.body || ''))}</div>
+            ${manual(String(m.body || ''))}
           </details>`).join('')}
           ${reports.length + scans.length === 0 ? '<p class="text-muted">Nessun rapporto disponibile. Invia Sonde Spia dalla Galassia.</p>' : !reports.length ? '' : `
             <div style="display:flex; flex-direction:column; gap:10px;">
-              ${reports.map((r) => `
+              ${reports.map((r) => {
+                const summary=window.__UniversumGalaxyModules.spySummary(r);
+                return `
                 <div style="background:rgba(0,0,0,0.35); padding:12px; border-radius:8px; border:1px solid rgba(0,210,255,0.2);">
                   <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:6px; margin-bottom:6px;">
                     <strong>${escapeHTML(r.targetName)} [${r.key}] — ${escapeHTML(r.emperor || r.ownerName || '')}</strong>
                     <span class="badge badge-blue">Scansioni: ${r.scanCount || 1}</span>
                   </div>
-                  ${r.defenses ? `<p>Missili rilevati · Antibalistici ${formatNum(r.defenses.antiBallisticMissile || 0)} · Interplanetari ${formatNum(r.defenses.interplanetaryMissile || 0)}</p>` : ''}
-                  <div style="font-size:0.9rem; margin-bottom:8px; display:flex; flex-wrap:wrap; gap:10px;">
-                    <span>Risorse:</span>
-                    <span class="cost-item text-metal">${resIconTag('metal')} ${formatNum(r.resources?.metal || 0)}</span>
-                    <span class="cost-item text-crystal">${resIconTag('crystal')} ${formatNum(r.resources?.crystal || 0)}</span>
-                    <span class="cost-item text-deuterium">${resIconTag('deuterium')} ${formatNum(r.resources?.deuterium || 0)}</span>
-                  </div>
+                  <div style="white-space:pre-wrap;overflow-wrap:anywhere">${escapeHTML(summary)}</div>
+                  ${manual(summary)}
                   <button type="button" class="btn btn-creative btn-sm btn-open-sim" data-rid="${r.id}">${svgIcon('radar')} SIMULA BATTAGLIA</button>
                 </div>
-              `).join('')}
+              `;}).join('')}
             </div>
           `}
         </div>
       </div>
     `;
 
+    for (const btn of viewport.querySelectorAll('.copy-spy')) btn.onclick=async()=>{
+      const area=btn.previousElementSibling;
+      const status=btn.nextElementSibling;
+      try {
+        await navigator.clipboard.writeText(area.value);
+        status.textContent='Copiato.';
+      } catch {
+        area.focus(); area.select();
+        status.textContent='Testo selezionato. Usa Copia sul dispositivo.';
+      }
+    };
     if (selectedReport) {
       UI.runDebouncedSimulation(selectedReport);
 
