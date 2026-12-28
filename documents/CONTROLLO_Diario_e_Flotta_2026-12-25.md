@@ -206,3 +206,13 @@ Lo [stato iniziale](https://github.com/lombardialessio95-source/universum/blob/a
 **Riscontro** · Terminato il suono del clic, il contesto audio resta attivo anche dopo l’uscita. Prova separata nello stesso Cantiere, con grafica invariata e finestre da 10 s. Sospendendo e riattivando due volte il solo AudioContext, la CPU totale di Chromium passa da 23,5% a 8,2%, 11,0%, 3,7% e 9,4%. Il servizio audio usa rispettivamente 0,73, 0,00, 0,30, 0,00 e 0,33 s di CPU. Anche una pagina vuota con il solo AudioContext attivo raggiunge il 5,9% complessivo. In due cambi di vista nessuna ulteriore mutazione nelle schede rimosse e nessun callback di animazione residuo. In entrambe le viste si osservano circa 10 frame in 10 s, compatibili con gli aggiornamenti delle risorse.
 
 **Impatto e conferma** · Costo audio persistente ripetuto in laboratorio, potenzialmente evitabile durante il silenzio. L’entità dipende anche dal browser e dal dispositivo audio. Nessuna prova di un ciclo grafico anomalo del Cantiere. La misura non rappresenta la CPU totale del PC di gioco. Verificare su browser con uscita audio reale e accelerazione hardware prima di intervenire. Conservare animazioni, funzionalità, suoni e tempestività degli allarmi.
+
+
+## F05 · Esito non visibile della partenza rapida di una sonda
+
+**Ora italiana** · 28/12/2026, circa le 19:47–19:49.  
+**Schermata** · Galassia, Movimento Flotta e Rapporti.  
+**Azione** · Selezionato una volta il comando «Spia» su un pianeta di un altro giocatore durante il normale gioco.  
+**Atteso** · Conferma esplicita di partenza o di mancata partenza; in caso di invio, movimento o rapporto e disponibilità della sonda coerenti.  
+**Osservato** · È apparso «PARTENZA IN VERIFICA» con l’indicazione di non ripetere l’invio, poi la schermata Galassia. Nelle letture successive non risultavano una missione di spionaggio in transito né un nuovo rapporto; una sonda risultava ancora disponibile. Non è stato osservato un messaggio conclusivo esplicito: una notifica transitoria potrebbe essere sfuggita alla lettura del browser. Nessuna prova ulteriore effettuata.  
+**Impatto** · L’esito dell’ordine non è stato accertato; nessun secondo invio effettuato e nessuna perdita accertata. Non è dimostrato un difetto del gioco né escluso un normale rifiuto della partenza.
