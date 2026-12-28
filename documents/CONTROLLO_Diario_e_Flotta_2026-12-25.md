@@ -191,3 +191,18 @@ Lo [stato iniziale](https://github.com/lombardialessio95-source/universum/blob/a
 ## NAV01 · Passaggio da Classifica a Panoramica
 
 **27/12/2026, 20:48 italiane · Classifica online.** Durante il calcolo della classifica è stata selezionata Panoramica. **Atteso** · Visualizzare la panoramica e le code. **Osservato** · Alla lettura successiva era visibile la classifica completa con il focus sul pulsante Panoramica. L’attesa di 10 secondi per il Diario è scaduta nello strumento del browser. Il focus da solo non conferma che il gioco abbia recepito il cambio di schermata. Causa non accertata. **Impatto** · In quel passaggio non è stato possibile leggere le code dalla Panoramica.
+
+## CPU02 · Attività audio a riposo dopo un clic nel Cantiere Navale
+
+**28/12/2026, 19:05–19:14 italiane · Da esaminare al controllo di mezzanotte.** C07 `rae79479da415759e7bf3`. Manifest di main e GitHub Pages identici, verificati 83 file e service worker. CPU01 riguarda la Panoramica ed è registrata come corretta in C07.
+
+**Prova** · Chromium 133.0.6943.0 headless isolato, 1280 × 820, GPU disabilitata, grafica software. Partita offline simulata 10× con quattro pianeti, scheda visibile, animazioni predefinite. Aprire il Cantiere, cambiare la quantità di un cargo da 1 a 10 e di nuovo a 1 senza produrre. Lasciare la pagina per Movimento Flotta. Attendere 5 s dopo ogni passaggio e misurare a riposo tre intervalli da 10 s per fase. Mediane del tempo CPU sommato sui processi Chromium via CDP, con 100% pari a un core logico.
+
+| Serie | Scheda vuota | Cantiere | Dopo l’uscita |
+| --- | ---: | ---: | ---: |
+| Schede delle navi in vista | 0,01 s (0,1%) | 1,32 s (13,2%) | 1,44 s (14,3%) |
+| Nuova sessione, barra risorse visibile | 0,00 s (0,0%) | 1,48 s (14,8%) | 1,68 s (16,8%) |
+
+**Riscontro** · Terminato il suono del clic, il contesto audio resta attivo anche dopo l’uscita. Prova separata nello stesso Cantiere, con grafica invariata e finestre da 10 s. Sospendendo e riattivando due volte il solo AudioContext, la CPU totale di Chromium passa da 23,5% a 8,2%, 11,0%, 3,7% e 9,4%. Il servizio audio usa rispettivamente 0,73, 0,00, 0,30, 0,00 e 0,33 s di CPU. Anche una pagina vuota con il solo AudioContext attivo raggiunge il 5,9% complessivo. In due cambi di vista nessuna ulteriore mutazione nelle schede rimosse e nessun callback di animazione residuo. In entrambe le viste si osservano circa 10 frame in 10 s, compatibili con gli aggiornamenti delle risorse.
+
+**Impatto e conferma** · Costo audio persistente ripetuto in laboratorio, potenzialmente evitabile durante il silenzio. L’entità dipende anche dal browser e dal dispositivo audio. Nessuna prova di un ciclo grafico anomalo del Cantiere. La misura non rappresenta la CPU totale del PC di gioco. Verificare su browser con uscita audio reale e accelerazione hardware prima di intervenire. Conservare animazioni, funzionalità, suoni e tempestività degli allarmi.
