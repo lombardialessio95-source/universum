@@ -112,7 +112,7 @@ Comunicazioni C07 · COL01, CPU01, E01 e NAV01 pronte per il riepilogo unico, pr
 
 | ID | Problema / richiesta | Intervento previsto | Prove previste | Commit correzione | Stato |
 | --- | --- | --- | --- | --- | --- |
-| ESP01 | Richiesta del PROPRIETARIO: adottare il sistema classico di progressione dello spionaggio di OGame. In C07 le soglie di scansione sono diverse e online il rapporto non comprende edifici/ricerche. | Unificare online/offline secondo le soglie classiche di seguito; rendere visibili nell'archivio soltanto le sezioni effettivamente ottenute, con distinzione fra informazione sconosciuta e valore zero. | Matrice delle soglie a parità di tecnologia e con vantaggio/svantaggio, prove online simulate e offline, archivio/rapporti, missioni in volo, intercettazione, regressioni e compatibilità. | — | APERTA — richiesta di revisione meccanica approvata; rinviata alla prossima notte |
+| ESP01 | Richiesta del PROPRIETARIO: adottare il sistema classico di progressione dello spionaggio di OGame. In C07 le soglie di scansione sono diverse e online il rapporto non comprende edifici/ricerche. | Unificare online/offline secondo le soglie classiche di seguito; rendere visibili nell'archivio soltanto le sezioni effettivamente ottenute, con distinzione fra informazione sconosciuta e valore zero. | Matrice delle soglie a parità di tecnologia e con vantaggio/svantaggio, prove online simulate e offline, archivio/rapporti, missioni in volo, intercettazione, regressioni e compatibilità. | 8d485396e164aa731720c3cfbc2138729e212a81 | Completata, verificata e pubblicata (C08) |
 
 ### ESP01 · Specifica e riscontri scaturiti dal confronto in sola lettura
 
@@ -128,7 +128,7 @@ Fonte diretta del PROPRIETARIO, 28 dicembre 2026. Richiesta di modifica delle re
 
 | ID | Problema | Intervento approvato | Prove previste | Commit correzione | Stato |
 | --- | --- | --- | --- | --- | --- |
-| COM01 | La resistenza effettiva e il fuoco rapido degli scontri ordinari divergono dal modello classico richiesto. | Allineare le regole dei combattimenti ordinari al modello classico di OGame con implementazione originale di UNIVERSUM, preservando gli attacchi particolari. | Confronto prima/dopo, casi di riferimento e simulazioni ripetute, online simulato, offline, simulatore, regressioni delle missioni speciali e prestazioni. | — | APERTA — approvata per la revisione di mezzanotte |
+| COM01 | La resistenza effettiva e il fuoco rapido degli scontri ordinari divergono dal modello classico richiesto. | Allineare le regole dei combattimenti ordinari al modello classico di OGame con implementazione originale di UNIVERSUM, preservando gli attacchi particolari. | Confronto prima/dopo, casi di riferimento e simulazioni ripetute, online simulato, offline, simulatore, regressioni delle missioni speciali e prestazioni. | 8d485396e164aa731720c3cfbc2138729e212a81 | Completata, verificata e pubblicata (C08) |
 
 ### Ambito e criteri di verifica
 
@@ -143,7 +143,7 @@ Fonte diretta del PROPRIETARIO, 28 dicembre 2026. Funzione approvata insieme a E
 
 | ID | Richiesta | Intervento previsto | Prove previste | Commit correzione | Stato |
 | --- | --- | --- | --- | --- | --- |
-| SIM01 | Usare i rapporti di spionaggio in simulatori esterni già esistenti. | Copia del codice o dei dati e apertura o copia del collegamento per i simulatori esterni compatibili. | Importazione e simulazione con dati sintetici, rapporti completi e parziali, online simulato e offline, telefono e desktop. | — | APERTA — approvata per la revisione di mezzanotte |
+| SIM01 | Usare i rapporti di spionaggio in simulatori esterni già esistenti. | Copia del codice o dei dati e apertura o copia del collegamento per i simulatori esterni compatibili. | Importazione e simulazione con dati sintetici, rapporti completi e parziali, online simulato e offline, telefono e desktop. | 8d485396e164aa731720c3cfbc2138729e212a81 | APERTA — copia manuale pubblicata, import automatico da verificare |
 
 - Esportare dal rapporto online e offline i dati compatibili con i servizi esterni. Conservare i vecchi rapporti. Nessun lancio di missione.
 - Per i siti esterni cercare formati pubblici di importazione. Primo candidato [BattleSim](https://battlesim.logserver.org/it), la cui [documentazione](https://battlesim.logserver.org/en/userprojects) descrive il formato #prefill con dati JSON in Base64 ma riporta esempi su un dominio storico. Verificare il sito effettivo con valori sintetici riconoscibili, controllando i campi caricati, il lato difensore e l'esecuzione di una simulazione. Estendere ad altri simulatori compatibili dove verificabile. Nessuna chiave OGame fittizia. Se il sito accetta solo chiavi ufficiali, offrire dati leggibili da riportare manualmente e chiarire il limite. Non dichiarare verificata l'integrazione esterna sulla sola base della documentazione o di un test locale.
@@ -153,3 +153,20 @@ Fonte diretta del PROPRIETARIO, 28 dicembre 2026. Funzione approvata insieme a E
 ### Progetto separato · Simulatore proprietario UNIVERSUM
 
 Precisazione del PROPRIETARIO del 28 dicembre 2026. Lo sviluppo del simulatore proprietario è un progetto parallelo da avviare dopo le grandi revisioni. È escluso da SIM01 e dal ciclo delle correzioni notturne. Riservare a quel progetto le nuove funzionalità interne di simulazione dal rapporto e di importazione dei codici UNIVERSUM. Per ESP01 e COM01 i riferimenti al simulatore esistente riguardano esclusivamente le prove di compatibilità e regressione. Preservare le funzionalità già presenti.
+
+
+## C08 · 29 dicembre 2026
+
+Base 3380310 (C07). Diario al ramo docs/controllo-diario-flotta-20261225, HEAD 840fbba. [Commit C08](https://github.com/lombardialessio95-source/universum/commit/8d485396e164aa731720c3cfbc2138729e212a81). Release `rdc4d39b531a7894e6d3f`. Verifiche e limiti nel rapporto in Libreria UNIVERSUM_C08_Rapporto.txt.
+
+| ID | Fonte e problema | Soluzione o riscontro | Verifica | Commit | Stato |
+| --- | --- | --- | --- | --- | --- |
+| CPU02 | Diario 28/12, audio attivo a riposo dopo clic nel Cantiere | Sospensione dopo l’ultima voce e riattivazione al prossimo suono. | Chromium 133, servizio audio 0,24 → 0,00 s CPU/10 s dopo uscita. Clic sovrapposti ad allarme, successo, fine e errore. Nessuna uscita fisica disponibile. | 8d485396e164aa731720c3cfbc2138729e212a81 | Completata, verificata e pubblicata |
+| F06 | Diario F05 del 28/12, esito di Spia rapida sfuggito alla lettura. Distinto da F05 main. | Precisate le due sonde richieste. Se ne resta una il comando viene respinto. Esito della partita non determinabile. | Online simulato, una sonda resta disponibile e nessuna flotta parte. Con due sonde ordine e rientro verificati. Notifica transitoria di 3,4 s. | 8d485396e164aa731720c3cfbc2138729e212a81 (etichetta) | APERTA — in osservazione, nessun invio perso dimostrato |
+
+- ESP01 · Soglie cumulative 1/2/3/5/7 con scarto quadratico firmato per i dettagli. Archivio e guida aggiornati. Solo dati disponibili, nessuna ricostruzione delle tecnologie mancanti di vecchi bersagli. 119 casi di soglia, 80 casi online, cicli offline e online simulati, intercettazione, replay, archivi 360/1280. Il simulatore esistente avvisa in caso di dati incompleti.
+- COM01 · Solo attacchi ordinari nuovi con combatVersion 1. Scafo standard ridotto a un decimo, fuoco reciproco, scudi e rimbalzo, catene di fuoco rapido, stiva residua e sequenza del bottino. Bonus, trappole, unità esclusive e distruzioni mantengono le particolarità di UNIVERSUM. Prove deterministiche e statistiche, rientro unico, due client e conflitti, simulatore, 1.440 confronti C07 su percorsi preesistenti. Nessuna equivalenza numerica garantita con un server esterno. I client precedenti vanno aggiornati.
+- SIM01 · Riepilogo del difensore selezionabile e copiabile, collegamento pulito e volontario. Prova BattleSim con valori inventati caricati sui lati corretti. Nessun risultato numerico verificabile. Secondo frammento con 11 cargo nella scheda già usata lasciava 13 e i dati precedenti. Nessun prefill automatico pubblicato.
+- A02/A03 · Restano in osservazione. Nuova prova su 360/1280 con ingresso, rapporto e selettore coerenti. Nessuna nuova evidenza per le altre voci già chiuse.
+- CPU · Mediane totale/renderer in percentuale di un core. C06 → C07 → C08. Panoramica 78,51/8,69 → 17,68/8,29 → 17,57/8,79. Galassia 3,49/1,20 → 2,79/1,00 → 1,10/0,40. Movimento 3,89/1,70 → 2,80/1,00 → 1,00/0,30. Nessuna regressione oltre entrambe le soglie.
+- Comunicazioni · ESP01, COM01 e CPU02 pronte per il riepilogo unico previa verifica invii. F06, SIM01, A02 e A03 escluse perché aperte. Le cinque voci C06 sono già comunicate per indicazione del proprietario, senza email.
