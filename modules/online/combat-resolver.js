@@ -871,6 +871,11 @@
                 returnShips = {};
                 returnCargo = { metal: 0, crystal: 0, deuterium: 0 };
                 reportTitle = `Raid BOT ${combat.result === 'attacker_win' ? 'riuscito' : 'respinto'} su ${targetPlanet.name}`;
+              } else if (ordinary && fleet.attackReturnVersion===1 && !Object.values(returnShips).some(n=>n>0)) {
+                completeNow=true;
+                returnCargo={metal:0,crystal:0,deuterium:0};
+                returnHangars=[];
+                reportBody+=' Flotta distrutta. Nessun rientro di navi o carico.';
               } else {
               const unitsLeft = (m) => Object.values(m || {}).reduce((a, q) => a + Math.max(0, Number(q) || 0), 0);
               const noDefendersLeft = unitsLeft(targetPlanet.fleet) === 0 && unitsLeft(targetPlanet.defenses) === 0;
@@ -1087,7 +1092,8 @@
           } else if (completeNow) {
             tx.update(fleetRef, {
               status: 'completed', phase: 'COMPLETATA', resolved: true, completedAt: now,
-              ...(['raid','colonize'].includes(fleet.mission) && fleet.status==='outbound'
+              ...((['raid','colonize'].includes(fleet.mission) ||
+                  (fleet.mission==='attack' && fleet.attackReturnVersion===1)) && fleet.status==='outbound'
                 ? {ships:returnShips,fleet:returnShips,cargo:returnCargo,carrierHangars:returnHangars} : {}),
               schemaVersion: FLEET_SCHEMA_VERSION
             });

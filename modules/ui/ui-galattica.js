@@ -345,6 +345,7 @@
       const selection = Object.fromEntries(shipEntries.map(([id,max])=>
         [id,Math.min(max,Math.max(0,Math.floor(Number(st.fleetSelection?.[id]) || 0)))]));
       if (!Object.values(selection).some(Boolean)) return null;
+      if (st.fleetMission==='spy' && !selection.espionageProbe) throw new Error('Devi includere almeno una Sonda Spia.');
       const coords = st.fleetTarget || target;
       const stats = Galaxy.getGalatticaFlightStats(uni,selection,gal.coords,coords,
         st.fleetMission || 'attack',Number(st.fleetFuelPercent) || 100);

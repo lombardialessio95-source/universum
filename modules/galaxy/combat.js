@@ -74,6 +74,12 @@
     const d=other-own;
     const score=probes-d*Math.abs(d);
     const data=window.UniversumData;
+    // Only the scanned planet's own local research may supplement imperial levels.
+    if (score>=7 && planet.localResearches) {
+      const local=Object.entries(planet.localResearches).filter(([id,n]) =>
+        data.RESEARCHES[id]?.scope==='planetary' && Number.isSafeInteger(n) && n>=0);
+      if (local.length) research={...research,...Object.fromEntries(local)};
+    }
     function known(threshold, map, catalog) {
       if (!(score>=threshold) || !map) return null;
       return Object.fromEntries(Object.entries(map).filter(([id,n]) =>

@@ -115,8 +115,13 @@ with ThreadingHTTPServer(('127.0.0.1',0),partial(Quiet,directory=root)) as srv:
                     assert mean<1.0,mean
                     ev("ui.switchView('overview')")
                     page.wait_for_timeout(500)
-                    start=ev('ui.state.planetAnimAngle')
-                    ev("Object.defineProperty(document,'hidden',{configurable:true,value:true});document.dispatchEvent(new Event('visibilitychange'))")
+                    # Sample and hide in the same browser task. A visible frame can run between two CDP calls.
+                    start=ev("""() => {
+                        const angle=ui.state.planetAnimAngle;
+                        Object.defineProperty(document,'hidden',{configurable:true,value:true});
+                        document.dispatchEvent(new Event('visibilitychange'));
+                        return angle;
+                    }""")
                     page.wait_for_timeout(1100)
                     assert ev('ui.state.planetAnimAngle')==start
                     assert ev('ui.state.planetAnimId===null')

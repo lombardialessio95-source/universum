@@ -145,6 +145,8 @@
       maxTemp: specs.maxTemp,
       fieldsMax: specs.fieldsMax,
       resources,
+      // Keep the technology actually generated for a new NPC. Never synthesize legacy levels.
+      ...(stats.tech ? {tech:{...stats.tech}} : {}),
       buildings: stats.buildings || {},
       defenses: stats.defenses || {},
       fleet: stats.fleet || {},

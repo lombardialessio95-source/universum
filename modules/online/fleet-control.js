@@ -668,7 +668,7 @@
         espionageTech: universeObj.researches?.espionageTech || 0
       },
       defenderUid,
-      ...(normalizedMission==='attack' ? {combatVersion:1} : {}),
+      ...(normalizedMission==='attack' ? {combatVersion:1,attackReturnVersion:1} : {}),
       ...(normalizedMission==='spy' ? {spyTargetId:targetSnap.data()?.id || null} : {}),
       ...(isRaid ? {raidTargetId:targetSnap.data().id,raidFuelReserve:totalFuel} : {}),
       ...(occupationV2 ? {occupationRulesVersion:2,occupationTargetId} : {}),

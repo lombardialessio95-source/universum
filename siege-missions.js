@@ -91,6 +91,7 @@
         const prev = universe.galaxyDeltas[key] || {};
         universe.galaxyDeltas[key] = {
           ...prev,
+          botRolls:window.__UniversumGalaxyModules.botRolls(universe.galaxyDeltas[key]),
           fleetOverride: { ...(combat.defenderFleetSurvivors || {}) },
           defensesOverride: { ...(combat.repairedDefenses || {}) },
           ...(keepUnaccountedResources ? {} : { resourcesOverride: { ...(target.data.resources || {}) } }),
@@ -190,6 +191,10 @@
 
       if (totalShips <= 0) {
         throw new Error('Seleziona almeno una nave per avviare la missione.');
+      }
+
+      if (mission==='spy' && !ships.espionageProbe) {
+        throw Error('Devi includere almeno una Sonda Spia.');
       }
 
       const orbitingAtOrigin = (universe.incomingSieges || []).some(
@@ -313,7 +318,7 @@
       } : null;
 
       const missionObj = {
-        ...(mission==='attack' ? {combatVersion:1} : {}),
+        ...(mission==='attack' ? {combatVersion:1,attackReturnVersion:1} : {}),
         ...(mission==='spy' ? {spyDepartureTech:Object.fromEntries(
           ['espionageTech','weaponsTech','shieldingTech','armourTech'].map(id=>[id,Number(universe.researches?.[id] || 0)]))} : {}),
         id: 'flt_' + now + '_' + Math.random().toString(36).slice(2, 7),
@@ -572,6 +577,7 @@
             if (!universe.galaxyDeltas) universe.galaxyDeltas = {};
             universe.galaxyDeltas[key] = {
               ...(universe.galaxyDeltas[key] || {}),
+              botRolls:window.__UniversumGalaxyModules.botRolls(universe.galaxyDeltas[key]),
               resourcesOverride: { metal: res.metal, crystal: res.crystal, deuterium: res.deuterium }
             };
           }

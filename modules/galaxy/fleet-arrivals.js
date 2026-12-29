@@ -113,7 +113,7 @@
           const debit=material ? {lootedAt:now,resourcesOverride:Object.fromEntries(lootKeys.map(k=>[k,Number(slot.resources[k] || 0)-loot[k]]))} : {};
           const damage=battle ? {fleetOverride:battle.defenderFleetSurvivors,defensesOverride:battle.repairedDefenses,
             debris:G.mergeSpyDebris(slot.debris || {metal:0,crystal:0},battle.debris)} : {};
-          if (material || battle) universe.galaxyDeltas[key]={...previous,...debit,...damage};
+          if (material || battle) universe.galaxyDeltas[key]={...previous,botRolls:G.botRolls(previous),...debit,...damage};
         } catch (error) {
           result=null;
         }
@@ -188,6 +188,7 @@
         );
         if (combat) {
           universe.galaxyDeltas[key] = {...universe.galaxyDeltas[key],
+            botRolls:G.botRolls(universe.galaxyDeltas[key]),
             fleetOverride:combat.defenderFleetSurvivors,defensesOverride:combat.repairedDefenses,
             debris};
           flt.fleet=combat.attackerSurvivors;
@@ -403,6 +404,7 @@
         ownPlanet.defenses = { ...combat.repairedDefenses };
       } else {
         universe.galaxyDeltas[key] = Object.assign({}, universe.galaxyDeltas[key], {
+          botRolls:G.botRolls(universe.galaxyDeltas[key]),
           fleetOverride: combat.defenderFleetSurvivors,
           defensesOverride: combat.repairedDefenses,
           debris: { metal: (slot.debris?.metal || 0) + combat.debris.metal, crystal: (slot.debris?.crystal || 0) + combat.debris.crystal }
@@ -471,6 +473,7 @@
       const remaining = {};
       for (const k of ['metal','crystal','deuterium']) remaining[k] = Math.max(0,(target.resources?.[k] || 0) - combat.loot[k]);
       universe.galaxyDeltas[key] = Object.assign({}, universe.galaxyDeltas[key], {
+        botRolls:G.botRolls(universe.galaxyDeltas[key]),
         lootedAt: now, resourcesOverride: remaining,
         fleetOverride: combat.defenderFleet,
         defensesOverride: combat.defenderDefenses,
@@ -573,6 +576,10 @@
       flt.cargo.crystal += combat.loot.crystal;
       flt.cargo.deuterium += combat.loot.deuterium;
 
+      // Check battle losses before a colony ship can be consumed by conquest.
+      const wipedOut = flt.mission==='attack' && flt.combatVersion===1 && flt.attackReturnVersion===1 &&
+        !Object.values(flt.fleet).some(n=>n>0);
+      if (wipedOut) flt.cargo={metal:0,crystal:0,deuterium:0};
       const prevDebris = slot.debris || { metal: 0, crystal: 0 };
       const newDebris = {
         metal: prevDebris.metal + combat.debris.metal,
@@ -633,7 +640,7 @@
             localResearchQueue: null,
             moon: ((slot.moon && !combat.moonDestroyed) || moonFormedFromInvictus) ? {
               name: (slot.moon && slot.moon.name) || 'Luna',
-              diameter: slot.moon.diameter || 7500,
+              diameter: slot.moon?.diameter || 7500,
               fieldsMax: 1,
               resources: { metal: 0, crystal: 0, deuterium: 0 },
               buildings: { lunarBase: 0, lunarStorage: 0, lunarShield: 0, secretShipyard: 0, sensorPhalanx: 0, jumpGate: 0 },
@@ -671,6 +678,7 @@
         } else {
           universe.galaxyDeltas[key] = Object.assign({}, universe.galaxyDeltas[key], {
             lootedAt: now,
+            botRolls:G.botRolls(universe.galaxyDeltas[key]),
             resourcesOverride: remResources,
             fleetOverride: combat.defenderFleetSurvivors,
             defensesOverride: combat.repairedDefenses,
@@ -680,7 +688,8 @@
             debris: newDebris
           });
 
-          const extraNotes = combat.log.length > 0 ? ' ' + combat.log.join(' ') : '';
+          const extraNotes = (combat.log.length > 0 ? ' ' + combat.log.join(' ') : '') +
+            (wipedOut ? ' Flotta distrutta. Nessun rientro di navi o carico.' : '');
           addMessage(
             universe,
             'combat',
@@ -690,6 +699,10 @@
         }
       }
 
+      if (wipedOut) {
+        flt.status='completed';
+        return 'remove';
+      }
       flt.status = 'returning';
     }
   }

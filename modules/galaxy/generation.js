@@ -93,6 +93,14 @@
   // =========================================================
   // 1. UNIVERSO PROCEDURALE DETERMINISTICO + DELTA
   // =========================================================
+  function botRolls(delta) {
+    return delta?.botRolls ?? {
+      resources: !delta?.resourcesOverride,
+      fleet: !delta?.fleetOverride,
+      defenses: !delta?.defensesOverride
+    };
+  }
+
   function generateProceduralSlot(universe, g, s, p) {
     const key = coordKey(g, s, p);
     const seed = hashString(`${universe.seed}:${g}:${s}:${p}`);
@@ -216,12 +224,16 @@
     const lootPenalty = (delta && delta.lootedAt && (Date.now() - delta.lootedAt < 3600000)) ? 0.25 : 1;
 
     const baseRes = Math.floor(15000 * powerMult * growthFactor * lootPenalty);
-    const resources = (delta && delta.resourcesOverride) || {
+    // Never let a stored balance or casualties reroll later fields (tech, mines, moon).
+    // For historical saves keep the sequence in use before the next write.
+    const rolls = botRolls(delta);
+    const generatedResources = rolls.resources && {
       metal: Math.floor(baseRes * (0.9 + rng() * 0.4)),
       crystal: Math.floor(baseRes * 0.65 * (0.9 + rng() * 0.4)),
       deuterium: Math.floor(baseRes * 0.35 * (0.9 + rng() * 0.4))
     };
 
+    const resources = delta?.resourcesOverride || generatedResources;
     const techLv = Math.max(1, Math.floor(powerMult * 1.1 + rng() * 3));
     const tech = {
       weaponsTech: techLv,
@@ -249,7 +261,7 @@
       hiddenBunker: personality === 'Commerciante' ? 3 : 1
     };
 
-    const fleet = (delta && delta.fleetOverride) ? Object.assign({}, delta.fleetOverride) : {
+    const generatedFleet = rolls.fleet && {
       smallCargo: Math.floor((4 + rng() * 8) * powerMult),
       largeCargo: Math.floor((2 + rng() * 5) * powerMult),
       lightFighter: Math.floor((12 + rng() * 25) * powerMult),
@@ -261,7 +273,8 @@
       deathStar: (tier === 'Elite' && (universe.botLevel || 2) >= 3 && rng() < 0.35) ? 1 : 0
     };
 
-    const defenses = (delta && delta.defensesOverride) ? Object.assign({}, delta.defensesOverride) : {
+    const fleet = delta?.fleetOverride ? {...delta.fleetOverride} : generatedFleet;
+    const generatedDefenses = rolls.defenses && {
       rocketLauncher: Math.floor((15 + rng() * 30) * powerMult),
       lightLaser: Math.floor((10 + rng() * 20) * powerMult),
       heavyLaser: powerMult >= 2 ? Math.floor((4 + rng() * 8) * powerMult) : 0,
@@ -274,6 +287,7 @@
       spaceTrap: personality === 'Guerriero' ? Math.floor(2 * powerMult) : 0
     };
 
+    const defenses = delta?.defensesOverride ? {...delta.defensesOverride} : generatedDefenses;
     const tradeRates = personality === 'Commerciante'
       ? { metal: 2.5, crystal: 1.5, deuterium: 1.0 }
       : { metal: 3.0, crystal: 2.0, deuterium: 1.0 };
@@ -329,6 +343,6 @@
     };
   }
 
-  Object.assign(G, { hashString, mulberry32, coordKey, parseCoordKey, calculatePlanetTemperature, colonyTemperature, calculateSlotMaxFields, generateProceduralSlot, getSystemData });
+  Object.assign(G, { botRolls, hashString, mulberry32, coordKey, parseCoordKey, calculatePlanetTemperature, colonyTemperature, calculateSlotMaxFields, generateProceduralSlot, getSystemData });
 
 })();

@@ -59,7 +59,7 @@
       if (slot.ownerType!=='bot' || slot.occupation || slot.embargo) throw Error('Pianeta non attaccabile.');
       const result=resolve(slot.defenses,qty,priority,u.researches?.weaponsTech,slot.tech?.armourTech);
       const key=G.coordKey(to.g,to.s,to.p);
-      (u.galaxyDeltas ||= {})[key]={...u.galaxyDeltas[key],defensesOverride:result.defenses};
+      (u.galaxyDeltas ||= {})[key]={...u.galaxyDeltas[key],botRolls:G.botRolls(u.galaxyDeltas[key]),defensesOverride:result.defenses};
       const msg=report(p.coords,to,qty,priority,result);
       (u.messages ||= []).unshift({...msg,id:'missile_'+msg.timestamp,time:msg.timestamp});
       if (u.messages.length>80) u.messages.length=80;

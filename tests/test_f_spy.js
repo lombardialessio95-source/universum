@@ -159,6 +159,35 @@ function secondClient(ids){
 async function replay(){const snap=clone([...store]);await resolve();eq([...store],snap);}
 (async()=>{
  let groups=0;
+ // Only planetary levels at the research threshold, never forged imperial overrides.
+ for (const n of [6,7]) {
+  const {uni}=fixture({localResearches:{quantumPhysics:9,weaponsTech:777},fleet:{},defenses:{}},{espionageTech:8,weaponsTech:3});
+  seed(uni,'local',{espionageProbe:n},zero());await draw(.99,resolve);
+  const msg=reports()[0].body;
+  assert.equal(msg.includes('Fisica Quantica × 9'),n===7,msg);
+  assert(!msg.includes('777'));await replay();
+ }
+ // C09: dispatch and fully destroyed fleets, including concurrent resolution.
+ for (const gal of [false,true]) {
+   const {uni,p}=fixture({fleet:{},defenses:{plasmaTurret:50}});
+   const ships={smallCargo:1},load={metal:100,crystal:25,deuterium:3};
+   p.fleet=clone(ships);store.set(origin,clone(p));let f;
+   if(gal){
+     uni.galattiche=[{id:'cg',coords:{g:1,s:5,p:1},resources:clone(p.resources),orbitingFleet:clone(ships),mothershipHangars:[]}];
+     f=await api.launchGalattica(uni,'cg',{g:1,s:3,p:2},'attack',ships,load,{fuelPercent:50});
+   }else f=await MP.launchOnlineFleet(uni,0,{g:1,s:3,p:2},'attack',ships,load,{fuelPercent:50});
+   const ref=docRef(t+'/fleets/'+f.id);
+   await ref.update({arrivalTime:Date.now()-1,returnTime:Date.now()+60000});
+   const before=clone(store.get(origin));
+   const second=secondClient([f.id]);
+   await draw(.25,()=>Promise.all([resolve(),second.resolveArrivedOnlineFleets('F3',1)]));
+   const after=store.get(ref.path);
+   console.log('C09 return after destruction',gal,after.status,after.cargo);
+   assert.equal(after.status,'completed');
+   assert.equal(after.resolved,true);eq(after.cargo,zero());eq(after.ships,{});eq(after.fleet,{});
+   assert.equal(reports().filter(x=>x.recipientUid==='u1').length,1);
+   eq(store.get(origin),before);await replay();
+ }
  // F06 (diary F05): the quick command needs two probes, one cannot start it.
  {
   const {uni,p}=fixture();
