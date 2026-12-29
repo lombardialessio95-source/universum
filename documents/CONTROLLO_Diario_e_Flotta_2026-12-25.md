@@ -192,6 +192,14 @@ Lo [stato iniziale](https://github.com/lombardialessio95-source/universum/blob/a
 
 **27/12/2026, 20:48 italiane · Classifica online.** Durante il calcolo della classifica è stata selezionata Panoramica. **Atteso** · Visualizzare la panoramica e le code. **Osservato** · Alla lettura successiva era visibile la classifica completa con il focus sul pulsante Panoramica. L’attesa di 10 secondi per il Diario è scaduta nello strumento del browser. Il focus da solo non conferma che il gioco abbia recepito il cambio di schermata. Causa non accertata. **Impatto** · In quel passaggio non è stato possibile leggere le code dalla Panoramica.
 
+
+**Ora italiana** · 29/12/2026, circa le 18:40.  
+**Schermata** · Rapporti e Panoramica online.  
+**Azione** · Dopo la consultazione dei rapporti, cambio del pianeta selezionato e selezione di Panoramica per controllare le code.  
+**Atteso** · La voce Panoramica evidenziata corrisponde al contenuto mostrato nella schermata principale.  
+**Osservato** · Dopo oltre 12 secondi, l'interfaccia mostrava ancora «PAGINA RAPPORTI (100)», con Panoramica evidenziata nel menu e il nuovo pianeta nella barra superiore. La discrepanza era visibile anche in una schermata del browser, non soltanto nel testo accessibile. È un riscontro singolo durante l'uso ordinario, senza riproduzione; origine e durata non accertate.  
+**Impatto** · Le code non erano leggibili dalla schermata selezionata. Nessun ordine impartito in quella vista.
+
 ## CPU02 · Attività audio a riposo dopo un clic nel Cantiere Navale
 
 **28/12/2026, 19:05–19:14 italiane · Da esaminare al controllo di mezzanotte.** C07 `rae79479da415759e7bf3`. Manifest di main e GitHub Pages identici, verificati 83 file e service worker. CPU01 riguarda la Panoramica ed è registrata come corretta in C07.
