@@ -231,3 +231,13 @@ Lo [stato iniziale](https://github.com/lombardialessio95-source/universum/blob/a
 **Atteso** · Stima di stiva e carburante aggiornata nella schermata e un esito esplicito del comando di partenza.
 **Osservato** · Prima del clic il modulo indicava 99.975 di stiva libera e 25 D di carburante; nella lettura successiva con le stesse quantità di navi e la stessa destinazione indicava 111.580 e 420 D. Nessuna conferma di partenza o rifiuto rilevata; Movimento Flotta e Panoramica non mostravano voli in transito. Le letture sono state effettuate mediante browser remoto; non è accertato se il clic sia stato recepito dal gioco, se la stima iniziale fosse ancora in aggiornamento o se una notifica transitoria sia sfuggita alla lettura. Nessuna riproduzione.
 **Impatto** · Stima iniziale e partenza non confermate. L'invio non è stato ripetuto e nessuna perdita è stata accertata.
+
+
+## Q01 · Quantità ordinata in Difesa Planetaria
+
+**Ora italiana** · 31/12/2026, circa le 21:50.
+**Schermata** · Difesa Planetaria e Panoramica.
+**Azione di gioco** · Con sei posti liberi nel silo, inserita la quantità 6 per i missili antibalistici e azionato una volta «Produci unità».
+**Atteso** · Una coda di sei unità, oppure un'indicazione esplicita di una quantità ammessa inferiore.
+**Osservato** · Prima dell'ordine il campo numerico, letto dal browser remoto, conteneva 6 e il pulsante era abilitato. In Panoramica la coda riportava 0/1 prodotte e 1 residua, con durata di 2 min 08 s. La variazione delle risorse era compatibile con una sola unità. Non è accertato se il valore del campo fosse già acquisito dai gestori dell'interfaccia o vi fosse una discrepanza dell'automazione del browser. Nessuna prova ulteriore.
+**Impatto** · Risulta ordinata una sola unità, non sei; non è accertata alcuna perdita. Ordine non ripetuto.
