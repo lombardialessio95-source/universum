@@ -224,3 +224,10 @@ Lo [stato iniziale](https://github.com/lombardialessio95-source/universum/blob/a
 **Atteso** · Conferma esplicita di partenza o di mancata partenza; in caso di invio, movimento o rapporto e disponibilità della sonda coerenti.  
 **Osservato** · È apparso «PARTENZA IN VERIFICA» con l’indicazione di non ripetere l’invio, poi la schermata Galassia. Nelle letture successive non risultavano una missione di spionaggio in transito né un nuovo rapporto; una sonda risultava ancora disponibile. Non è stato osservato un messaggio conclusivo esplicito: una notifica transitoria potrebbe essere sfuggita alla lettura del browser. Nessuna prova ulteriore effettuata.  
 **Impatto** · L’esito dell’ordine non è stato accertato; nessun secondo invio effettuato e nessuna perdita accertata. Non è dimostrato un difetto del gioco né escluso un normale rifiuto della partenza.
+
+**Ora italiana** · 31/12/2026, circa le 19:47.
+**Schermata** · Flotta e Missioni, Movimento Flotta e Panoramica.
+**Azione di gioco** · Preparazione di una spedizione ordinaria con navi selezionate e un solo clic su «Invia flotta in missione».
+**Atteso** · Stima di stiva e carburante aggiornata nella schermata e un esito esplicito del comando di partenza.
+**Osservato** · Prima del clic il modulo indicava 99.975 di stiva libera e 25 D di carburante; nella lettura successiva con le stesse quantità di navi e la stessa destinazione indicava 111.580 e 420 D. Nessuna conferma di partenza o rifiuto rilevata; Movimento Flotta e Panoramica non mostravano voli in transito. Le letture sono state effettuate mediante browser remoto; non è accertato se il clic sia stato recepito dal gioco, se la stima iniziale fosse ancora in aggiornamento o se una notifica transitoria sia sfuggita alla lettura. Nessuna riproduzione.
+**Impatto** · Stima iniziale e partenza non confermate. L'invio non è stato ripetuto e nessuna perdita è stata accertata.
