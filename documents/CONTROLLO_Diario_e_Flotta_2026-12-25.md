@@ -241,3 +241,11 @@ Lo [stato iniziale](https://github.com/lombardialessio95-source/universum/blob/a
 **Atteso** · Una coda di sei unità, oppure un'indicazione esplicita di una quantità ammessa inferiore.
 **Osservato** · Prima dell'ordine il campo numerico, letto dal browser remoto, conteneva 6 e il pulsante era abilitato. In Panoramica la coda riportava 0/1 prodotte e 1 residua, con durata di 2 min 08 s. La variazione delle risorse era compatibile con una sola unità. Non è accertato se il valore del campo fosse già acquisito dai gestori dell'interfaccia o vi fosse una discrepanza dell'automazione del browser. Nessuna prova ulteriore.
 **Impatto** · Risulta ordinata una sola unità, non sei; non è accertata alcuna perdita. Ordine non ripetuto.
+
+
+**Ora italiana** · 02/01/2027, circa le 13:40.
+**Schermata** · Difesa Planetaria e Panoramica.
+**Azione di gioco** · Inserita la quantità 4 per i laser pesanti e azionato una volta «Produci unità».
+**Atteso** · Una coda di quattro unità, oppure un'indicazione esplicita di una quantità ammessa inferiore.
+**Osservato** · Il campo numerico, ancora attivo nella lettura del browser remoto, mostrava 4 e il pulsante era abilitato. In Panoramica la nuova coda riportava 0/1 prodotte, 1 residua e durata 2 min 08 s. Questa osservazione riguarda una difesa non soggetta ai posti del silo. Non è accertato se il valore fosse già acquisito dall’interfaccia al clic o se il browser remoto abbia inciso sulla discrepanza. Nessun test o ripetizione dell'ordine.
+**Impatto** · Una sola unità confermata invece delle quattro previste. Nessuna perdita accertata; il gioco ordinario è proseguito con altri ordini.
